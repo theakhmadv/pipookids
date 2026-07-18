@@ -1,6 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.modules.tenants.router import router as tenants_router
+from app.modules.users.router import router as users_router
+
 app = FastAPI(title="PipooKids API")
 
 app.add_middleware(
@@ -10,6 +13,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(tenants_router)
+app.include_router(users_router)
 
 
 @app.get("/health")
