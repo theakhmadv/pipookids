@@ -14,7 +14,21 @@ import {
 } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
-const DAY_LABELS = ["Dush", "Sesh", "Chor", "Pay", "Jum", "Shan", "Yak"];
+const WEEKDAY_LABELS = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
+const MONTH_LABELS = [
+  "Yanvar",
+  "Fevral",
+  "Mart",
+  "Aprel",
+  "May",
+  "Iyun",
+  "Iyul",
+  "Avgust",
+  "Sentabr",
+  "Oktabr",
+  "Noyabr",
+  "Dekabr",
+];
 
 const STATUS_LABELS: Record<string, string> = {
   present: "Keldi",
@@ -27,13 +41,12 @@ function toISODate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function getMonday(d: Date): Date {
-  const date = new Date(d);
-  const day = date.getDay();
-  const diff = (day === 0 ? -6 : 1) - day;
-  date.setDate(date.getDate() + diff);
-  date.setHours(0, 0, 0, 0);
-  return date;
+function getMonthStart(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), 1);
+}
+
+function getDaysInMonth(d: Date): number {
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 }
 
 export default function AttendancePage() {
@@ -42,20 +55,17 @@ export default function AttendancePage() {
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [records, setRecords] = useState<AttendanceOut[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
+  const [monthStart, setMonthStart] = useState(() => getMonthStart(new Date()));
   const [groupId, setGroupId] = useState("");
 
   const isAdmin = user?.role === "tenant_admin";
   const isTeacher = user?.role === "teacher";
   const canMark = isAdmin || isTeacher;
 
-  const weekDates = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(weekStart);
-      d.setDate(d.getDate() + i);
-      return d;
-    });
-  }, [weekStart]);
+  const monthDates = useMemo(() => {
+    const days = getDaysInMonth(monthStart);
+    return Array.from({ length: days }, (_, i) => new Date(monthStart.getFullYear(), monthStart.getMonth(), i + 1));
+  }, [monthStart]);
 
   useEffect(() => {
     if (isTeacher && user && groups.length > 0 && !groupId) {
@@ -67,8 +77,8 @@ export default function AttendancePage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const dateFrom = canMark ? toISODate(weekDates[0]) : undefined;
-      const dateTo = canMark ? toISODate(weekDates[6]) : undefined;
+      const dateFrom = canMark ? toISODate(monthDates[0]) : undefined;
+      const dateTo = canMark ? toISODate(monthDates[monthDates.length - 1]) : undefined;
       const [groupsData, childrenData, attendanceData] = await Promise.all([
         canMark ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
         listChildren(token, canMark ? groupId || undefined : undefined),
@@ -80,7 +90,7 @@ export default function AttendancePage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, canMark, groupId, weekDates]);
+  }, [token, canMark, groupId, monthDates]);
 
   useEffect(() => {
     reload();
@@ -105,12 +115,8 @@ export default function AttendancePage() {
     }
   }
 
-  function shiftWeek(days: number) {
-    setWeekStart((prev) => {
-      const next = new Date(prev);
-      next.setDate(next.getDate() + days);
-      return next;
-    });
+  function shiftMonth(delta: number) {
+    setMonthStart((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
   }
 
   if (loading) {
@@ -126,7 +132,7 @@ export default function AttendancePage() {
     <div className="min-h-screen bg-zinc-50 dark:bg-black">
       <AppHeader active="/attendance" role={user.role} />
 
-      <main className="mx-auto max-w-4xl px-6 py-10">
+      <main className="mx-auto max-w-5xl px-6 py-10">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -136,7 +142,9 @@ export default function AttendancePage() {
         {canMark ? (
           <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Davomat jadvali</h2>
+              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                Davomat jadvali — {MONTH_LABELS[monthStart.getMonth()]} {monthStart.getFullYear()}
+              </h2>
               <div className="flex items-center gap-2">
                 {isAdmin && (
                   <select
@@ -153,16 +161,16 @@ export default function AttendancePage() {
                   </select>
                 )}
                 <button
-                  onClick={() => shiftWeek(-7)}
+                  onClick={() => shiftMonth(-1)}
                   className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
-                  ← Oldingi
+                  ← Oldingi oy
                 </button>
                 <button
-                  onClick={() => shiftWeek(7)}
+                  onClick={() => shiftMonth(1)}
                   className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
-                  Keyingi →
+                  Keyingi oy →
                 </button>
               </div>
             </div>
@@ -171,10 +179,10 @@ export default function AttendancePage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="text-zinc-500 dark:text-zinc-400">
-                    <th className="pb-2 pr-3 font-medium">F.I.Sh.</th>
-                    {weekDates.map((d, i) => (
-                      <th key={i} className="px-2 pb-2 text-center font-medium">
-                        <div>{DAY_LABELS[i]}</div>
+                    <th className="sticky left-0 bg-white pb-2 pr-3 font-medium dark:bg-zinc-950">F.I.Sh.</th>
+                    {monthDates.map((d, i) => (
+                      <th key={i} className="px-1.5 pb-2 text-center font-medium">
+                        <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
                         <div className="text-xs text-zinc-400">{d.getDate()}</div>
                       </th>
                     ))}
@@ -183,15 +191,15 @@ export default function AttendancePage() {
                 <tbody>
                   {children.map((c) => (
                     <tr key={c.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                      <td className="whitespace-nowrap py-2 pr-3 text-zinc-900 dark:text-zinc-100">
+                      <td className="sticky left-0 whitespace-nowrap bg-white py-2 pr-3 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
                         {c.first_name} {c.last_name}
                       </td>
-                      {weekDates.map((d, i) => {
+                      {monthDates.map((d, i) => {
                         const iso = toISODate(d);
                         const status = statusMap.get(`${c.id}_${iso}`);
                         const present = status === "present" || status === "late" || status === "excused";
                         return (
-                          <td key={i} className="px-2 py-2 text-center">
+                          <td key={i} className="px-1.5 py-2 text-center">
                             <input
                               type="checkbox"
                               checked={present}
@@ -205,7 +213,7 @@ export default function AttendancePage() {
                   ))}
                   {children.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-4 text-center text-zinc-400">
+                      <td colSpan={monthDates.length + 1} className="py-4 text-center text-zinc-400">
                         Hozircha bolalar yo&apos;q
                       </td>
                     </tr>
