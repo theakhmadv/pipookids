@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import {
@@ -8,6 +9,7 @@ import {
   type GroupOut,
   createChild,
   createGroup,
+  createParent,
   linkParent,
   listChildren,
   listGroups,
@@ -15,6 +17,7 @@ import {
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
 export default function ChildrenPage() {
+  const router = useRouter();
   const { user, token, loading } = useCurrentUser();
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [children, setChildren] = useState<ChildOut[]>([]);
@@ -33,6 +36,14 @@ export default function ChildrenPage() {
 
   const [linkChildId, setLinkChildId] = useState("");
   const [linkParentPhone, setLinkParentPhone] = useState("");
+
+  const [pFirstName, setPFirstName] = useState("");
+  const [pLastName, setPLastName] = useState("");
+  const [pBirthDate, setPBirthDate] = useState("");
+  const [pPhone, setPPhone] = useState("");
+  const [pPassport, setPPassport] = useState("");
+  const [pPinfl, setPPinfl] = useState("");
+  const [pChildId, setPChildId] = useState("");
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -109,6 +120,34 @@ export default function ChildrenPage() {
       setNotice("Ota-ona bolaga bog'landi");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Bog'lashda xatolik");
+    }
+  }
+
+  async function handleCreateParent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    try {
+      await createParent(token, {
+        first_name: pFirstName,
+        last_name: pLastName,
+        birth_date: pBirthDate || undefined,
+        phone: pPhone,
+        passport_series: pPassport || undefined,
+        pinfl: pPinfl || undefined,
+        child_id: pChildId || undefined,
+      });
+      setPFirstName("");
+      setPLastName("");
+      setPBirthDate("");
+      setPPhone("");
+      setPPassport("");
+      setPPinfl("");
+      setPChildId("");
+      setNotice("Ota-ona yaratildi");
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Ota-ona yaratishda xatolik");
     }
   }
 
@@ -216,9 +255,71 @@ export default function ChildrenPage() {
             </section>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Ota-ona qo&apos;shish</h2>
+              <form onSubmit={handleCreateParent} className="mt-3 flex flex-col gap-2">
+                <input
+                  required
+                  value={pFirstName}
+                  onChange={(e) => setPFirstName(e.target.value)}
+                  placeholder="Ismi"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  required
+                  value={pLastName}
+                  onChange={(e) => setPLastName(e.target.value)}
+                  placeholder="Familyasi"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  type="date"
+                  value={pBirthDate}
+                  onChange={(e) => setPBirthDate(e.target.value)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  type="tel"
+                  required
+                  value={pPhone}
+                  onChange={(e) => setPPhone(e.target.value)}
+                  placeholder="Telefon raqami"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  value={pPassport}
+                  onChange={(e) => setPPassport(e.target.value)}
+                  placeholder="Pasport seriya raqami"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  value={pPinfl}
+                  onChange={(e) => setPPinfl(e.target.value)}
+                  placeholder="PINFL (14 ta raqam)"
+                  maxLength={14}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <select
+                  value={pChildId}
+                  onChange={(e) => setPChildId(e.target.value)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                >
+                  <option value="">Farzand tanlanmagan</option>
+                  {children.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.first_name} {c.last_name}
+                    </option>
+                  ))}
+                </select>
+                <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+                  Yaratish
+                </button>
+              </form>
+            </section>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
               <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Ota-onani bolaga bog&apos;lash</h2>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Ota-ona hisobi <a href="/staff" className="underline">Xodimlar</a> bo&apos;limida yaratiladi.
+                Agar ota-ona hisobi allaqachon mavjud bo&apos;lsa, uni yana bir farzandga shu yerdan bog&apos;lashingiz mumkin.
               </p>
               <form onSubmit={handleLinkParent} className="mt-3 flex flex-col gap-2">
                 <select
@@ -264,7 +365,11 @@ export default function ChildrenPage() {
             </thead>
             <tbody>
               {children.map((c) => (
-                <tr key={c.id} className="border-t border-zinc-100 dark:border-zinc-900">
+                <tr
+                  key={c.id}
+                  onClick={() => router.push(`/children/${c.id}`)}
+                  className="cursor-pointer border-t border-zinc-100 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                >
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">
                     {c.first_name} {c.last_name}
                   </td>

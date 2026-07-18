@@ -172,7 +172,7 @@ export default function SignInPage() {
                 onClick={() => switchMode("admin")}
                 className="font-medium text-zinc-900 underline dark:text-zinc-100"
               >
-                Bog&apos;cha admin sifatida kirish
+                Email va parol bilan kirish (admin / tarbiyachi)
               </button>
             </p>
           </>

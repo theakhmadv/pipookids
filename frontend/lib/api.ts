@@ -121,6 +121,22 @@ export function listChildren(token: string, groupId?: string): Promise<ChildOut[
   return request<ChildOut[]>(`/children${query}`, authed(token));
 }
 
+export interface ChildParentOut {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  phone: string | null;
+}
+
+export interface ChildDetailOut extends ChildOut {
+  group_name: string | null;
+  parents: ChildParentOut[];
+}
+
+export function getChild(token: string, childId: string): Promise<ChildDetailOut> {
+  return request<ChildDetailOut>(`/children/${childId}`, authed(token));
+}
+
 export function createChild(
   token: string,
   payload: {
@@ -150,7 +166,9 @@ export function createTeacher(
     birth_date?: string;
     passport_series?: string;
     pinfl?: string;
-    phone: string;
+    phone?: string;
+    email: string;
+    password: string;
     group_id?: string;
   }
 ): Promise<UserOut> {
@@ -175,6 +193,19 @@ export function createParent(
 export function listUsers(token: string, role?: string): Promise<UserOut[]> {
   const query = role ? `?role=${role}` : "";
   return request<UserOut[]>(`/users${query}`, authed(token));
+}
+
+export interface UserDetailOut extends UserOut {
+  birth_date: string | null;
+  pinfl: string | null;
+  passport_series: string | null;
+  group_id: string | null;
+  group_name: string | null;
+  children: { id: string; first_name: string; last_name: string }[];
+}
+
+export function getUser(token: string, userId: string): Promise<UserDetailOut> {
+  return request<UserDetailOut>(`/users/${userId}`, authed(token));
 }
 
 export interface AttendanceOut {

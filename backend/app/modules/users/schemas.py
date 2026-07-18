@@ -10,7 +10,9 @@ class TeacherCreateRequest(BaseModel):
     birth_date: date | None = None
     passport_series: str | None = None
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
-    phone: str = Field(min_length=5, max_length=50)
+    phone: str | None = None
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
     group_id: uuid.UUID | None = None
 
 
@@ -63,3 +65,27 @@ class UserOut(BaseModel):
     phone: str | None
 
     model_config = {"from_attributes": True}
+
+
+class UserChildOut(BaseModel):
+    id: uuid.UUID
+    first_name: str
+    last_name: str
+
+    model_config = {"from_attributes": True}
+
+
+class UserDetailOut(BaseModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID | None
+    role: str
+    first_name: str | None
+    last_name: str | None
+    birth_date: date | None
+    pinfl: str | None
+    passport_series: str | None
+    email: str | None
+    phone: str | None
+    group_id: uuid.UUID | None = None
+    group_name: str | None = None
+    children: list[UserChildOut] = []

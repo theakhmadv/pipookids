@@ -6,8 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
-from app.modules.children.schemas import ChildCreate, ChildOut, GroupCreate, GroupOut, LinkParentRequest
-from app.modules.children.service import ChildrenError, add_child, add_group, add_parent_link, get_children_for_claims, get_groups
+from app.modules.children.schemas import ChildCreate, ChildDetailOut, ChildOut, GroupCreate, GroupOut, LinkParentRequest
+from app.modules.children.service import (
+    ChildrenError,
+    add_child,
+    add_group,
+    add_parent_link,
+    get_child_detail,
+    get_children_for_claims,
+    get_groups,
+)
 
 router = APIRouter(tags=["children"])
 
@@ -75,6 +83,24 @@ async def list_children_route(
         user_id=uuid.UUID(claims["sub"]),
         group_id=group_id,
     )
+
+
+@router.get("/children/{child_id}", response_model=ChildDetailOut)
+async def get_child_route(
+    child_id: uuid.UUID,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> ChildDetailOut:
+    try:
+        return await get_child_detail(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            child_id=child_id,
+            role=claims["role"],
+            user_id=uuid.UUID(claims["sub"]),
+        )
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.post(

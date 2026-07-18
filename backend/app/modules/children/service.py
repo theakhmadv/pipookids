@@ -10,12 +10,14 @@ from app.modules.children.repository import (
     create_group,
     get_child,
     get_group,
+    is_parent_of_child,
     link_parent,
     list_children,
     list_children_for_parent,
     list_groups,
+    list_parents_for_child,
 )
-from app.modules.children.schemas import ChildCreate, GroupCreate
+from app.modules.children.schemas import ChildCreate, ChildDetailOut, ChildParentOut, GroupCreate
 from app.modules.users.repository import get_by_phone
 
 
@@ -59,6 +61,36 @@ async def get_children_for_claims(
     if role == Role.PARENT.value:
         return await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
     return await list_children(db, tenant_id=tenant_id, group_id=group_id)
+
+
+async def get_child_detail(
+    db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, role: str, user_id: uuid.UUID
+) -> ChildDetailOut:
+    child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
+    if child is None:
+        raise ChildrenError("Bola topilmadi")
+
+    if role == Role.PARENT.value and not await is_parent_of_child(db, parent_id=user_id, child_id=child_id):
+        raise ChildrenError("Bu bola sizga tegishli emas")
+
+    group_name = None
+    if child.group_id is not None:
+        group = await get_group(db, tenant_id=tenant_id, group_id=child.group_id)
+        group_name = group.name if group is not None else None
+
+    parents = await list_parents_for_child(db, child_id=child_id)
+
+    return ChildDetailOut(
+        id=child.id,
+        group_id=child.group_id,
+        group_name=group_name,
+        first_name=child.first_name,
+        last_name=child.last_name,
+        birth_date=child.birth_date,
+        birth_certificate_number=child.birth_certificate_number,
+        pinfl=child.pinfl,
+        parents=[ChildParentOut.model_validate(p) for p in parents],
+    )
 
 
 async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, parent_phone: str) -> None:

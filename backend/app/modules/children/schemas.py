@@ -41,3 +41,24 @@ class ChildOut(BaseModel):
 
 class LinkParentRequest(BaseModel):
     parent_phone: str = Field(min_length=5, max_length=50)
+
+
+class ChildParentOut(BaseModel):
+    id: uuid.UUID
+    first_name: str | None
+    last_name: str | None
+    phone: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class ChildDetailOut(BaseModel):
+    id: uuid.UUID
+    group_id: uuid.UUID | None
+    group_name: str | None
+    first_name: str
+    last_name: str
+    birth_date: date | None
+    birth_certificate_number: str | None
+    pinfl: str | None
+    parents: list[ChildParentOut]

@@ -16,13 +16,16 @@ from app.modules.users.schemas import (
     RefreshRequest,
     TeacherCreateRequest,
     TokenResponse,
+    UserDetailOut,
     UserOut,
 )
 from app.modules.users.service import (
     AuthError,
     UserCreateError,
+    UserDetailError,
     create_parent,
     create_teacher,
+    get_user_detail,
     login,
     refresh_access_token,
     request_otp,
@@ -131,3 +134,19 @@ async def list_users_route(
     if tenant_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
     return await list_by_tenant(db, tenant_id=uuid.UUID(tenant_id), role=role)
+
+
+@users_router.get(
+    "/{user_id}",
+    response_model=UserDetailOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def get_user_route(
+    user_id: uuid.UUID,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> UserDetailOut:
+    try:
+        return await get_user_detail(db, tenant_id=_require_tenant(tenant_id), user_id=user_id)
+    except UserDetailError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

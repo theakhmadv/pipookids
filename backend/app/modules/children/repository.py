@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.children.models import Child, Group, ParentChild
+from app.modules.users.models import User
 
 
 async def create_group(db: AsyncSession, *, tenant_id: uuid.UUID, name: str, age_range: str | None) -> Group:
@@ -30,6 +31,13 @@ async def set_group_teacher(db: AsyncSession, *, group: Group, teacher_id: uuid.
     group.teacher_id = teacher_id
     await db.flush()
     return group
+
+
+async def get_group_for_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, teacher_id: uuid.UUID) -> Group | None:
+    result = await db.execute(
+        select(Group).where(Group.tenant_id == tenant_id, Group.teacher_id == teacher_id)
+    )
+    return result.scalar_one_or_none()
 
 
 async def create_child(
@@ -98,3 +106,13 @@ async def is_parent_of_child(db: AsyncSession, *, parent_id: uuid.UUID, child_id
         select(ParentChild).where(ParentChild.parent_id == parent_id, ParentChild.child_id == child_id)
     )
     return result.scalar_one_or_none() is not None
+
+
+async def list_parents_for_child(db: AsyncSession, *, child_id: uuid.UUID) -> list[User]:
+    result = await db.execute(
+        select(User)
+        .join(ParentChild, ParentChild.parent_id == User.id)
+        .where(ParentChild.child_id == child_id)
+        .order_by(User.first_name)
+    )
+    return list(result.scalars().all())

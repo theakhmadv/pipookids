@@ -7,12 +7,19 @@ from app.core.config import settings
 from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.roles import Role
-from app.core.security import create_access_token, create_refresh_token, decode_token, verify_password
+from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.core.telegram import send_telegram_message
-from app.modules.children.repository import get_child, get_group, link_parent, set_group_teacher
+from app.modules.children.repository import (
+    get_child,
+    get_group,
+    get_group_for_teacher,
+    link_parent,
+    list_children_for_parent,
+    set_group_teacher,
+)
 from app.modules.users.models import User
 from app.modules.users.repository import create_user, get_by_email, get_by_id, get_by_phone
-from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest
+from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest, UserChildOut, UserDetailOut
 
 
 class AuthError(Exception):
@@ -24,8 +31,11 @@ class UserCreateError(Exception):
 
 
 async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest) -> User:
-    phone = normalize_phone(payload.phone)
-    if await get_by_phone(db, phone) is not None:
+    if await get_by_email(db, payload.email) is not None:
+        raise UserCreateError("Bu email allaqachon ro'yxatdan o'tgan")
+
+    phone = normalize_phone(payload.phone) if payload.phone else None
+    if phone is not None and await get_by_phone(db, phone) is not None:
         raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
 
     if payload.group_id is not None:
@@ -42,6 +52,8 @@ async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Tea
         birth_date=payload.birth_date,
         pinfl=payload.pinfl,
         passport_series=payload.passport_series,
+        email=payload.email,
+        password_hash=hash_password(payload.password),
         phone=phone,
     )
 
@@ -125,7 +137,7 @@ OTP_KEY_PREFIX = "otp:"
 async def request_otp(db: AsyncSession, *, phone: str) -> None:
     normalized = normalize_phone(phone)
     user = await get_by_phone(db, normalized)
-    if user is None or user.role not in {Role.TEACHER.value, Role.PARENT.value}:
+    if user is None or user.role != Role.PARENT.value:
         raise AuthError("Bu raqam ro'yxatdan o'tmagan")
 
     if user.telegram_chat_id is None:
@@ -155,3 +167,42 @@ async def verify_otp(db: AsyncSession, *, phone: str, code: str) -> dict:
         raise AuthError("Bu raqam ro'yxatdan o'tmagan")
 
     return _issue_tokens(user)
+
+
+class UserDetailError(Exception):
+    pass
+
+
+async def get_user_detail(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.UUID) -> UserDetailOut:
+    user = await get_by_id(db, user_id)
+    if user is None or user.tenant_id != tenant_id:
+        raise UserDetailError("Foydalanuvchi topilmadi")
+
+    group_id: uuid.UUID | None = None
+    group_name: str | None = None
+    children: list[UserChildOut] = []
+
+    if user.role == Role.TEACHER.value:
+        group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user.id)
+        if group is not None:
+            group_id = group.id
+            group_name = group.name
+    elif user.role == Role.PARENT.value:
+        kids = await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user.id)
+        children = [UserChildOut.model_validate(c) for c in kids]
+
+    return UserDetailOut(
+        id=user.id,
+        tenant_id=user.tenant_id,
+        role=user.role,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        birth_date=user.birth_date,
+        pinfl=user.pinfl,
+        passport_series=user.passport_series,
+        email=user.email,
+        phone=user.phone,
+        group_id=group_id,
+        group_name=group_name,
+        children=children,
+    )
