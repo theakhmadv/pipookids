@@ -16,6 +16,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new ApiError(body?.detail ?? `So'rov xatosi: ${res.status}`);
   }
 
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   return res.json() as Promise<T>;
 }
 
@@ -29,7 +33,9 @@ export interface UserOut {
   id: string;
   tenant_id: string | null;
   role: string;
-  email: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
   phone: string | null;
 }
 
@@ -37,6 +43,20 @@ export function login(email: string, password: string): Promise<TokenResponse> {
   return request<TokenResponse>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+}
+
+export function requestOtp(phone: string): Promise<void> {
+  return request<void>("/auth/otp/request", {
+    method: "POST",
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export function verifyOtp(phone: string, code: string): Promise<TokenResponse> {
+  return request<TokenResponse>("/auth/otp/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone, code }),
   });
 }
 
@@ -72,6 +92,7 @@ export interface GroupOut {
   id: string;
   name: string;
   age_range: string | null;
+  teacher_id: string | null;
 }
 
 export function listGroups(token: string): Promise<GroupOut[]> {
@@ -88,8 +109,11 @@ export function createGroup(token: string, name: string, ageRange?: string): Pro
 export interface ChildOut {
   id: string;
   group_id: string | null;
-  full_name: string;
+  first_name: string;
+  last_name: string;
   birth_date: string | null;
+  birth_certificate_number: string | null;
+  pinfl: string | null;
 }
 
 export function listChildren(token: string, groupId?: string): Promise<ChildOut[]> {
@@ -99,23 +123,53 @@ export function listChildren(token: string, groupId?: string): Promise<ChildOut[
 
 export function createChild(
   token: string,
-  payload: { full_name: string; birth_date?: string; group_id?: string }
+  payload: {
+    first_name: string;
+    last_name: string;
+    birth_date?: string;
+    birth_certificate_number?: string;
+    pinfl?: string;
+    group_id?: string;
+  }
 ): Promise<ChildOut> {
   return request<ChildOut>("/children", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
-export function linkParent(token: string, childId: string, parentEmail: string): Promise<void> {
+export function linkParent(token: string, childId: string, parentPhone: string): Promise<void> {
   return request<void>(
     `/children/${childId}/parents`,
-    authed(token, { method: "POST", body: JSON.stringify({ parent_email: parentEmail }) })
+    authed(token, { method: "POST", body: JSON.stringify({ parent_phone: parentPhone }) })
   );
 }
 
-export function createStaffUser(
+export function createTeacher(
   token: string,
-  payload: { email: string; password: string; role: "teacher" | "parent"; phone?: string }
+  payload: {
+    first_name: string;
+    last_name: string;
+    birth_date?: string;
+    passport_series?: string;
+    pinfl?: string;
+    phone: string;
+    group_id?: string;
+  }
 ): Promise<UserOut> {
-  return request<UserOut>("/users", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+  return request<UserOut>("/users/teachers", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export function createParent(
+  token: string,
+  payload: {
+    first_name: string;
+    last_name: string;
+    birth_date?: string;
+    phone: string;
+    passport_series?: string;
+    pinfl?: string;
+    child_id?: string;
+  }
+): Promise<UserOut> {
+  return request<UserOut>("/users/parents", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
 export function listUsers(token: string, role?: string): Promise<UserOut[]> {
@@ -159,16 +213,11 @@ export function listMessages(token: string): Promise<MessageOut[]> {
 
 export function createMessage(
   token: string,
-  payload: { scope: string; content: string; target_group_id?: string; target_parent_email?: string }
+  payload: { scope: string; content: string; target_group_id?: string; target_parent_phone?: string }
 ): Promise<MessageOut> {
   return request<MessageOut>("/messages", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
-export interface TelegramLinkOut {
-  deep_link: string;
-  expires_in_minutes: number;
-}
-
-export function getTelegramLinkToken(token: string): Promise<TelegramLinkOut> {
-  return request<TelegramLinkOut>("/telegram/link-token", authed(token));
+export function getTelegramBotUsername(): Promise<{ username: string }> {
+  return request<{ username: string }>("/telegram/bot-username");
 }

@@ -31,7 +31,7 @@ export default function MessagesPage() {
   const [scope, setScope] = useState<string>("group");
   const [content, setContent] = useState("");
   const [groupId, setGroupId] = useState("");
-  const [parentEmail, setParentEmail] = useState("");
+  const [parentPhone, setParentPhone] = useState("");
 
   function groupName(groupId: string | null) {
     return groups.find((g) => g.id === groupId)?.name ?? "—";
@@ -64,10 +64,10 @@ export default function MessagesPage() {
         scope,
         content,
         target_group_id: scope === "group" ? groupId : undefined,
-        target_parent_email: scope === "individual" ? parentEmail : undefined,
+        target_parent_phone: scope === "individual" ? parentPhone : undefined,
       });
       setContent("");
-      setParentEmail("");
+      setParentPhone("");
       setNotice("Xabar yuborildi");
       await reload();
     } catch (err) {
@@ -132,11 +132,11 @@ export default function MessagesPage() {
 
               {scope === "individual" && (
                 <input
-                  type="email"
+                  type="tel"
                   required
-                  value={parentEmail}
-                  onChange={(e) => setParentEmail(e.target.value)}
-                  placeholder="Ota-ona emaili"
+                  value={parentPhone}
+                  onChange={(e) => setParentPhone(e.target.value)}
+                  placeholder="Ota-ona telefon raqami"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
               )}

@@ -14,7 +14,8 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str = ""
     telegram_bot_username: str = ""
-    telegram_link_token_expire_minutes: int = 10
+
+    otp_expire_minutes: int = 5
 
     @property
     def sync_database_url(self) -> str:

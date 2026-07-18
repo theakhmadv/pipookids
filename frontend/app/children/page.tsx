@@ -24,12 +24,15 @@ export default function ChildrenPage() {
   const [groupName, setGroupName] = useState("");
   const [groupAgeRange, setGroupAgeRange] = useState("");
 
-  const [childName, setChildName] = useState("");
+  const [childFirstName, setChildFirstName] = useState("");
+  const [childLastName, setChildLastName] = useState("");
   const [childBirthDate, setChildBirthDate] = useState("");
+  const [childCertificate, setChildCertificate] = useState("");
+  const [childPinfl, setChildPinfl] = useState("");
   const [childGroupId, setChildGroupId] = useState("");
 
   const [linkChildId, setLinkChildId] = useState("");
-  const [linkParentEmail, setLinkParentEmail] = useState("");
+  const [linkParentPhone, setLinkParentPhone] = useState("");
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -76,12 +79,18 @@ export default function ChildrenPage() {
     setError(null);
     try {
       await createChild(token, {
-        full_name: childName,
+        first_name: childFirstName,
+        last_name: childLastName,
         birth_date: childBirthDate || undefined,
+        birth_certificate_number: childCertificate || undefined,
+        pinfl: childPinfl || undefined,
         group_id: childGroupId || undefined,
       });
-      setChildName("");
+      setChildFirstName("");
+      setChildLastName("");
       setChildBirthDate("");
+      setChildCertificate("");
+      setChildPinfl("");
       setChildGroupId("");
       setNotice("Bola qo'shildi");
       await reload();
@@ -95,8 +104,8 @@ export default function ChildrenPage() {
     if (!token) return;
     setError(null);
     try {
-      await linkParent(token, linkChildId, linkParentEmail);
-      setLinkParentEmail("");
+      await linkParent(token, linkChildId, linkParentPhone);
+      setLinkParentPhone("");
       setNotice("Ota-ona bolaga bog'landi");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Bog'lashda xatolik");
@@ -157,15 +166,35 @@ export default function ChildrenPage() {
               <form onSubmit={handleCreateChild} className="mt-3 flex flex-col gap-2">
                 <input
                   required
-                  value={childName}
-                  onChange={(e) => setChildName(e.target.value)}
-                  placeholder="F.I.Sh."
+                  value={childFirstName}
+                  onChange={(e) => setChildFirstName(e.target.value)}
+                  placeholder="Ismi"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  required
+                  value={childLastName}
+                  onChange={(e) => setChildLastName(e.target.value)}
+                  placeholder="Familyasi"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
                 <input
                   type="date"
                   value={childBirthDate}
                   onChange={(e) => setChildBirthDate(e.target.value)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  value={childCertificate}
+                  onChange={(e) => setChildCertificate(e.target.value)}
+                  placeholder="Tug'ilganlik guvohnomasi raqami"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
+                <input
+                  value={childPinfl}
+                  onChange={(e) => setChildPinfl(e.target.value)}
+                  placeholder="PINFL (14 ta raqam)"
+                  maxLength={14}
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
                 <select
@@ -201,16 +230,16 @@ export default function ChildrenPage() {
                   <option value="">Bolani tanlang</option>
                   {children.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.full_name}
+                      {c.first_name} {c.last_name}
                     </option>
                   ))}
                 </select>
                 <input
-                  type="email"
+                  type="tel"
                   required
-                  value={linkParentEmail}
-                  onChange={(e) => setLinkParentEmail(e.target.value)}
-                  placeholder="Ota-ona emaili"
+                  value={linkParentPhone}
+                  onChange={(e) => setLinkParentPhone(e.target.value)}
+                  placeholder="Ota-ona telefon raqami"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
                 <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
@@ -236,7 +265,9 @@ export default function ChildrenPage() {
             <tbody>
               {children.map((c) => (
                 <tr key={c.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{c.full_name}</td>
+                  <td className="py-2 text-zinc-900 dark:text-zinc-100">
+                    {c.first_name} {c.last_name}
+                  </td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">{c.birth_date ?? "—"}</td>
                   {isAdmin && <td className="py-2 text-zinc-900 dark:text-zinc-100">{groupName_(c.group_id)}</td>}
                 </tr>

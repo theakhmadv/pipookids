@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.phone import normalize_phone
 from app.core.roles import Role
 from app.modules.children.models import Child, Group
 from app.modules.children.repository import (
@@ -15,7 +16,7 @@ from app.modules.children.repository import (
     list_groups,
 )
 from app.modules.children.schemas import ChildCreate, GroupCreate
-from app.modules.users.repository import get_by_email
+from app.modules.users.repository import get_by_phone
 
 
 class ChildrenError(Exception):
@@ -41,8 +42,11 @@ async def add_child(db: AsyncSession, *, tenant_id: uuid.UUID, payload: ChildCre
     child = await create_child(
         db,
         tenant_id=tenant_id,
-        full_name=payload.full_name,
+        first_name=payload.first_name,
+        last_name=payload.last_name,
         birth_date=payload.birth_date,
+        birth_certificate_number=payload.birth_certificate_number,
+        pinfl=payload.pinfl,
         group_id=payload.group_id,
     )
     await db.commit()
@@ -57,12 +61,12 @@ async def get_children_for_claims(
     return await list_children(db, tenant_id=tenant_id, group_id=group_id)
 
 
-async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, parent_email: str) -> None:
+async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, parent_phone: str) -> None:
     child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
     if child is None:
         raise ChildrenError("Bola topilmadi")
 
-    parent = await get_by_email(db, parent_email)
+    parent = await get_by_phone(db, normalize_phone(parent_phone))
     if parent is None or parent.tenant_id != tenant_id or parent.role != Role.PARENT.value:
         raise ChildrenError("Ushbu tenant ichida bunday ota-ona foydalanuvchisi topilmadi")
 

@@ -26,15 +26,32 @@ async def list_groups(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[Group]:
     return list(result.scalars().all())
 
 
+async def set_group_teacher(db: AsyncSession, *, group: Group, teacher_id: uuid.UUID) -> Group:
+    group.teacher_id = teacher_id
+    await db.flush()
+    return group
+
+
 async def create_child(
     db: AsyncSession,
     *,
     tenant_id: uuid.UUID,
-    full_name: str,
+    first_name: str,
+    last_name: str,
     birth_date: date | None,
+    birth_certificate_number: str | None,
+    pinfl: str | None,
     group_id: uuid.UUID | None,
 ) -> Child:
-    child = Child(tenant_id=tenant_id, full_name=full_name, birth_date=birth_date, group_id=group_id)
+    child = Child(
+        tenant_id=tenant_id,
+        first_name=first_name,
+        last_name=last_name,
+        birth_date=birth_date,
+        birth_certificate_number=birth_certificate_number,
+        pinfl=pinfl,
+        group_id=group_id,
+    )
     db.add(child)
     await db.flush()
     return child
@@ -53,7 +70,7 @@ async def list_children(
     query = select(Child).where(Child.tenant_id == tenant_id)
     if group_id is not None:
         query = query.where(Child.group_id == group_id)
-    result = await db.execute(query.order_by(Child.full_name))
+    result = await db.execute(query.order_by(Child.first_name, Child.last_name))
     return list(result.scalars().all())
 
 
@@ -64,7 +81,7 @@ async def list_children_for_parent(
         select(Child)
         .join(ParentChild, ParentChild.child_id == Child.id)
         .where(Child.tenant_id == tenant_id, ParentChild.parent_id == parent_id)
-        .order_by(Child.full_name)
+        .order_by(Child.first_name, Child.last_name)
     )
     return list(result.scalars().all())
 

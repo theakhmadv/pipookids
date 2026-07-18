@@ -1,11 +1,10 @@
-import secrets
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.core.redis import redis_client
+from app.core.phone import normalize_phone
 from app.core.roles import Role
+from app.core.telegram import broadcast_telegram_message
 from app.modules.children.repository import get_group
 from app.modules.messages.models import Message
 from app.modules.messages.repository import (
@@ -17,8 +16,7 @@ from app.modules.messages.repository import (
     list_for_parent,
 )
 from app.modules.messages.schemas import MessageCreate
-from app.modules.messages.telegram_client import broadcast_telegram_message
-from app.modules.users.repository import get_by_email
+from app.modules.users.repository import get_by_phone
 
 
 class MessageError(Exception):
@@ -40,9 +38,9 @@ async def send_message(
 
     target_user_id: uuid.UUID | None = None
     if payload.scope == "individual":
-        if payload.target_parent_email is None:
+        if payload.target_parent_phone is None:
             raise MessageError("Qabul qiluvchi tanlanmagan")
-        recipient = await get_by_email(db, payload.target_parent_email)
+        recipient = await get_by_phone(db, normalize_phone(payload.target_parent_phone))
         if recipient is None or recipient.tenant_id != tenant_id or recipient.role != Role.PARENT.value:
             raise MessageError("Qabul qiluvchi ota-ona topilmadi")
         target_user_id = recipient.id
@@ -78,24 +76,3 @@ async def get_messages_for_claims(
         group_ids = await get_parent_group_ids(db, tenant_id=tenant_id, parent_id=user_id)
         return await list_for_parent(db, tenant_id=tenant_id, parent_id=user_id, group_ids=group_ids)
     return await list_all_for_tenant(db, tenant_id=tenant_id)
-
-
-TELEGRAM_LINK_KEY_PREFIX = "telegram_link:"
-
-
-async def generate_telegram_link_code(*, user_id: uuid.UUID) -> str:
-    code = secrets.token_urlsafe(6)
-    await redis_client.set(
-        f"{TELEGRAM_LINK_KEY_PREFIX}{code}",
-        str(user_id),
-        ex=settings.telegram_link_token_expire_minutes * 60,
-    )
-    return code
-
-
-async def resolve_telegram_link_code(*, code: str) -> uuid.UUID | None:
-    key = f"{TELEGRAM_LINK_KEY_PREFIX}{code}"
-    user_id = await redis_client.getdel(key)
-    if user_id is None:
-        return None
-    return uuid.UUID(user_id)

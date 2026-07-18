@@ -28,13 +28,3 @@ class Message(Base):
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     sent_at: Mapped[datetime] = mapped_column(server_default=func.now())
-
-
-class ParentTelegram(Base):
-    __tablename__ = "parent_telegram"
-
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), primary_key=True
-    )
-    chat_id: Mapped[str] = mapped_column(String(50), nullable=False)
-    linked_at: Mapped[datetime] = mapped_column(server_default=func.now())

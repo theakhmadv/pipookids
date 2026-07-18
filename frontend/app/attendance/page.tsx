@@ -33,7 +33,8 @@ export default function AttendancePage() {
   const canMark = user?.role === "tenant_admin" || user?.role === "teacher";
 
   function childName(childId: string) {
-    return children.find((c) => c.id === childId)?.full_name ?? childId;
+    const child = children.find((c) => c.id === childId);
+    return child ? `${child.first_name} ${child.last_name}` : childId;
   }
 
   const reload = useCallback(async () => {
@@ -102,7 +103,7 @@ export default function AttendancePage() {
                 <option value="">Bolani tanlang</option>
                 {children.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.full_name}
+                    {c.first_name} {c.last_name}
                   </option>
                 ))}
               </select>

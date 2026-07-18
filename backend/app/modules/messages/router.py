@@ -7,8 +7,8 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_claims, require_roles
 from app.core.roles import Role
-from app.modules.messages.schemas import MessageCreate, MessageOut, TelegramLinkOut
-from app.modules.messages.service import MessageError, generate_telegram_link_code, get_messages_for_claims, send_message
+from app.modules.messages.schemas import MessageCreate, MessageOut
+from app.modules.messages.service import MessageError, get_messages_for_claims, send_message
 
 router = APIRouter(tags=["messages"])
 
@@ -55,17 +55,6 @@ async def list_messages_route(
     )
 
 
-@router.get(
-    "/telegram/link-token",
-    response_model=TelegramLinkOut,
-    dependencies=[Depends(require_roles(Role.PARENT))],
-)
-async def telegram_link_token_route(claims: dict = Depends(get_current_claims)) -> TelegramLinkOut:
-    if not settings.telegram_bot_username:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Telegram bot sozlanmagan"
-        )
-    code = await generate_telegram_link_code(user_id=uuid.UUID(claims["sub"]))
-    bot_username = settings.telegram_bot_username.lstrip("@")
-    deep_link = f"https://t.me/{bot_username}?start={code}"
-    return TelegramLinkOut(deep_link=deep_link, expires_in_minutes=settings.telegram_link_token_expire_minutes)
+@router.get("/telegram/bot-username")
+async def telegram_bot_username_route() -> dict[str, str]:
+    return {"username": settings.telegram_bot_username.lstrip("@")}

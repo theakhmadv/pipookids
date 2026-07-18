@@ -18,6 +18,9 @@ class Group(Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     age_range: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    teacher_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
 
 
 class Child(Base):
@@ -30,8 +33,11 @@ class Child(Base):
     group_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("groups.id"), nullable=True
     )
-    full_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    birth_certificate_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    pinfl: Mapped[str | None] = mapped_column(String(14), nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

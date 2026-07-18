@@ -1,14 +1,14 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 
 
 class MessageCreate(BaseModel):
     scope: str = Field(pattern="^(tenant|group|individual)$")
     content: str = Field(min_length=1, max_length=4000)
     target_group_id: uuid.UUID | None = None
-    target_parent_email: EmailStr | None = None
+    target_parent_phone: str | None = None
 
 
 class MessageOut(BaseModel):
@@ -21,8 +21,3 @@ class MessageOut(BaseModel):
     sent_at: datetime
 
     model_config = {"from_attributes": True}
-
-
-class TelegramLinkOut(BaseModel):
-    deep_link: str
-    expires_in_minutes: int

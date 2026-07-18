@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
 from app.modules.children.models import Child, ParentChild
-from app.modules.messages.models import Message, ParentTelegram
+from app.modules.messages.models import Message
 from app.modules.users.models import User
 
 
@@ -91,19 +91,7 @@ async def get_recipient_parent_ids(
 async def get_chat_ids_for_users(db: AsyncSession, *, user_ids: list[uuid.UUID]) -> list[str]:
     if not user_ids:
         return []
-    result = await db.execute(select(ParentTelegram.chat_id).where(ParentTelegram.user_id.in_(user_ids)))
+    result = await db.execute(
+        select(User.telegram_chat_id).where(User.id.in_(user_ids), User.telegram_chat_id.is_not(None))
+    )
     return [row[0] for row in result.all()]
-
-
-async def upsert_telegram_link(db: AsyncSession, *, user_id: uuid.UUID, chat_id: str) -> ParentTelegram:
-    result = await db.execute(select(ParentTelegram).where(ParentTelegram.user_id == user_id))
-    existing = result.scalar_one_or_none()
-    if existing is not None:
-        existing.chat_id = chat_id
-        await db.flush()
-        return existing
-
-    link = ParentTelegram(user_id=user_id, chat_id=chat_id)
-    db.add(link)
-    await db.flush()
-    return link

@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,11 @@ from app.modules.users.models import User
 
 async def get_by_email(db: AsyncSession, email: str) -> User | None:
     result = await db.execute(select(User).where(User.email == email))
+    return result.scalar_one_or_none()
+
+
+async def get_by_phone(db: AsyncSession, phone: str) -> User | None:
+    result = await db.execute(select(User).where(User.phone == phone))
     return result.scalar_one_or_none()
 
 
@@ -21,11 +27,27 @@ async def create_user(
     *,
     tenant_id: uuid.UUID | None,
     role: str,
-    email: str,
-    phone: str | None,
-    password_hash: str,
+    first_name: str | None = None,
+    last_name: str | None = None,
+    birth_date: date | None = None,
+    pinfl: str | None = None,
+    passport_series: str | None = None,
+    email: str | None = None,
+    password_hash: str | None = None,
+    phone: str | None = None,
 ) -> User:
-    user = User(tenant_id=tenant_id, role=role, email=email, phone=phone, password_hash=password_hash)
+    user = User(
+        tenant_id=tenant_id,
+        role=role,
+        first_name=first_name,
+        last_name=last_name,
+        birth_date=birth_date,
+        pinfl=pinfl,
+        passport_series=passport_series,
+        email=email,
+        password_hash=password_hash,
+        phone=phone,
+    )
     db.add(user)
     await db.flush()
     return user
@@ -35,5 +57,14 @@ async def list_by_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, role: str | 
     query = select(User).where(User.tenant_id == tenant_id)
     if role is not None:
         query = query.where(User.role == role)
-    result = await db.execute(query.order_by(User.role, User.email))
+    result = await db.execute(query.order_by(User.role, User.first_name))
     return list(result.scalars().all())
+
+
+async def set_telegram_chat_id(db: AsyncSession, *, phone: str, chat_id: str) -> User | None:
+    user = await get_by_phone(db, phone)
+    if user is None:
+        return None
+    user.telegram_chat_id = chat_id
+    await db.commit()
+    return user

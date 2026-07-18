@@ -1,7 +1,7 @@
 import uuid
 from datetime import date
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 
 
 class GroupCreate(BaseModel):
@@ -13,24 +13,31 @@ class GroupOut(BaseModel):
     id: uuid.UUID
     name: str
     age_range: str | None
+    teacher_id: uuid.UUID | None
 
     model_config = {"from_attributes": True}
 
 
 class ChildCreate(BaseModel):
-    full_name: str = Field(min_length=1, max_length=255)
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
     birth_date: date | None = None
+    birth_certificate_number: str | None = None
+    pinfl: str | None = Field(default=None, min_length=14, max_length=14)
     group_id: uuid.UUID | None = None
 
 
 class ChildOut(BaseModel):
     id: uuid.UUID
     group_id: uuid.UUID | None
-    full_name: str
+    first_name: str
+    last_name: str
     birth_date: date | None
+    birth_certificate_number: str | None
+    pinfl: str | None
 
     model_config = {"from_attributes": True}
 
 
 class LinkParentRequest(BaseModel):
-    parent_email: EmailStr
+    parent_phone: str = Field(min_length=5, max_length=50)

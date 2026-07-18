@@ -10,15 +10,33 @@ from app.modules.users.repository import get_by_id, list_by_tenant
 from app.modules.users.schemas import (
     AccessTokenResponse,
     LoginRequest,
+    OtpRequestRequest,
+    OtpVerifyRequest,
+    ParentCreateRequest,
     RefreshRequest,
+    TeacherCreateRequest,
     TokenResponse,
-    UserCreateRequest,
     UserOut,
 )
-from app.modules.users.service import AuthError, UserCreateError, create_staff_or_parent, login, refresh_access_token
+from app.modules.users.service import (
+    AuthError,
+    UserCreateError,
+    create_parent,
+    create_teacher,
+    login,
+    refresh_access_token,
+    request_otp,
+    verify_otp,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 users_router = APIRouter(prefix="/users", tags=["users"])
+
+
+def _require_tenant(tenant_id: str | None) -> uuid.UUID:
+    if tenant_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
+    return uuid.UUID(tenant_id)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -39,6 +57,23 @@ async def refresh_route(payload: RefreshRequest, db: AsyncSession = Depends(get_
     return AccessTokenResponse(access_token=access_token)
 
 
+@router.post("/otp/request", status_code=status.HTTP_204_NO_CONTENT)
+async def otp_request_route(payload: OtpRequestRequest, db: AsyncSession = Depends(get_db)) -> None:
+    try:
+        await request_otp(db, phone=payload.phone)
+    except AuthError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/otp/verify", response_model=TokenResponse)
+async def otp_verify_route(payload: OtpVerifyRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+    try:
+        tokens = await verify_otp(db, phone=payload.phone, code=payload.code)
+    except AuthError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    return TokenResponse(**tokens)
+
+
 @router.get("/me", response_model=UserOut)
 async def me_route(
     claims: dict = Depends(get_current_claims), db: AsyncSession = Depends(get_db)
@@ -50,20 +85,35 @@ async def me_route(
 
 
 @users_router.post(
-    "",
+    "/teachers",
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
-async def create_user_route(
-    payload: UserCreateRequest,
+async def create_teacher_route(
+    payload: TeacherCreateRequest,
     tenant_id: str | None = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> UserOut:
-    if tenant_id is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
     try:
-        return await create_staff_or_parent(db, tenant_id=uuid.UUID(tenant_id), payload=payload)
+        return await create_teacher(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+    except UserCreateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@users_router.post(
+    "/parents",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def create_parent_route(
+    payload: ParentCreateRequest,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> UserOut:
+    try:
+        return await create_parent(db, tenant_id=_require_tenant(tenant_id), payload=payload)
     except UserCreateError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
