@@ -50,16 +50,13 @@ export default function ChildrenPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const [groupsData, childrenData] = await Promise.all([
-        isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
-        listChildren(token),
-      ]);
+      const [groupsData, childrenData] = await Promise.all([listGroups(token), listChildren(token)]);
       setGroups(groupsData);
       setChildren(childrenData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, isAdmin]);
+  }, [token]);
 
   useEffect(() => {
     reload();
@@ -360,7 +357,7 @@ export default function ChildrenPage() {
               <tr className="text-zinc-500 dark:text-zinc-400">
                 <th className="pb-2 font-medium">F.I.Sh.</th>
                 <th className="pb-2 font-medium">Tug&apos;ilgan sana</th>
-                {isAdmin && <th className="pb-2 font-medium">Guruh</th>}
+                <th className="pb-2 font-medium">Guruh</th>
               </tr>
             </thead>
             <tbody>
@@ -374,7 +371,7 @@ export default function ChildrenPage() {
                     {c.first_name} {c.last_name}
                   </td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">{c.birth_date ?? "—"}</td>
-                  {isAdmin && <td className="py-2 text-zinc-900 dark:text-zinc-100">{groupName_(c.group_id)}</td>}
+                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{groupName_(c.group_id)}</td>
                 </tr>
               ))}
               {children.length === 0 && (

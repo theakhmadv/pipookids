@@ -23,16 +23,20 @@ async def upsert_attendance(
     child_id: uuid.UUID,
     on_date: date,
     attendance_status: str,
+    comment: str | None,
     marked_by: uuid.UUID,
 ) -> Attendance:
     existing = await get_by_child_and_date(db, child_id=child_id, on_date=on_date)
     if existing is not None:
         existing.status = attendance_status
+        existing.comment = comment
         existing.marked_by = marked_by
         await db.flush()
         return existing
 
-    record = Attendance(child_id=child_id, date=on_date, status=attendance_status, marked_by=marked_by)
+    record = Attendance(
+        child_id=child_id, date=on_date, status=attendance_status, comment=comment, marked_by=marked_by
+    )
     db.add(record)
     await db.flush()
     return record

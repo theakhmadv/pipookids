@@ -213,12 +213,13 @@ export interface AttendanceOut {
   child_id: string;
   date: string;
   status: string;
+  comment: string | null;
   marked_by: string;
 }
 
 export function markAttendance(
   token: string,
-  payload: { child_id: string; date: string; status: string }
+  payload: { child_id: string; date: string; status: string; comment?: string }
 ): Promise<AttendanceOut> {
   return request<AttendanceOut>("/attendance", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }

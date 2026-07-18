@@ -43,7 +43,7 @@ async def create_group_route(
 @router.get(
     "/groups",
     response_model=list[GroupOut],
-    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER))],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
 async def list_groups_route(
     tenant_id: str | None = Depends(get_current_tenant_id),

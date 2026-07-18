@@ -15,17 +15,26 @@ class AttendanceError(Exception):
 
 
 async def mark(
-    db: AsyncSession, *, tenant_id: uuid.UUID, marked_by: uuid.UUID, payload: AttendanceMarkRequest
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    marked_by: uuid.UUID,
+    marked_by_role: str,
+    payload: AttendanceMarkRequest,
 ) -> Attendance:
     child = await get_child(db, tenant_id=tenant_id, child_id=payload.child_id)
     if child is None:
         raise AttendanceError("Bola topilmadi")
+
+    if marked_by_role == Role.TENANT_ADMIN.value and not (payload.comment and payload.comment.strip()):
+        raise AttendanceError("Admin davomatni o'zgartirishda izoh kiritishi shart")
 
     record = await upsert_attendance(
         db,
         child_id=payload.child_id,
         on_date=payload.date,
         attendance_status=payload.status,
+        comment=payload.comment,
         marked_by=marked_by,
     )
     await db.commit()

@@ -34,6 +34,7 @@ async def mark_attendance_route(
             db,
             tenant_id=_require_tenant(claims.get("tenant_id")),
             marked_by=uuid.UUID(claims["sub"]),
+            marked_by_role=claims["role"],
             payload=payload,
         )
     except AttendanceError as exc:
