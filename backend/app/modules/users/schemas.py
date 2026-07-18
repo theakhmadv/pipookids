@@ -1,6 +1,13 @@
 import uuid
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
+
+
+class UserCreateRequest(BaseModel):
+    email: EmailStr
+    phone: str | None = None
+    password: str = Field(min_length=8, max_length=128)
+    role: str = Field(pattern="^(teacher|parent)$")
 
 
 class LoginRequest(BaseModel):

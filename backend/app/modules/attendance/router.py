@@ -1,0 +1,76 @@
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
+from app.core.roles import Role
+from app.modules.attendance.schemas import AttendanceMarkRequest, AttendanceOut, AttendanceSummaryOut
+from app.modules.attendance.service import AttendanceError, get_history_for_claims, get_summary, mark
+
+router = APIRouter(prefix="/attendance", tags=["attendance"])
+
+
+def _require_tenant(tenant_id: str | None) -> uuid.UUID:
+    if tenant_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
+    return uuid.UUID(tenant_id)
+
+
+@router.post(
+    "",
+    response_model=AttendanceOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER))],
+)
+async def mark_attendance_route(
+    payload: AttendanceMarkRequest,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> AttendanceOut:
+    try:
+        return await mark(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            marked_by=uuid.UUID(claims["sub"]),
+            payload=payload,
+        )
+    except AttendanceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("", response_model=list[AttendanceOut])
+async def list_attendance_route(
+    child_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> list[AttendanceOut]:
+    try:
+        return await get_history_for_claims(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            role=claims["role"],
+            user_id=uuid.UUID(claims["sub"]),
+            child_id=child_id,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except AttendanceError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.get(
+    "/summary",
+    response_model=AttendanceSummaryOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def summary_route(
+    on_date: date,
+    group_id: uuid.UUID | None = None,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> AttendanceSummaryOut:
+    return await get_summary(db, tenant_id=_require_tenant(tenant_id), on_date=on_date, group_id=group_id)

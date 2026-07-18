@@ -63,3 +63,77 @@ export function getMe(accessToken: string): Promise<UserOut> {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
 }
+
+function authed(token: string, options: RequestInit = {}): RequestInit {
+  return { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } };
+}
+
+export interface GroupOut {
+  id: string;
+  name: string;
+  age_range: string | null;
+}
+
+export function listGroups(token: string): Promise<GroupOut[]> {
+  return request<GroupOut[]>("/groups", authed(token));
+}
+
+export function createGroup(token: string, name: string, ageRange?: string): Promise<GroupOut> {
+  return request<GroupOut>(
+    "/groups",
+    authed(token, { method: "POST", body: JSON.stringify({ name, age_range: ageRange || null }) })
+  );
+}
+
+export interface ChildOut {
+  id: string;
+  group_id: string | null;
+  full_name: string;
+  birth_date: string | null;
+}
+
+export function listChildren(token: string, groupId?: string): Promise<ChildOut[]> {
+  const query = groupId ? `?group_id=${groupId}` : "";
+  return request<ChildOut[]>(`/children${query}`, authed(token));
+}
+
+export function createChild(
+  token: string,
+  payload: { full_name: string; birth_date?: string; group_id?: string }
+): Promise<ChildOut> {
+  return request<ChildOut>("/children", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export function linkParent(token: string, childId: string, parentEmail: string): Promise<void> {
+  return request<void>(
+    `/children/${childId}/parents`,
+    authed(token, { method: "POST", body: JSON.stringify({ parent_email: parentEmail }) })
+  );
+}
+
+export function createStaffUser(
+  token: string,
+  payload: { email: string; password: string; role: "teacher" | "parent"; phone?: string }
+): Promise<UserOut> {
+  return request<UserOut>("/users", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export interface AttendanceOut {
+  id: string;
+  child_id: string;
+  date: string;
+  status: string;
+  marked_by: string;
+}
+
+export function markAttendance(
+  token: string,
+  payload: { child_id: string; date: string; status: string }
+): Promise<AttendanceOut> {
+  return request<AttendanceOut>("/attendance", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export function listAttendance(token: string, childId?: string): Promise<AttendanceOut[]> {
+  const query = childId ? `?child_id=${childId}` : "";
+  return request<AttendanceOut[]>(`/attendance${query}`, authed(token));
+}

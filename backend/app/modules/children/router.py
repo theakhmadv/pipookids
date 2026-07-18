@@ -1,0 +1,96 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
+from app.core.roles import Role
+from app.modules.children.schemas import ChildCreate, ChildOut, GroupCreate, GroupOut, LinkParentRequest
+from app.modules.children.service import ChildrenError, add_child, add_group, add_parent_link, get_children_for_claims, get_groups
+
+router = APIRouter(tags=["children"])
+
+
+def _require_tenant(tenant_id: str | None) -> uuid.UUID:
+    if tenant_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
+    return uuid.UUID(tenant_id)
+
+
+@router.post(
+    "/groups",
+    response_model=GroupOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def create_group_route(
+    payload: GroupCreate,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> GroupOut:
+    return await add_group(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+
+
+@router.get(
+    "/groups",
+    response_model=list[GroupOut],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER))],
+)
+async def list_groups_route(
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> list[GroupOut]:
+    return await get_groups(db, tenant_id=_require_tenant(tenant_id))
+
+
+@router.post(
+    "/children",
+    response_model=ChildOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def create_child_route(
+    payload: ChildCreate,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> ChildOut:
+    try:
+        return await add_child(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("/children", response_model=list[ChildOut])
+async def list_children_route(
+    group_id: uuid.UUID | None = None,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> list[ChildOut]:
+    tenant_id = _require_tenant(claims.get("tenant_id"))
+    return await get_children_for_claims(
+        db,
+        tenant_id=tenant_id,
+        role=claims["role"],
+        user_id=uuid.UUID(claims["sub"]),
+        group_id=group_id,
+    )
+
+
+@router.post(
+    "/children/{child_id}/parents",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def link_parent_route(
+    child_id: uuid.UUID,
+    payload: LinkParentRequest,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await add_parent_link(
+            db, tenant_id=_require_tenant(tenant_id), child_id=child_id, parent_email=payload.parent_email
+        )
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

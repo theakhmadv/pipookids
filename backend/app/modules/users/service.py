@@ -2,13 +2,34 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import create_access_token, create_refresh_token, decode_token, verify_password
+from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.modules.users.models import User
-from app.modules.users.repository import get_by_email, get_by_id
+from app.modules.users.repository import create_user, get_by_email, get_by_id
+from app.modules.users.schemas import UserCreateRequest
 
 
 class AuthError(Exception):
     pass
+
+
+class UserCreateError(Exception):
+    pass
+
+
+async def create_staff_or_parent(db: AsyncSession, *, tenant_id: uuid.UUID, payload: UserCreateRequest) -> User:
+    if await get_by_email(db, payload.email) is not None:
+        raise UserCreateError("Bu email allaqachon ro'yxatdan o'tgan")
+
+    user = await create_user(
+        db,
+        tenant_id=tenant_id,
+        role=payload.role,
+        email=payload.email,
+        phone=payload.phone,
+        password_hash=hash_password(payload.password),
+    )
+    await db.commit()
+    return user
 
 
 async def authenticate(db: AsyncSession, email: str, password: str) -> User:

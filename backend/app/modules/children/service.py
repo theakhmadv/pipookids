@@ -1,0 +1,70 @@
+import uuid
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.roles import Role
+from app.modules.children.models import Child, Group
+from app.modules.children.repository import (
+    create_child,
+    create_group,
+    get_child,
+    get_group,
+    link_parent,
+    list_children,
+    list_children_for_parent,
+    list_groups,
+)
+from app.modules.children.schemas import ChildCreate, GroupCreate
+from app.modules.users.repository import get_by_email
+
+
+class ChildrenError(Exception):
+    pass
+
+
+async def add_group(db: AsyncSession, *, tenant_id: uuid.UUID, payload: GroupCreate) -> Group:
+    group = await create_group(db, tenant_id=tenant_id, name=payload.name, age_range=payload.age_range)
+    await db.commit()
+    return group
+
+
+async def get_groups(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[Group]:
+    return await list_groups(db, tenant_id=tenant_id)
+
+
+async def add_child(db: AsyncSession, *, tenant_id: uuid.UUID, payload: ChildCreate) -> Child:
+    if payload.group_id is not None:
+        group = await get_group(db, tenant_id=tenant_id, group_id=payload.group_id)
+        if group is None:
+            raise ChildrenError("Guruh topilmadi")
+
+    child = await create_child(
+        db,
+        tenant_id=tenant_id,
+        full_name=payload.full_name,
+        birth_date=payload.birth_date,
+        group_id=payload.group_id,
+    )
+    await db.commit()
+    return child
+
+
+async def get_children_for_claims(
+    db: AsyncSession, *, tenant_id: uuid.UUID, role: str, user_id: uuid.UUID, group_id: uuid.UUID | None
+) -> list[Child]:
+    if role == Role.PARENT.value:
+        return await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
+    return await list_children(db, tenant_id=tenant_id, group_id=group_id)
+
+
+async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, parent_email: str) -> None:
+    child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
+    if child is None:
+        raise ChildrenError("Bola topilmadi")
+
+    parent = await get_by_email(db, parent_email)
+    if parent is None or parent.tenant_id != tenant_id or parent.role != Role.PARENT.value:
+        raise ChildrenError("Ushbu tenant ichida bunday ota-ona foydalanuvchisi topilmadi")
+
+    await link_parent(db, parent_id=parent.id, child_id=child.id)
+    await db.commit()

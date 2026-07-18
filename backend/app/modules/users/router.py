@@ -4,18 +4,21 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_claims
+from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
+from app.core.roles import Role
 from app.modules.users.repository import get_by_id
 from app.modules.users.schemas import (
     AccessTokenResponse,
     LoginRequest,
     RefreshRequest,
     TokenResponse,
+    UserCreateRequest,
     UserOut,
 )
-from app.modules.users.service import AuthError, login, refresh_access_token
+from app.modules.users.service import AuthError, UserCreateError, create_staff_or_parent, login, refresh_access_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+users_router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -44,3 +47,22 @@ async def me_route(
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foydalanuvchi topilmadi")
     return user
+
+
+@users_router.post(
+    "",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def create_user_route(
+    payload: UserCreateRequest,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> UserOut:
+    if tenant_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
+    try:
+        return await create_staff_or_parent(db, tenant_id=uuid.UUID(tenant_id), payload=payload)
+    except UserCreateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
