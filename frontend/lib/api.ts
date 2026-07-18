@@ -137,3 +137,33 @@ export function listAttendance(token: string, childId?: string): Promise<Attenda
   const query = childId ? `?child_id=${childId}` : "";
   return request<AttendanceOut[]>(`/attendance${query}`, authed(token));
 }
+
+export interface MessageOut {
+  id: string;
+  sender_id: string;
+  scope: string;
+  content: string;
+  target_group_id: string | null;
+  target_user_id: string | null;
+  sent_at: string;
+}
+
+export function listMessages(token: string): Promise<MessageOut[]> {
+  return request<MessageOut[]>("/messages", authed(token));
+}
+
+export function createMessage(
+  token: string,
+  payload: { scope: string; content: string; target_group_id?: string; target_parent_email?: string }
+): Promise<MessageOut> {
+  return request<MessageOut>("/messages", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export interface TelegramLinkOut {
+  deep_link: string;
+  expires_in_minutes: number;
+}
+
+export function getTelegramLinkToken(token: string): Promise<TelegramLinkOut> {
+  return request<TelegramLinkOut>("/telegram/link-token", authed(token));
+}

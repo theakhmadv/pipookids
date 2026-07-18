@@ -19,6 +19,14 @@ class Message(Base):
     sender_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     scope: Mapped[str] = mapped_column(String(50), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    # scope="group" bo'lsa to'ldiriladi
+    target_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("groups.id"), nullable=True
+    )
+    # scope="individual" bo'lsa to'ldiriladi
+    target_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
     sent_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

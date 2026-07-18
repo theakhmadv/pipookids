@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
 
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    telegram_link_token_expire_minutes: int = 10
+
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("+asyncpg", "")

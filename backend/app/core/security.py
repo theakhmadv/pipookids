@@ -36,5 +36,10 @@ def create_refresh_token(*, user_id: str) -> str:
     return _create_token({"sub": user_id}, expires_delta, "refresh")
 
 
+def create_telegram_link_token(*, user_id: str) -> str:
+    expires_delta = timedelta(minutes=settings.telegram_link_token_expire_minutes)
+    return _create_token({"sub": user_id}, expires_delta, "telegram_link")
+
+
 def decode_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])

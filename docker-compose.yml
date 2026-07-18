@@ -27,5 +27,15 @@ services:
       - postgres
       - redis
 
+  bot:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    command: ["python", "-m", "app.telegram_bot"]
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - postgres
+
 volumes:
   postgres_data:

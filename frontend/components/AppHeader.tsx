@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/dashboard", label: "Bosh sahifa" },
   { href: "/children", label: "Bolalar" },
   { href: "/attendance", label: "Davomat" },
+  { href: "/messages", label: "Xabarlar" },
 ];
 
 export function AppHeader({ active }: { active?: string }) {
