@@ -15,5 +15,17 @@ services:
     ports:
       - "6379:6379"
 
+  backend:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - postgres
+      - redis
+
 volumes:
   postgres_data:
