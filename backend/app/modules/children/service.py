@@ -10,6 +10,7 @@ from app.modules.children.repository import (
     create_group,
     get_child,
     get_group,
+    get_group_for_teacher,
     is_parent_of_child,
     link_parent,
     list_children,
@@ -60,6 +61,11 @@ async def get_children_for_claims(
 ) -> list[Child]:
     if role == Role.PARENT.value:
         return await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
+    if role == Role.TEACHER.value:
+        group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
+        if group is None:
+            return []
+        return await list_children(db, tenant_id=tenant_id, group_id=group.id)
     return await list_children(db, tenant_id=tenant_id, group_id=group_id)
 
 
