@@ -223,8 +223,15 @@ export function markAttendance(
   return request<AttendanceOut>("/attendance", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
-export function listAttendance(token: string, childId?: string): Promise<AttendanceOut[]> {
-  const query = childId ? `?child_id=${childId}` : "";
+export function listAttendance(
+  token: string,
+  filters?: { childId?: string; dateFrom?: string; dateTo?: string }
+): Promise<AttendanceOut[]> {
+  const params = new URLSearchParams();
+  if (filters?.childId) params.set("child_id", filters.childId);
+  if (filters?.dateFrom) params.set("date_from", filters.dateFrom);
+  if (filters?.dateTo) params.set("date_to", filters.dateTo);
+  const query = params.toString() ? `?${params.toString()}` : "";
   return request<AttendanceOut[]>(`/attendance${query}`, authed(token));
 }
 
