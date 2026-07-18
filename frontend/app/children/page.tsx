@@ -8,7 +8,6 @@ import {
   type GroupOut,
   createChild,
   createGroup,
-  createStaffUser,
   linkParent,
   listChildren,
   listGroups,
@@ -28,10 +27,6 @@ export default function ChildrenPage() {
   const [childName, setChildName] = useState("");
   const [childBirthDate, setChildBirthDate] = useState("");
   const [childGroupId, setChildGroupId] = useState("");
-
-  const [staffEmail, setStaffEmail] = useState("");
-  const [staffPassword, setStaffPassword] = useState("");
-  const [staffRole, setStaffRole] = useState<"teacher" | "parent">("teacher");
 
   const [linkChildId, setLinkChildId] = useState("");
   const [linkParentEmail, setLinkParentEmail] = useState("");
@@ -95,20 +90,6 @@ export default function ChildrenPage() {
     }
   }
 
-  async function handleCreateStaff(e: React.FormEvent) {
-    e.preventDefault();
-    if (!token) return;
-    setError(null);
-    try {
-      await createStaffUser(token, { email: staffEmail, password: staffPassword, role: staffRole });
-      setStaffEmail("");
-      setStaffPassword("");
-      setNotice(`${staffRole === "teacher" ? "Tarbiyachi" : "Ota-ona"} hisobi yaratildi`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Hisob yaratishda xatolik");
-    }
-  }
-
   async function handleLinkParent(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -133,7 +114,7 @@ export default function ChildrenPage() {
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/children" />
+      <AppHeader active="/children" role={user.role} />
 
       <main className="mx-auto max-w-3xl px-6 py-10">
         {error && (
@@ -206,41 +187,10 @@ export default function ChildrenPage() {
             </section>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Xodim / ota-ona hisobi</h2>
-              <form onSubmit={handleCreateStaff} className="mt-3 flex flex-col gap-2">
-                <input
-                  type="email"
-                  required
-                  value={staffEmail}
-                  onChange={(e) => setStaffEmail(e.target.value)}
-                  placeholder="email"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={staffPassword}
-                  onChange={(e) => setStaffPassword(e.target.value)}
-                  placeholder="Parol"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <select
-                  value={staffRole}
-                  onChange={(e) => setStaffRole(e.target.value as "teacher" | "parent")}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                >
-                  <option value="teacher">Tarbiyachi</option>
-                  <option value="parent">Ota-ona</option>
-                </select>
-                <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
-                  Yaratish
-                </button>
-              </form>
-            </section>
-
-            <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
               <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Ota-onani bolaga bog&apos;lash</h2>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Ota-ona hisobi <a href="/staff" className="underline">Xodimlar</a> bo&apos;limida yaratiladi.
+              </p>
               <form onSubmit={handleLinkParent} className="mt-3 flex flex-col gap-2">
                 <select
                   required

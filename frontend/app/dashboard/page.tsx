@@ -34,7 +34,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/dashboard" />
+      <AppHeader active="/dashboard" role={user.role} />
 
       <main className="mx-auto max-w-2xl px-6 py-10">
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">

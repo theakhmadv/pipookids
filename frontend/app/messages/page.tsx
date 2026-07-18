@@ -86,7 +86,7 @@ export default function MessagesPage() {
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/messages" />
+      <AppHeader active="/messages" role={user.role} />
 
       <main className="mx-auto max-w-2xl px-6 py-10">
         {error && (

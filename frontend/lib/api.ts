@@ -118,6 +118,11 @@ export function createStaffUser(
   return request<UserOut>("/users", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
+export function listUsers(token: string, role?: string): Promise<UserOut[]> {
+  const query = role ? `?role=${role}` : "";
+  return request<UserOut[]>(`/users${query}`, authed(token));
+}
+
 export interface AttendanceOut {
   id: string;
   child_id: string;

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
-from app.modules.users.repository import get_by_id
+from app.modules.users.repository import get_by_id, list_by_tenant
 from app.modules.users.schemas import (
     AccessTokenResponse,
     LoginRequest,
@@ -66,3 +66,18 @@ async def create_user_route(
         return await create_staff_or_parent(db, tenant_id=uuid.UUID(tenant_id), payload=payload)
     except UserCreateError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@users_router.get(
+    "",
+    response_model=list[UserOut],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def list_users_route(
+    role: str | None = None,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> list[UserOut]:
+    if tenant_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
+    return await list_by_tenant(db, tenant_id=uuid.UUID(tenant_id), role=role)
