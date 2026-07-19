@@ -3,12 +3,13 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
-import { ApiError, type InvoiceDetailOut, getCheckout, getInvoice } from "@/lib/api";
+import { ApiError, type InvoiceDetailOut, cancelInvoice, getCheckout, getInvoice } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
   paid: "To'langan",
+  cancelled: "Bekor qilingan",
 };
 
 const PAYMENT_STATUS_LABELS: Record<string, string> = {
@@ -17,6 +18,16 @@ const PAYMENT_STATUS_LABELS: Record<string, string> = {
   cancelled: "Bekor qilindi",
 };
 
+function statusBadgeClass(status: string) {
+  if (status === "paid") {
+    return "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400";
+  }
+  if (status === "cancelled") {
+    return "rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400";
+  }
+  return "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400";
+}
+
 export default function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -24,6 +35,10 @@ export default function InvoiceDetailPage() {
   const [invoice, setInvoice] = useState<InvoiceDetailOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [payLoading, setPayLoading] = useState(false);
+
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelComment, setCancelComment] = useState("");
+  const [cancelSaving, setCancelSaving] = useState(false);
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -49,6 +64,23 @@ export default function InvoiceDetailPage() {
       setError(err instanceof ApiError ? err.message : "To'lov havolasini olishda xatolik");
     } finally {
       setPayLoading(false);
+    }
+  }
+
+  async function handleCancel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    setCancelSaving(true);
+    try {
+      await cancelInvoice(token, id, cancelComment);
+      setCancelling(false);
+      setCancelComment("");
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Bekor qilishda xatolik");
+    } finally {
+      setCancelSaving(false);
     }
   }
 
@@ -86,13 +118,7 @@ export default function InvoiceDetailPage() {
                 <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
                   {invoice.child_first_name} {invoice.child_last_name}
                 </h2>
-                <span
-                  className={
-                    invoice.status === "paid"
-                      ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-                      : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
-                  }
-                >
+                <span className={statusBadgeClass(invoice.status)}>
                   {STATUS_LABELS[invoice.status] ?? invoice.status}
                 </span>
               </div>
@@ -116,16 +142,69 @@ export default function InvoiceDetailPage() {
                     <dd className="text-zinc-900 dark:text-zinc-100">{invoice.comment}</dd>
                   </>
                 )}
+
+                {invoice.cancel_comment && (
+                  <>
+                    <dt className="text-zinc-500 dark:text-zinc-400">Bekor qilish sababi</dt>
+                    <dd className="text-zinc-900 dark:text-zinc-100">{invoice.cancel_comment}</dd>
+                  </>
+                )}
               </dl>
 
-              {invoice.status !== "paid" && user.role === "parent" && (
-                <button
-                  onClick={handlePay}
-                  disabled={payLoading}
-                  className="mt-5 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
-                >
-                  {payLoading ? "Yuklanmoqda..." : "To'lash"}
-                </button>
+              <div className="mt-5 flex gap-2">
+                {invoice.status !== "paid" && user.role === "parent" && (
+                  <button
+                    onClick={handlePay}
+                    disabled={payLoading}
+                    className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                  >
+                    {payLoading ? "Yuklanmoqda..." : "To'lash"}
+                  </button>
+                )}
+
+                {invoice.status === "pending" && user.role === "tenant_admin" && !cancelling && (
+                  <button
+                    onClick={() => setCancelling(true)}
+                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
+                  >
+                    Bekor qilish
+                  </button>
+                )}
+              </div>
+
+              {cancelling && (
+                <form onSubmit={handleCancel} className="mt-4 flex flex-col gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-900">
+                  <label className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                    Bekor qilish sababi
+                  </label>
+                  <textarea
+                    required
+                    value={cancelComment}
+                    onChange={(e) => setCancelComment(e.target.value)}
+                    placeholder="Nima uchun bekor qilinmoqda?"
+                    rows={2}
+                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={cancelSaving}
+                      className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
+                    >
+                      {cancelSaving ? "Bekor qilinmoqda..." : "Tasdiqlash"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelling(false);
+                        setCancelComment("");
+                      }}
+                      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                    >
+                      Yopish
+                    </button>
+                  </div>
+                </form>
               )}
             </section>
 

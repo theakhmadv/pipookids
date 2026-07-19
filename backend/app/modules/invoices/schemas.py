@@ -19,6 +19,10 @@ class InvoiceBulkGenerateRequest(BaseModel):
     comment: str | None = None
 
 
+class InvoiceCancelRequest(BaseModel):
+    comment: str = Field(min_length=1)
+
+
 class InvoiceOut(BaseModel):
     id: uuid.UUID
     child_id: uuid.UUID
@@ -26,6 +30,7 @@ class InvoiceOut(BaseModel):
     amount: Decimal
     status: str
     comment: str | None
+    cancel_comment: str | None
     created_at: datetime
 
     model_config = {"from_attributes": True}

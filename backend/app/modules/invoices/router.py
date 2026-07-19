@@ -11,6 +11,7 @@ from app.modules.invoices.payme_service import build_checkout_url
 from app.modules.invoices.schemas import (
     CheckoutOut,
     InvoiceBulkGenerateRequest,
+    InvoiceCancelRequest,
     InvoiceCreate,
     InvoiceDetailOut,
     InvoiceOut,
@@ -18,6 +19,7 @@ from app.modules.invoices.schemas import (
 from app.modules.invoices.service import (
     InvoiceError,
     add_invoice,
+    cancel_invoice_by_id,
     generate_monthly_invoices,
     get_invoice_detail,
     get_invoices_for_claims,
@@ -98,6 +100,25 @@ async def get_invoice_route(
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{invoice_id}/cancel",
+    response_model=InvoiceOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def cancel_invoice_route(
+    invoice_id: uuid.UUID,
+    payload: InvoiceCancelRequest,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> InvoiceOut:
+    try:
+        return await cancel_invoice_by_id(
+            db, tenant_id=_require_tenant(tenant_id), invoice_id=invoice_id, comment=payload.comment
+        )
+    except InvoiceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get(

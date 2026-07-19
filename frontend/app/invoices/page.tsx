@@ -19,6 +19,7 @@ import { useCurrentUser } from "@/lib/useCurrentUser";
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
   paid: "To'langan",
+  cancelled: "Bekor qilingan",
 };
 
 export default function InvoicesPage() {
@@ -270,7 +271,9 @@ export default function InvoicesPage() {
                       className={
                         inv.status === "paid"
                           ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-                          : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
+                          : inv.status === "cancelled"
+                            ? "rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+                            : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
                       }
                     >
                       {STATUS_LABELS[inv.status] ?? inv.status}

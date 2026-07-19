@@ -346,6 +346,7 @@ export interface InvoiceOut {
   amount: string;
   status: string;
   comment: string | null;
+  cancel_comment: string | null;
   created_at: string;
 }
 
@@ -391,4 +392,11 @@ export function generateInvoices(
 
 export function getCheckout(token: string, invoiceId: string): Promise<{ checkout_url: string }> {
   return request<{ checkout_url: string }>(`/invoices/${invoiceId}/checkout`, authed(token));
+}
+
+export function cancelInvoice(token: string, invoiceId: string, comment: string): Promise<InvoiceOut> {
+  return request<InvoiceOut>(
+    `/invoices/${invoiceId}/cancel`,
+    authed(token, { method: "POST", body: JSON.stringify({ comment }) })
+  );
 }

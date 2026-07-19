@@ -21,6 +21,7 @@ class Invoice(Base):
     amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(50), default="pending")
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
