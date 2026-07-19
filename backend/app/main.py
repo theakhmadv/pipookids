@@ -1,6 +1,8 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.core.alerts import alert_unhandled_error
 from app.modules.attendance.router import router as attendance_router
 from app.modules.children.router import router as children_router
 from app.modules.invoices.payme_router import router as payme_router
@@ -30,6 +32,12 @@ app.include_router(messages_router)
 app.include_router(invoices_router)
 app.include_router(payme_router)
 app.include_router(reports_router)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    await alert_unhandled_error(request, exc)
+    return JSONResponse(status_code=500, content={"detail": "Ichki server xatosi"})
 
 
 @app.get("/health")

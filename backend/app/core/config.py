@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     payme_key: str = ""
     payme_checkout_base_url: str = "https://checkout.paycom.uz"
 
+    admin_alert_chat_id: str = ""
+
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("+asyncpg", "")
