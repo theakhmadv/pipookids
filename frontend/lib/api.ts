@@ -292,3 +292,56 @@ export function createMessage(
 export function getTelegramBotUsername(): Promise<{ username: string }> {
   return request<{ username: string }>("/telegram/bot-username");
 }
+
+export interface InvoiceOut {
+  id: string;
+  child_id: string;
+  period: string;
+  amount: string;
+  status: string;
+  created_at: string;
+}
+
+export interface PaymentOut {
+  id: string;
+  invoice_id: string;
+  gateway: string;
+  external_id: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface InvoiceDetailOut extends InvoiceOut {
+  child_first_name: string;
+  child_last_name: string;
+  payments: PaymentOut[];
+}
+
+export function listInvoices(token: string): Promise<InvoiceOut[]> {
+  return request<InvoiceOut[]>("/invoices", authed(token));
+}
+
+export function getInvoice(token: string, invoiceId: string): Promise<InvoiceDetailOut> {
+  return request<InvoiceDetailOut>(`/invoices/${invoiceId}`, authed(token));
+}
+
+export function createInvoice(
+  token: string,
+  payload: { child_id: string; period: string; amount: string }
+): Promise<InvoiceOut> {
+  return request<InvoiceOut>("/invoices", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export function generateInvoices(
+  token: string,
+  payload: { period: string; amount: string; group_id?: string }
+): Promise<InvoiceOut[]> {
+  return request<InvoiceOut[]>(
+    "/invoices/generate",
+    authed(token, { method: "POST", body: JSON.stringify(payload) })
+  );
+}
+
+export function getCheckout(token: string, invoiceId: string): Promise<{ checkout_url: string }> {
+  return request<{ checkout_url: string }>(`/invoices/${invoiceId}/checkout`, authed(token));
+}

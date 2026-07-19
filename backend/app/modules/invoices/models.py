@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Numeric, String
+from sqlalchemy import BigInteger, ForeignKey, Numeric, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -33,5 +33,15 @@ class Payment(Base):
     gateway: Mapped[str] = mapped_column(String(50), default="payme")
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="pending")
+    # Payme transaction id — CreateTransaction'ni idempotent qilish uchun
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+
+    # Payme JSON-RPC protokoli talab qiladigan maydonlar (barchasi epoch millisekund)
+    payme_state: Mapped[int] = mapped_column(default=1)  # 1=yaratildi, 2=bajarildi, -1/-2=bekor qilindi
+    payme_time: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # mijoz yuborgan "time"
+    create_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    perform_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cancel_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cancel_reason: Mapped[int | None] = mapped_column(nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

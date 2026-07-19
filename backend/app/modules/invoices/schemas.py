@@ -1,0 +1,49 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, Field
+
+
+class InvoiceCreate(BaseModel):
+    child_id: uuid.UUID
+    period: str = Field(pattern=r"^\d{4}-\d{2}$")
+    amount: Decimal = Field(gt=0)
+
+
+class InvoiceBulkGenerateRequest(BaseModel):
+    period: str = Field(pattern=r"^\d{4}-\d{2}$")
+    amount: Decimal = Field(gt=0)
+    group_id: uuid.UUID | None = None
+
+
+class InvoiceOut(BaseModel):
+    id: uuid.UUID
+    child_id: uuid.UUID
+    period: str
+    amount: Decimal
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class PaymentOut(BaseModel):
+    id: uuid.UUID
+    invoice_id: uuid.UUID
+    gateway: str
+    external_id: str | None
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class InvoiceDetailOut(InvoiceOut):
+    child_first_name: str
+    child_last_name: str
+    payments: list[PaymentOut] = []
+
+
+class CheckoutOut(BaseModel):
+    checkout_url: str

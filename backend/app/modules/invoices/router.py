@@ -1,0 +1,128 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
+from app.core.roles import Role
+from app.modules.invoices.payme_service import build_checkout_url
+from app.modules.invoices.schemas import (
+    CheckoutOut,
+    InvoiceBulkGenerateRequest,
+    InvoiceCreate,
+    InvoiceDetailOut,
+    InvoiceOut,
+)
+from app.modules.invoices.service import (
+    InvoiceError,
+    add_invoice,
+    generate_monthly_invoices,
+    get_invoice_detail,
+    get_invoices_for_claims,
+)
+
+router = APIRouter(prefix="/invoices", tags=["invoices"])
+
+
+def _require_tenant(tenant_id: str | None) -> uuid.UUID:
+    if tenant_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
+    return uuid.UUID(tenant_id)
+
+
+@router.post(
+    "",
+    response_model=InvoiceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def create_invoice_route(
+    payload: InvoiceCreate,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> InvoiceOut:
+    try:
+        return await add_invoice(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+    except InvoiceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/generate",
+    response_model=list[InvoiceOut],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def generate_invoices_route(
+    payload: InvoiceBulkGenerateRequest,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> list[InvoiceOut]:
+    return await generate_monthly_invoices(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+
+
+@router.get(
+    "",
+    response_model=list[InvoiceOut],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.PARENT))],
+)
+async def list_invoices_route(
+    claims: dict = Depends(get_current_claims), db: AsyncSession = Depends(get_db)
+) -> list[InvoiceOut]:
+    return await get_invoices_for_claims(
+        db,
+        tenant_id=_require_tenant(claims.get("tenant_id")),
+        role=claims["role"],
+        user_id=uuid.UUID(claims["sub"]),
+    )
+
+
+@router.get(
+    "/{invoice_id}",
+    response_model=InvoiceDetailOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.PARENT))],
+)
+async def get_invoice_route(
+    invoice_id: uuid.UUID,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> InvoiceDetailOut:
+    try:
+        return await get_invoice_detail(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            invoice_id=invoice_id,
+            role=claims["role"],
+            user_id=uuid.UUID(claims["sub"]),
+        )
+    except InvoiceError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{invoice_id}/checkout",
+    response_model=CheckoutOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.PARENT))],
+)
+async def get_checkout_route(
+    invoice_id: uuid.UUID,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> CheckoutOut:
+    if not settings.payme_merchant_id:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Payme sozlanmagan")
+
+    try:
+        detail = await get_invoice_detail(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            invoice_id=invoice_id,
+            role=claims["role"],
+            user_id=uuid.UUID(claims["sub"]),
+        )
+    except InvoiceError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    url = build_checkout_url(invoice_id=detail.id, amount=detail.amount)
+    return CheckoutOut(checkout_url=url)

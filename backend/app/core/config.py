@@ -17,6 +17,10 @@ class Settings(BaseSettings):
 
     otp_expire_minutes: int = 5
 
+    payme_merchant_id: str = ""
+    payme_key: str = ""
+    payme_checkout_base_url: str = "https://checkout.paycom.uz"
+
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("+asyncpg", "")

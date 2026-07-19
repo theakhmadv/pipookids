@@ -1,0 +1,99 @@
+import uuid
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.invoices.models import Invoice, Payment
+
+
+async def create_invoice(
+    db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, period: str, amount: Decimal
+) -> Invoice:
+    invoice = Invoice(tenant_id=tenant_id, child_id=child_id, period=period, amount=amount, status="pending")
+    db.add(invoice)
+    await db.flush()
+    return invoice
+
+
+async def get_invoice(db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Invoice | None:
+    result = await db.execute(select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant_id))
+    return result.scalar_one_or_none()
+
+
+async def get_invoice_by_id_only(db: AsyncSession, *, invoice_id: uuid.UUID) -> Invoice | None:
+    """Tenant tekshiruvisiz — Payme webhook'i tenant kontekstisiz ishlaydi."""
+    result = await db.execute(select(Invoice).where(Invoice.id == invoice_id))
+    return result.scalar_one_or_none()
+
+
+async def list_invoices(
+    db: AsyncSession, *, tenant_id: uuid.UUID, child_ids: list[uuid.UUID] | None = None
+) -> list[Invoice]:
+    query = select(Invoice).where(Invoice.tenant_id == tenant_id)
+    if child_ids is not None:
+        query = query.where(Invoice.child_id.in_(child_ids))
+    result = await db.execute(query.order_by(Invoice.period.desc()))
+    return list(result.scalars().all())
+
+
+async def update_invoice_status(db: AsyncSession, *, invoice: Invoice, status: str) -> Invoice:
+    invoice.status = status
+    await db.flush()
+    return invoice
+
+
+async def create_payment(
+    db: AsyncSession,
+    *,
+    invoice_id: uuid.UUID,
+    gateway: str,
+    external_id: str | None,
+    status: str,
+    idempotency_key: str,
+) -> Payment:
+    payment = Payment(
+        invoice_id=invoice_id,
+        gateway=gateway,
+        external_id=external_id,
+        status=status,
+        idempotency_key=idempotency_key,
+    )
+    db.add(payment)
+    await db.flush()
+    return payment
+
+
+async def get_payment_by_idempotency_key(db: AsyncSession, *, idempotency_key: str) -> Payment | None:
+    result = await db.execute(select(Payment).where(Payment.idempotency_key == idempotency_key))
+    return result.scalar_one_or_none()
+
+
+async def get_payment_by_external_id(db: AsyncSession, *, external_id: str) -> Payment | None:
+    result = await db.execute(select(Payment).where(Payment.external_id == external_id))
+    return result.scalar_one_or_none()
+
+
+async def list_payments_for_invoice(db: AsyncSession, *, invoice_id: uuid.UUID) -> list[Payment]:
+    result = await db.execute(
+        select(Payment).where(Payment.invoice_id == invoice_id).order_by(Payment.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def update_payment_status(db: AsyncSession, *, payment: Payment, status: str) -> Payment:
+    payment.status = status
+    await db.flush()
+    return payment
+
+
+async def list_payments_in_range(
+    db: AsyncSession, *, from_ms: int, to_ms: int
+) -> list[tuple[Payment, Decimal]]:
+    result = await db.execute(
+        select(Payment, Invoice.amount)
+        .join(Invoice, Invoice.id == Payment.invoice_id)
+        .where(Payment.create_time_ms.is_not(None), Payment.create_time_ms >= from_ms, Payment.create_time_ms <= to_ms)
+        .order_by(Payment.create_time_ms)
+    )
+    return [(row[0], row[1]) for row in result.all()]
