@@ -30,13 +30,6 @@ const MONTH_LABELS = [
   "Dekabr",
 ];
 
-const STATUS_LABELS: Record<string, string> = {
-  present: "Keldi",
-  absent: "Kelmadi",
-  late: "Kech qoldi",
-  excused: "Sababli",
-};
-
 interface EditTarget {
   childId: string;
   childName: string;
@@ -75,7 +68,7 @@ export default function AttendancePage() {
 
   const isAdmin = user?.role === "tenant_admin";
   const isTeacher = user?.role === "teacher";
-  const canMark = isAdmin || isTeacher;
+  const todayIso = useMemo(() => toISODate(new Date()), []);
 
   const monthDates = useMemo(() => {
     const days = getDaysInMonth(monthStart);
@@ -92,11 +85,11 @@ export default function AttendancePage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const dateFrom = canMark ? toISODate(monthDates[0]) : undefined;
-      const dateTo = canMark ? toISODate(monthDates[monthDates.length - 1]) : undefined;
+      const dateFrom = toISODate(monthDates[0]);
+      const dateTo = toISODate(monthDates[monthDates.length - 1]);
       const [groupsData, childrenData, attendanceData] = await Promise.all([
-        canMark ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
-        listChildren(token, canMark ? groupId || undefined : undefined),
+        isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
+        listChildren(token, isAdmin ? groupId || undefined : undefined),
         listAttendance(token, { dateFrom, dateTo }),
       ]);
       setGroups(groupsData);
@@ -105,7 +98,7 @@ export default function AttendancePage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, canMark, groupId, monthDates]);
+  }, [token, isAdmin, groupId, monthDates]);
 
   useEffect(() => {
     reload();
@@ -185,142 +178,124 @@ export default function AttendancePage() {
           </p>
         )}
 
-        {canMark ? (
-          <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
-                Davomat jadvali — {MONTH_LABELS[monthStart.getMonth()]} {monthStart.getFullYear()}
-              </h2>
-              <div className="flex items-center gap-2">
-                {isAdmin && (
-                  <select
-                    value={groupId}
-                    onChange={(e) => setGroupId(e.target.value)}
-                    className="rounded-lg border border-zinc-300 px-2 py-1 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                  >
-                    <option value="">Barcha guruhlar</option>
-                    {groups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button
-                  onClick={() => shiftMonth(-1)}
-                  className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+              {isAdmin || isTeacher ? "Davomat jadvali" : "Farzandim davomati"} — {MONTH_LABELS[monthStart.getMonth()]}{" "}
+              {monthStart.getFullYear()}
+            </h2>
+            <div className="flex items-center gap-2">
+              {isAdmin && (
+                <select
+                  value={groupId}
+                  onChange={(e) => setGroupId(e.target.value)}
+                  className="rounded-lg border border-zinc-300 px-2 py-1 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 >
-                  ← Oldingi oy
-                </button>
-                <button
-                  onClick={() => shiftMonth(1)}
-                  className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                >
-                  Keyingi oy →
-                </button>
-              </div>
-            </div>
-
-            {isAdmin && (
-              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                Admin sifatida davomatni to&apos;g&apos;ridan-to&apos;g&apos;ri belgilay olmaysiz — katakni bosing,
-                izoh yozib tasdiqlang.
-              </p>
-            )}
-
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="text-zinc-500 dark:text-zinc-400">
-                    <th className="sticky left-0 bg-white pb-2 pr-3 font-medium dark:bg-zinc-950">F.I.Sh.</th>
-                    {monthDates.map((d, i) => (
-                      <th key={i} className="px-1.5 pb-2 text-center font-medium">
-                        <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
-                        <div className="text-xs text-zinc-400">{d.getDate()}</div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {children.map((c) => (
-                    <tr key={c.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                      <td className="sticky left-0 whitespace-nowrap bg-white py-2 pr-3 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-                        {c.first_name} {c.last_name}
-                      </td>
-                      {monthDates.map((d, i) => {
-                        const iso = toISODate(d);
-                        const status = statusMap.get(`${c.id}_${iso}`);
-                        const present = status === "present" || status === "late" || status === "excused";
-                        return (
-                          <td key={i} className="px-1.5 py-2 text-center">
-                            <input
-                              type="checkbox"
-                              checked={present}
-                              readOnly
-                              onClick={(e) => {
-                                e.preventDefault();
-                                if (isAdmin) {
-                                  openEdit({
-                                    childId: c.id,
-                                    childName: `${c.first_name} ${c.last_name}`,
-                                    date: iso,
-                                    present,
-                                  });
-                                } else {
-                                  toggleAttendance(c.id, iso, present);
-                                }
-                              }}
-                              className="h-4 w-4 accent-zinc-950 dark:accent-zinc-50"
-                            />
-                          </td>
-                        );
-                      })}
-                    </tr>
+                  <option value="">Barcha guruhlar</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
                   ))}
-                  {children.length === 0 && (
-                    <tr>
-                      <td colSpan={monthDates.length + 1} className="py-4 text-center text-zinc-400">
-                        Hozircha bolalar yo&apos;q
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                </select>
+              )}
+              <button
+                onClick={() => shiftMonth(-1)}
+                className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              >
+                ← Oldingi oy
+              </button>
+              <button
+                onClick={() => shiftMonth(1)}
+                className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              >
+                Keyingi oy →
+              </button>
             </div>
-          </section>
-        ) : (
-          <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-            <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Farzandim davomati</h2>
-            <table className="mt-3 w-full text-left text-sm">
+          </div>
+
+          {isAdmin && (
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              Admin sifatida davomatni to&apos;g&apos;ridan-to&apos;g&apos;ri belgilay olmaysiz — katakni bosing,
+              izoh yozib tasdiqlang.
+            </p>
+          )}
+          {isTeacher && (
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              Faqat bugungi kunni belgilashingiz mumkin. O&apos;tgan kunlarni o&apos;zgartirish uchun adminga
+              murojaat qiling.
+            </p>
+          )}
+          {!isAdmin && !isTeacher && (
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              Bu jadval faqat ko&apos;rish uchun — o&apos;zgartirish tarbiyachi yoki admin tomonidan amalga
+              oshiriladi.
+            </p>
+          )}
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-sm">
               <thead>
                 <tr className="text-zinc-500 dark:text-zinc-400">
-                  <th className="pb-2 font-medium">Sana</th>
-                  <th className="pb-2 font-medium">Holat</th>
+                  <th className="sticky left-0 bg-white pb-2 pr-3 font-medium dark:bg-zinc-950">F.I.Sh.</th>
+                  {monthDates.map((d, i) => (
+                    <th key={i} className="px-1.5 pb-2 text-center font-medium">
+                      <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
+                      <div className="text-xs text-zinc-400">{d.getDate()}</div>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {records
-                  .slice()
-                  .sort((a, b) => (a.date < b.date ? 1 : -1))
-                  .map((r) => (
-                    <tr key={r.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                      <td className="py-2 text-zinc-900 dark:text-zinc-100">{r.date}</td>
-                      <td className="py-2 text-zinc-900 dark:text-zinc-100">
-                        {STATUS_LABELS[r.status] ?? r.status}
-                      </td>
-                    </tr>
-                  ))}
-                {records.length === 0 && (
+                {children.map((c) => (
+                  <tr key={c.id} className="border-t border-zinc-100 dark:border-zinc-900">
+                    <td className="sticky left-0 whitespace-nowrap bg-white py-2 pr-3 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+                      {c.first_name} {c.last_name}
+                    </td>
+                    {monthDates.map((d, i) => {
+                      const iso = toISODate(d);
+                      const status = statusMap.get(`${c.id}_${iso}`);
+                      const present = status === "present" || status === "late" || status === "excused";
+                      const clickable = isAdmin || (isTeacher && iso === todayIso);
+                      return (
+                        <td key={i} className="px-1.5 py-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={present}
+                            readOnly
+                            onClick={(e) => {
+                              e.preventDefault();
+                              if (isAdmin) {
+                                openEdit({
+                                  childId: c.id,
+                                  childName: `${c.first_name} ${c.last_name}`,
+                                  date: iso,
+                                  present,
+                                });
+                              } else if (isTeacher && iso === todayIso) {
+                                toggleAttendance(c.id, iso, present);
+                              }
+                            }}
+                            className={`h-4 w-4 accent-zinc-950 dark:accent-zinc-50 ${
+                              clickable ? "cursor-pointer" : "cursor-default opacity-50"
+                            }`}
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+                {children.length === 0 && (
                   <tr>
-                    <td colSpan={2} className="py-4 text-center text-zinc-400">
-                      Hozircha davomat yozuvlari yo&apos;q
+                    <td colSpan={monthDates.length + 1} className="py-4 text-center text-zinc-400">
+                      {isAdmin || isTeacher ? "Hozircha bolalar yo'q" : "Farzandingiz topilmadi"}
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
-          </section>
-        )}
+          </div>
+        </section>
       </main>
 
       {editTarget && (
