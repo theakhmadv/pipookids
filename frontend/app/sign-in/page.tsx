@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, getTelegramBotUsername, login, requestOtp, verifyOtp } from "@/lib/api";
@@ -231,13 +230,6 @@ export default function SignInPage() {
             </p>
           </>
         )}
-
-        <p className="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
-          Bog&apos;changiz hali ro&apos;yxatdan o&apos;tmaganmi?{" "}
-          <Link href="/onboard" className="font-medium text-zinc-900 underline dark:text-zinc-100">
-            Ro&apos;yxatdan o&apos;tish
-          </Link>
-        </p>
       </div>
     </div>
   );

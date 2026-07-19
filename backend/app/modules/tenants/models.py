@@ -17,4 +17,10 @@ class Tenant(Base):
     plan: Mapped[str] = mapped_column(String(50), default="trial")
     status: Mapped[str] = mapped_column(String(50), default="active")
     subscription_status: Mapped[str] = mapped_column(String(50), default="trialing")
+
+    inn: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    license_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

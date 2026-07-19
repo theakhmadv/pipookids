@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { clearTokens } from "@/lib/auth";
 
 const LINKS = [
-  { href: "/dashboard", label: "Bosh sahifa", adminOnly: false },
-  { href: "/children", label: "Bolalar", adminOnly: false },
-  { href: "/attendance", label: "Davomat", adminOnly: false },
-  { href: "/messages", label: "Xabarlar", adminOnly: false },
-  { href: "/staff", label: "Xodimlar", adminOnly: true },
+  { href: "/dashboard", label: "Bosh sahifa", roles: null },
+  { href: "/tenants", label: "Bog'chalar", roles: ["super_admin"] },
+  { href: "/children", label: "Bolalar", roles: ["tenant_admin", "teacher", "parent"] },
+  { href: "/attendance", label: "Davomat", roles: ["tenant_admin", "teacher", "parent"] },
+  { href: "/messages", label: "Xabarlar", roles: ["tenant_admin", "teacher", "parent"] },
+  { href: "/staff", label: "Xodimlar", roles: ["tenant_admin"] },
 ];
 
 export function AppHeader({ active, role }: { active?: string; role?: string }) {
@@ -20,7 +21,7 @@ export function AppHeader({ active, role }: { active?: string; role?: string }) 
     router.replace("/sign-in");
   }
 
-  const links = LINKS.filter((link) => !link.adminOnly || role === "tenant_admin");
+  const links = LINKS.filter((link) => link.roles === null || (role && link.roles.includes(role)));
 
   return (
     <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">

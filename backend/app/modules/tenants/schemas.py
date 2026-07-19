@@ -1,13 +1,16 @@
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field
 
 
-class TenantOnboardRequest(BaseModel):
-    tenant_name: str = Field(min_length=2, max_length=255)
-    admin_email: EmailStr
-    admin_phone: str | None = None
-    admin_password: str = Field(min_length=8, max_length=128)
+class TenantCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=255)
+    inn: str | None = None
+    license_number: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    plan: str = "trial"
 
 
 class TenantOut(BaseModel):
@@ -15,12 +18,32 @@ class TenantOut(BaseModel):
     name: str
     plan: str
     status: str
+    subscription_status: str
+    inn: str | None
+    license_number: str | None
+    address: str | None
+    phone: str | None
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
-class TenantOnboardResponse(BaseModel):
-    tenant: TenantOut
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
+class TenantAdminOut(BaseModel):
+    id: uuid.UUID
+    first_name: str | None
+    last_name: str | None
+    email: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class TenantDetailOut(TenantOut):
+    admins: list[TenantAdminOut] = []
+
+
+class TenantAdminCreateRequest(BaseModel):
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    phone: str | None = None

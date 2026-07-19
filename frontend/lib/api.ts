@@ -60,24 +60,6 @@ export function verifyOtp(phone: string, code: string): Promise<TokenResponse> {
   });
 }
 
-export interface OnboardPayload {
-  tenant_name: string;
-  admin_email: string;
-  admin_phone?: string;
-  admin_password: string;
-}
-
-export interface OnboardResponse extends TokenResponse {
-  tenant: { id: string; name: string; plan: string; status: string };
-}
-
-export function onboardTenant(payload: OnboardPayload): Promise<OnboardResponse> {
-  return request<OnboardResponse>("/tenants/onboard", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
 export function getMe(accessToken: string): Promise<UserOut> {
   return request<UserOut>("/auth/me", {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -86,6 +68,56 @@ export function getMe(accessToken: string): Promise<UserOut> {
 
 function authed(token: string, options: RequestInit = {}): RequestInit {
   return { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } };
+}
+
+export interface TenantOut {
+  id: string;
+  name: string;
+  plan: string;
+  status: string;
+  subscription_status: string;
+  inn: string | null;
+  license_number: string | null;
+  address: string | null;
+  phone: string | null;
+  created_at: string;
+}
+
+export interface TenantAdminOut {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+}
+
+export interface TenantDetailOut extends TenantOut {
+  admins: TenantAdminOut[];
+}
+
+export function listTenants(token: string): Promise<TenantOut[]> {
+  return request<TenantOut[]>("/tenants", authed(token));
+}
+
+export function getTenant(token: string, tenantId: string): Promise<TenantDetailOut> {
+  return request<TenantDetailOut>(`/tenants/${tenantId}`, authed(token));
+}
+
+export function createTenant(
+  token: string,
+  payload: { name: string; inn?: string; license_number?: string; address?: string; phone?: string }
+): Promise<TenantOut> {
+  return request<TenantOut>("/tenants", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export function createTenantAdmin(
+  token: string,
+  tenantId: string,
+  payload: { first_name: string; last_name: string; email: string; password: string; phone?: string }
+): Promise<UserOut> {
+  return request<UserOut>(
+    `/tenants/${tenantId}/admins`,
+    authed(token, { method: "POST", body: JSON.stringify(payload) })
+  );
 }
 
 export interface GroupOut {
