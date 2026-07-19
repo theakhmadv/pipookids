@@ -6,8 +6,10 @@ import {
   ApiError,
   type AttendanceReportOut,
   type FinanceReportOut,
+  type GroupOut,
   getAttendanceReport,
   getFinanceReport,
+  listGroups,
 } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
@@ -29,6 +31,8 @@ function formatSom(value: string): string {
 export default function ReportsPage() {
   const { user, token, loading } = useCurrentUser();
   const [period, setPeriod] = useState(currentPeriod());
+  const [groupId, setGroupId] = useState("");
+  const [groups, setGroups] = useState<GroupOut[]>([]);
   const [finance, setFinance] = useState<FinanceReportOut | null>(null);
   const [attendance, setAttendance] = useState<AttendanceReportOut | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,16 +41,18 @@ export default function ReportsPage() {
     if (!token) return;
     setError(null);
     try {
-      const [financeData, attendanceData] = await Promise.all([
-        getFinanceReport(token, period),
-        getAttendanceReport(token, period),
+      const [groupsData, financeData, attendanceData] = await Promise.all([
+        listGroups(token),
+        getFinanceReport(token, period, groupId || undefined),
+        getAttendanceReport(token, period, groupId || undefined),
       ]);
+      setGroups(groupsData);
       setFinance(financeData);
       setAttendance(attendanceData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Hisobotni yuklashda xatolik");
     }
-  }, [token, period]);
+  }, [token, period, groupId]);
 
   useEffect(() => {
     reload();
@@ -87,6 +93,19 @@ export default function ReportsPage() {
             onChange={(e) => setPeriod(e.target.value)}
             className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
+          <label className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Guruh</label>
+          <select
+            value={groupId}
+            onChange={(e) => setGroupId(e.target.value)}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          >
+            <option value="">Barcha guruhlar</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         {error && (

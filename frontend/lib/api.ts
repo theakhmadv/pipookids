@@ -430,10 +430,20 @@ export interface AttendanceReportOut {
   groups: AttendanceGroupBreakdown[];
 }
 
-export function getFinanceReport(token: string, period: string): Promise<FinanceReportOut> {
-  return request<FinanceReportOut>(`/reports/finance?period=${period}`, authed(token));
+export function getFinanceReport(
+  token: string,
+  period: string,
+  groupId?: string
+): Promise<FinanceReportOut> {
+  const query = groupId ? `&group_id=${groupId}` : "";
+  return request<FinanceReportOut>(`/reports/finance?period=${period}${query}`, authed(token));
 }
 
-export function getAttendanceReport(token: string, period: string): Promise<AttendanceReportOut> {
-  return request<AttendanceReportOut>(`/reports/attendance?period=${period}`, authed(token));
+export function getAttendanceReport(
+  token: string,
+  period: string,
+  groupId?: string
+): Promise<AttendanceReportOut> {
+  const query = groupId ? `&group_id=${groupId}` : "";
+  return request<AttendanceReportOut>(`/reports/attendance?period=${period}${query}`, authed(token));
 }

@@ -25,10 +25,11 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 )
 async def finance_report_route(
     period: str = Query(pattern=r"^\d{4}-\d{2}$"),
+    group_id: uuid.UUID | None = Query(default=None),
     tenant_id: str | None = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> FinanceReportOut:
-    return await get_finance_report(db, tenant_id=_require_tenant(tenant_id), period=period)
+    return await get_finance_report(db, tenant_id=_require_tenant(tenant_id), period=period, group_id=group_id)
 
 
 @router.get(
@@ -38,10 +39,13 @@ async def finance_report_route(
 )
 async def attendance_report_route(
     period: str = Query(pattern=r"^\d{4}-\d{2}$"),
+    group_id: uuid.UUID | None = Query(default=None),
     tenant_id: str | None = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> AttendanceReportOut:
     try:
-        return await get_attendance_report(db, tenant_id=_require_tenant(tenant_id), period=period)
+        return await get_attendance_report(
+            db, tenant_id=_require_tenant(tenant_id), period=period, group_id=group_id
+        )
     except ReportError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

@@ -30,8 +30,10 @@ def _period_to_range(period: str) -> tuple[date, date]:
     return start, end
 
 
-async def get_finance_report(db: AsyncSession, *, tenant_id: uuid.UUID, period: str) -> FinanceReportOut:
-    rows = await finance_breakdown_by_status(db, tenant_id=tenant_id, period=period)
+async def get_finance_report(
+    db: AsyncSession, *, tenant_id: uuid.UUID, period: str, group_id: uuid.UUID | None = None
+) -> FinanceReportOut:
+    rows = await finance_breakdown_by_status(db, tenant_id=tenant_id, period=period, group_id=group_id)
     breakdown = [
         FinanceStatusBreakdown(status=status, count=count, total_amount=Decimal(total))
         for status, count, total in rows
@@ -51,9 +53,13 @@ async def get_finance_report(db: AsyncSession, *, tenant_id: uuid.UUID, period: 
     )
 
 
-async def get_attendance_report(db: AsyncSession, *, tenant_id: uuid.UUID, period: str) -> AttendanceReportOut:
+async def get_attendance_report(
+    db: AsyncSession, *, tenant_id: uuid.UUID, period: str, group_id: uuid.UUID | None = None
+) -> AttendanceReportOut:
     date_from, date_to = _period_to_range(period)
-    rows = await attendance_breakdown_by_group(db, tenant_id=tenant_id, date_from=date_from, date_to=date_to)
+    rows = await attendance_breakdown_by_group(
+        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
+    )
 
     groups: dict[uuid.UUID | None, dict] = {}
     for group_id, group_name, status, count in rows:
