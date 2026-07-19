@@ -400,3 +400,40 @@ export function cancelInvoice(token: string, invoiceId: string, comment: string)
     authed(token, { method: "POST", body: JSON.stringify({ comment }) })
   );
 }
+
+export interface FinanceStatusBreakdown {
+  status: string;
+  count: number;
+  total_amount: string;
+}
+
+export interface FinanceReportOut {
+  period: string;
+  breakdown: FinanceStatusBreakdown[];
+  total_invoiced: string;
+  total_paid: string;
+  total_pending: string;
+  total_cancelled: string;
+}
+
+export interface AttendanceGroupBreakdown {
+  group_id: string | null;
+  group_name: string;
+  present_count: number;
+  absent_count: number;
+  total_marks: number;
+  present_rate: number;
+}
+
+export interface AttendanceReportOut {
+  period: string;
+  groups: AttendanceGroupBreakdown[];
+}
+
+export function getFinanceReport(token: string, period: string): Promise<FinanceReportOut> {
+  return request<FinanceReportOut>(`/reports/finance?period=${period}`, authed(token));
+}
+
+export function getAttendanceReport(token: string, period: string): Promise<AttendanceReportOut> {
+  return request<AttendanceReportOut>(`/reports/attendance?period=${period}`, authed(token));
+}
