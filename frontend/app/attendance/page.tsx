@@ -184,7 +184,7 @@ export default function AttendancePage() {
               {isAdmin || isTeacher ? "Davomat jadvali" : "Farzandim davomati"} — {MONTH_LABELS[monthStart.getMonth()]}{" "}
               {monthStart.getFullYear()}
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {isAdmin && (
                 <select
                   value={groupId}

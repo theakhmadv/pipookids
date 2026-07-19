@@ -85,7 +85,7 @@ export default function ReportsPage() {
       <AppHeader active="/reports" role={user.role} />
 
       <main className="mx-auto max-w-3xl px-6 py-10">
-        <div className="mb-6 flex items-center gap-3">
+        <div className="mb-6 flex flex-wrap items-center gap-3">
           <label className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Davr</label>
           <input
             type="month"

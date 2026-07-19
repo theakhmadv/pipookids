@@ -264,7 +264,7 @@ export default function InvoicesPage() {
                   )}
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">{inv.period}</td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">
-                    {Number(inv.amount).toLocaleString("uz-UZ")} so&apos;m
+                    {`${Number(inv.amount).toLocaleString("uz-UZ")} so'm`}
                   </td>
                   <td className="py-2">
                     <span

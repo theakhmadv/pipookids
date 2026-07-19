@@ -128,7 +128,7 @@ export default function InvoiceDetailPage() {
 
                 <dt className="text-zinc-500 dark:text-zinc-400">Summa</dt>
                 <dd className="text-zinc-900 dark:text-zinc-100">
-                  {Number(invoice.amount).toLocaleString("uz-UZ")} so&apos;m
+                  {`${Number(invoice.amount).toLocaleString("uz-UZ")} so'm`}
                 </dd>
 
                 <dt className="text-zinc-500 dark:text-zinc-400">Yaratilgan sana</dt>
