@@ -1,6 +1,7 @@
 import secrets
 import uuid
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -10,6 +11,7 @@ from app.core.roles import Role
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.core.telegram import send_telegram_message
 from app.modules.children.repository import (
+    delete_parent_links_for_parent,
     get_child,
     get_group,
     get_group_for_teacher,
@@ -18,8 +20,8 @@ from app.modules.children.repository import (
     set_group_teacher,
 )
 from app.modules.users.models import User
-from app.modules.users.repository import create_user, get_by_email, get_by_id, get_by_phone
-from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest, UserChildOut, UserDetailOut
+from app.modules.users.repository import create_user, delete_user, get_by_email, get_by_id, get_by_phone, update_user
+from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest, UserChildOut, UserDetailOut, UserUpdate
 
 
 class AuthError(Exception):
@@ -206,3 +208,62 @@ async def get_user_detail(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uu
         group_name=group_name,
         children=children,
     )
+
+
+async def update_user_detail(
+    db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.UUID, payload: UserUpdate
+) -> UserDetailOut:
+    user = await get_by_id(db, user_id)
+    if user is None or user.tenant_id != tenant_id:
+        raise UserDetailError("Foydalanuvchi topilmadi")
+
+    updates = payload.model_dump(exclude_unset=True)
+    group_id_set = "group_id" in updates
+    new_group_id = updates.pop("group_id", None)
+
+    if "email" in updates and updates["email"] != user.email:
+        if updates["email"] is not None and await get_by_email(db, updates["email"]) is not None:
+            raise UserCreateError("Bu email allaqachon ro'yxatdan o'tgan")
+
+    if "phone" in updates:
+        normalized = normalize_phone(updates["phone"]) if updates["phone"] else None
+        if normalized is not None and normalized != user.phone and await get_by_phone(db, normalized) is not None:
+            raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
+        updates["phone"] = normalized
+
+    await update_user(db, user=user, **updates)
+
+    if group_id_set and user.role == Role.TEACHER.value:
+        current_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user.id)
+        if current_group is not None and (new_group_id is None or current_group.id != new_group_id):
+            await set_group_teacher(db, group=current_group, teacher_id=None)
+        if new_group_id is not None:
+            new_group = await get_group(db, tenant_id=tenant_id, group_id=new_group_id)
+            if new_group is None:
+                raise UserCreateError("Guruh topilmadi")
+            await set_group_teacher(db, group=new_group, teacher_id=user.id)
+
+    await db.commit()
+    return await get_user_detail(db, tenant_id=tenant_id, user_id=user_id)
+
+
+async def remove_user(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    user = await get_by_id(db, user_id)
+    if user is None or user.tenant_id != tenant_id:
+        raise UserDetailError("Foydalanuvchi topilmadi")
+
+    if user.role == Role.TEACHER.value:
+        group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user.id)
+        if group is not None:
+            await set_group_teacher(db, group=group, teacher_id=None)
+    elif user.role == Role.PARENT.value:
+        await delete_parent_links_for_parent(db, parent_id=user.id)
+
+    try:
+        await delete_user(db, user=user)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise UserDetailError(
+            "Bu foydalanuvchini o'chirib bo'lmaydi, chunki unga tegishli yozuvlar mavjud (masalan, belgilangan davomat)"
+        ) from exc

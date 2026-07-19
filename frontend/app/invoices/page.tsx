@@ -33,10 +33,12 @@ export default function InvoicesPage() {
   const [invChildId, setInvChildId] = useState("");
   const [invPeriod, setInvPeriod] = useState("");
   const [invAmount, setInvAmount] = useState("");
+  const [invComment, setInvComment] = useState("");
 
   const [genPeriod, setGenPeriod] = useState("");
   const [genAmount, setGenAmount] = useState("");
   const [genGroupId, setGenGroupId] = useState("");
+  const [genComment, setGenComment] = useState("");
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -72,10 +74,16 @@ export default function InvoicesPage() {
     if (!token) return;
     setError(null);
     try {
-      await createInvoice(token, { child_id: invChildId, period: invPeriod, amount: invAmount });
+      await createInvoice(token, {
+        child_id: invChildId,
+        period: invPeriod,
+        amount: invAmount,
+        comment: invComment || undefined,
+      });
       setInvChildId("");
       setInvPeriod("");
       setInvAmount("");
+      setInvComment("");
       setNotice("Invoys yaratildi");
       await reload();
     } catch (err) {
@@ -92,10 +100,12 @@ export default function InvoicesPage() {
         period: genPeriod,
         amount: genAmount,
         group_id: genGroupId || undefined,
+        comment: genComment || undefined,
       });
       setGenPeriod("");
       setGenAmount("");
       setGenGroupId("");
+      setGenComment("");
       setNotice(`${created.length} ta invoys yaratildi`);
       await reload();
     } catch (err) {
@@ -164,6 +174,13 @@ export default function InvoicesPage() {
                   placeholder="Summa (so'm)"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
+                <textarea
+                  value={invComment}
+                  onChange={(e) => setInvComment(e.target.value)}
+                  placeholder="Izoh (ixtiyoriy)"
+                  rows={2}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
                 <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
                   Yaratish
                 </button>
@@ -206,6 +223,13 @@ export default function InvoicesPage() {
                     </option>
                   ))}
                 </select>
+                <textarea
+                  value={genComment}
+                  onChange={(e) => setGenComment(e.target.value)}
+                  placeholder="Izoh (ixtiyoriy)"
+                  rows={2}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                />
                 <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
                   Generatsiya qilish
                 </button>

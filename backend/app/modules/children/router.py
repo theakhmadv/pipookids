@@ -6,7 +6,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
-from app.modules.children.schemas import ChildCreate, ChildDetailOut, ChildOut, GroupCreate, GroupOut, LinkParentRequest
+from app.modules.children.schemas import (
+    ChildCreate,
+    ChildDetailOut,
+    ChildOut,
+    ChildUpdate,
+    GroupCreate,
+    GroupOut,
+    LinkParentRequest,
+)
 from app.modules.children.service import (
     ChildrenError,
     add_child,
@@ -15,6 +23,8 @@ from app.modules.children.service import (
     get_child_detail,
     get_children_for_claims,
     get_groups,
+    remove_child,
+    update_child_detail,
 )
 
 router = APIRouter(tags=["children"])
@@ -101,6 +111,41 @@ async def get_child_route(
         )
     except ChildrenError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.patch(
+    "/children/{child_id}",
+    response_model=ChildDetailOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def update_child_route(
+    child_id: uuid.UUID,
+    payload: ChildUpdate,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> ChildDetailOut:
+    try:
+        return await update_child_detail(
+            db, tenant_id=_require_tenant(tenant_id), child_id=child_id, payload=payload
+        )
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/children/{child_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def delete_child_route(
+    child_id: uuid.UUID,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await remove_child(db, tenant_id=_require_tenant(tenant_id), child_id=child_id)
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post(

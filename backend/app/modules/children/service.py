@@ -1,13 +1,17 @@
 import uuid
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.phone import normalize_phone
 from app.core.roles import Role
+from app.modules.attendance.repository import delete_attendance_for_child
 from app.modules.children.models import Child, Group
 from app.modules.children.repository import (
     create_child,
     create_group,
+    delete_child,
+    delete_parent_links_for_child,
     get_child,
     get_group,
     get_group_for_teacher,
@@ -17,8 +21,9 @@ from app.modules.children.repository import (
     list_children_for_parent,
     list_groups,
     list_parents_for_child,
+    update_child,
 )
-from app.modules.children.schemas import ChildCreate, ChildDetailOut, ChildParentOut, GroupCreate
+from app.modules.children.schemas import ChildCreate, ChildDetailOut, ChildParentOut, ChildUpdate, GroupCreate
 from app.modules.users.repository import get_by_phone
 
 
@@ -97,6 +102,44 @@ async def get_child_detail(
         pinfl=child.pinfl,
         parents=[ChildParentOut.model_validate(p) for p in parents],
     )
+
+
+async def update_child_detail(
+    db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, payload: ChildUpdate
+) -> ChildDetailOut:
+    child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
+    if child is None:
+        raise ChildrenError("Bola topilmadi")
+
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("group_id") is not None:
+        group = await get_group(db, tenant_id=tenant_id, group_id=updates["group_id"])
+        if group is None:
+            raise ChildrenError("Guruh topilmadi")
+
+    await update_child(db, child=child, **updates)
+    await db.commit()
+    return await get_child_detail(
+        db, tenant_id=tenant_id, child_id=child_id, role=Role.TENANT_ADMIN.value, user_id=child_id
+    )
+
+
+async def remove_child(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID) -> None:
+    child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
+    if child is None:
+        raise ChildrenError("Bola topilmadi")
+
+    await delete_parent_links_for_child(db, child_id=child_id)
+    await delete_attendance_for_child(db, child_id=child_id)
+
+    try:
+        await delete_child(db, child=child)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ChildrenError(
+            "Bu bolani o'chirib bo'lmaydi, chunki unga tegishli invoyslar mavjud"
+        ) from exc
 
 
 async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, parent_phone: str) -> None:

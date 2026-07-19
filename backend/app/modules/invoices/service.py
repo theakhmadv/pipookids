@@ -29,7 +29,12 @@ async def add_invoice(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Invoic
         raise InvoiceError("Bola topilmadi")
 
     invoice = await create_invoice(
-        db, tenant_id=tenant_id, child_id=payload.child_id, period=payload.period, amount=payload.amount
+        db,
+        tenant_id=tenant_id,
+        child_id=payload.child_id,
+        period=payload.period,
+        amount=payload.amount,
+        comment=payload.comment,
     )
     await db.commit()
     return invoice
@@ -42,7 +47,12 @@ async def generate_monthly_invoices(
     created: list[Invoice] = []
     for child in children:
         invoice = await create_invoice(
-            db, tenant_id=tenant_id, child_id=child.id, period=payload.period, amount=payload.amount
+            db,
+            tenant_id=tenant_id,
+            child_id=child.id,
+            period=payload.period,
+            amount=payload.amount,
+            comment=payload.comment,
         )
         created.append(invoice)
     await db.commit()
@@ -78,6 +88,7 @@ async def get_invoice_detail(
         period=invoice.period,
         amount=invoice.amount,
         status=invoice.status,
+        comment=invoice.comment,
         created_at=invoice.created_at,
         child_first_name=child.first_name if child else "",
         child_last_name=child.last_name if child else "",

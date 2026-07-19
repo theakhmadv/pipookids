@@ -1,6 +1,7 @@
 import uuid
 from datetime import date
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,3 +75,7 @@ async def summary_for_date(
     query = query.group_by(Attendance.status)
     result = await db.execute(query)
     return list(result.all())
+
+
+async def delete_attendance_for_child(db: AsyncSession, *, child_id: uuid.UUID) -> None:
+    await db.execute(sa_delete(Attendance).where(Attendance.child_id == child_id))

@@ -1,6 +1,7 @@
 import uuid
 from datetime import date
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,7 +28,7 @@ async def list_groups(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[Group]:
     return list(result.scalars().all())
 
 
-async def set_group_teacher(db: AsyncSession, *, group: Group, teacher_id: uuid.UUID) -> Group:
+async def set_group_teacher(db: AsyncSession, *, group: Group, teacher_id: uuid.UUID | None) -> Group:
     group.teacher_id = teacher_id
     await db.flush()
     return group
@@ -116,3 +117,23 @@ async def list_parents_for_child(db: AsyncSession, *, child_id: uuid.UUID) -> li
         .order_by(User.first_name)
     )
     return list(result.scalars().all())
+
+
+async def update_child(db: AsyncSession, *, child: Child, **fields) -> Child:
+    for key, value in fields.items():
+        setattr(child, key, value)
+    await db.flush()
+    return child
+
+
+async def delete_child(db: AsyncSession, *, child: Child) -> None:
+    await db.delete(child)
+    await db.flush()
+
+
+async def delete_parent_links_for_child(db: AsyncSession, *, child_id: uuid.UUID) -> None:
+    await db.execute(sa_delete(ParentChild).where(ParentChild.child_id == child_id))
+
+
+async def delete_parent_links_for_parent(db: AsyncSession, *, parent_id: uuid.UUID) -> None:
+    await db.execute(sa_delete(ParentChild).where(ParentChild.parent_id == parent_id))

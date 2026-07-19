@@ -61,6 +61,18 @@ async def list_by_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, role: str | 
     return list(result.scalars().all())
 
 
+async def update_user(db: AsyncSession, *, user: User, **fields) -> User:
+    for key, value in fields.items():
+        setattr(user, key, value)
+    await db.flush()
+    return user
+
+
+async def delete_user(db: AsyncSession, *, user: User) -> None:
+    await db.delete(user)
+    await db.flush()
+
+
 async def set_telegram_chat_id(db: AsyncSession, *, phone: str, chat_id: str) -> User | None:
     user = await get_by_phone(db, phone)
     if user is None:

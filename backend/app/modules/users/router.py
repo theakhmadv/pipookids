@@ -18,6 +18,7 @@ from app.modules.users.schemas import (
     TokenResponse,
     UserDetailOut,
     UserOut,
+    UserUpdate,
 )
 from app.modules.users.service import (
     AuthError,
@@ -28,7 +29,9 @@ from app.modules.users.service import (
     get_user_detail,
     login,
     refresh_access_token,
+    remove_user,
     request_otp,
+    update_user_detail,
     verify_otp,
 )
 
@@ -148,5 +151,45 @@ async def get_user_route(
 ) -> UserDetailOut:
     try:
         return await get_user_detail(db, tenant_id=_require_tenant(tenant_id), user_id=user_id)
+    except UserDetailError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@users_router.patch(
+    "/{user_id}",
+    response_model=UserDetailOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def update_user_route(
+    user_id: uuid.UUID,
+    payload: UserUpdate,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> UserDetailOut:
+    try:
+        return await update_user_detail(
+            db, tenant_id=_require_tenant(tenant_id), user_id=user_id, payload=payload
+        )
+    except UserDetailError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except UserCreateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@users_router.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def delete_user_route(
+    user_id: uuid.UUID,
+    claims: dict = Depends(get_current_claims),
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    if str(user_id) == claims["sub"]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="O'zingizni o'chira olmaysiz")
+    try:
+        await remove_user(db, tenant_id=_require_tenant(tenant_id), user_id=user_id)
     except UserDetailError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

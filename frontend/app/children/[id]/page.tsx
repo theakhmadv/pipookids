@@ -4,7 +4,15 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
-import { ApiError, type ChildDetailOut, getChild } from "@/lib/api";
+import {
+  ApiError,
+  type ChildDetailOut,
+  type GroupOut,
+  deleteChild,
+  getChild,
+  listGroups,
+  updateChild,
+} from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
 export default function ChildDetailPage() {
@@ -12,20 +20,85 @@ export default function ChildDetailPage() {
   const router = useRouter();
   const { user, token, loading } = useCurrentUser();
   const [child, setChild] = useState<ChildDetailOut | null>(null);
+  const [groups, setGroups] = useState<GroupOut[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [certificate, setCertificate] = useState("");
+  const [pinfl, setPinfl] = useState("");
+  const [groupId, setGroupId] = useState("");
+
+  const isAdmin = user?.role === "tenant_admin";
 
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      setChild(await getChild(token, id));
+      const tasks: Promise<unknown>[] = [getChild(token, id)];
+      if (isAdmin) tasks.push(listGroups(token));
+      const results = await Promise.all(tasks);
+      setChild(results[0] as ChildDetailOut);
+      if (isAdmin) setGroups(results[1] as GroupOut[]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, id]);
+  }, [token, id, isAdmin]);
 
   useEffect(() => {
     reload();
   }, [reload]);
+
+  function startEdit() {
+    if (!child) return;
+    setFirstName(child.first_name);
+    setLastName(child.last_name);
+    setBirthDate(child.birth_date ?? "");
+    setCertificate(child.birth_certificate_number ?? "");
+    setPinfl(child.pinfl ?? "");
+    setGroupId(child.group_id ?? "");
+    setEditing(true);
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await updateChild(token, id, {
+        first_name: firstName,
+        last_name: lastName,
+        birth_date: birthDate || null,
+        birth_certificate_number: certificate || null,
+        pinfl: pinfl || null,
+        group_id: groupId || null,
+      });
+      setEditing(false);
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Saqlashda xatolik");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!token) return;
+    if (!window.confirm("Bolani o'chirishni tasdiqlaysizmi? Bu amalni orqaga qaytarib bo'lmaydi.")) return;
+    setError(null);
+    setDeleting(true);
+    try {
+      await deleteChild(token, id);
+      router.push("/children");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
+      setDeleting(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -54,12 +127,31 @@ export default function ChildDetailPage() {
           </p>
         )}
 
-        {child && (
+        {child && !editing && (
           <>
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
-                {child.first_name} {child.last_name}
-              </h2>
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
+                  {child.first_name} {child.last_name}
+                </h2>
+                {isAdmin && (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={startEdit}
+                      className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                    >
+                      Tahrirlash
+                    </button>
+                    <button
+                      onClick={handleDelete}
+                      disabled={deleting}
+                      className="text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-60 dark:text-red-400 dark:hover:text-red-300"
+                    >
+                      {deleting ? "O'chirilmoqda..." : "O'chirish"}
+                    </button>
+                  </div>
+                )}
+              </div>
               <dl className="mt-4 grid grid-cols-2 gap-y-3 text-sm">
                 <dt className="text-zinc-500 dark:text-zinc-400">Tug&apos;ilgan sana</dt>
                 <dd className="text-zinc-900 dark:text-zinc-100">{child.birth_date ?? "—"}</dd>
@@ -79,7 +171,15 @@ export default function ChildDetailPage() {
               <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">Ota-onalar</h2>
               <ul className="mt-3 flex flex-col gap-2">
                 {child.parents.map((p) => (
-                  <li key={p.id} className="flex justify-between text-sm">
+                  <li
+                    key={p.id}
+                    onClick={isAdmin ? () => router.push(`/staff/${p.id}`) : undefined}
+                    className={`flex justify-between text-sm ${
+                      isAdmin
+                        ? "cursor-pointer rounded-lg px-2 py-1 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                        : ""
+                    }`}
+                  >
                     <span className="text-zinc-900 dark:text-zinc-100">
                       {p.first_name} {p.last_name}
                     </span>
@@ -102,6 +202,75 @@ export default function ChildDetailPage() {
               </p>
             )}
           </>
+        )}
+
+        {child && editing && (
+          <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">Bolani tahrirlash</h2>
+            <form onSubmit={handleSave} className="mt-4 flex flex-col gap-2">
+              <input
+                required
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="Ismi"
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              <input
+                required
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                placeholder="Familyasi"
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              <input
+                type="date"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              <input
+                value={certificate}
+                onChange={(e) => setCertificate(e.target.value)}
+                placeholder="Tug'ilganlik guvohnomasi raqami"
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              <input
+                value={pinfl}
+                onChange={(e) => setPinfl(e.target.value)}
+                placeholder="PINFL (14 ta raqam)"
+                maxLength={14}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              <select
+                value={groupId}
+                onChange={(e) => setGroupId(e.target.value)}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              >
+                <option value="">Guruhsiz</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                >
+                  {saving ? "Saqlanmoqda..." : "Saqlash"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                >
+                  Bekor qilish
+                </button>
+              </div>
+            </form>
+          </section>
         )}
       </main>
     </div>

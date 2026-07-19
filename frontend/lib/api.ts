@@ -169,6 +169,28 @@ export function getChild(token: string, childId: string): Promise<ChildDetailOut
   return request<ChildDetailOut>(`/children/${childId}`, authed(token));
 }
 
+export function updateChild(
+  token: string,
+  childId: string,
+  payload: Partial<{
+    first_name: string;
+    last_name: string;
+    birth_date: string | null;
+    birth_certificate_number: string | null;
+    pinfl: string | null;
+    group_id: string | null;
+  }>
+): Promise<ChildDetailOut> {
+  return request<ChildDetailOut>(
+    `/children/${childId}`,
+    authed(token, { method: "PATCH", body: JSON.stringify(payload) })
+  );
+}
+
+export function deleteChild(token: string, childId: string): Promise<void> {
+  return request<void>(`/children/${childId}`, authed(token, { method: "DELETE" }));
+}
+
 export function createChild(
   token: string,
   payload: {
@@ -240,6 +262,30 @@ export function getUser(token: string, userId: string): Promise<UserDetailOut> {
   return request<UserDetailOut>(`/users/${userId}`, authed(token));
 }
 
+export function updateUser(
+  token: string,
+  userId: string,
+  payload: Partial<{
+    first_name: string;
+    last_name: string;
+    birth_date: string | null;
+    passport_series: string | null;
+    pinfl: string | null;
+    phone: string | null;
+    email: string | null;
+    group_id: string | null;
+  }>
+): Promise<UserDetailOut> {
+  return request<UserDetailOut>(
+    `/users/${userId}`,
+    authed(token, { method: "PATCH", body: JSON.stringify(payload) })
+  );
+}
+
+export function deleteUser(token: string, userId: string): Promise<void> {
+  return request<void>(`/users/${userId}`, authed(token, { method: "DELETE" }));
+}
+
 export interface AttendanceOut {
   id: string;
   child_id: string;
@@ -299,6 +345,7 @@ export interface InvoiceOut {
   period: string;
   amount: string;
   status: string;
+  comment: string | null;
   created_at: string;
 }
 
@@ -327,14 +374,14 @@ export function getInvoice(token: string, invoiceId: string): Promise<InvoiceDet
 
 export function createInvoice(
   token: string,
-  payload: { child_id: string; period: string; amount: string }
+  payload: { child_id: string; period: string; amount: string; comment?: string }
 ): Promise<InvoiceOut> {
   return request<InvoiceOut>("/invoices", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
 export function generateInvoices(
   token: string,
-  payload: { period: string; amount: string; group_id?: string }
+  payload: { period: string; amount: string; group_id?: string; comment?: string }
 ): Promise<InvoiceOut[]> {
   return request<InvoiceOut[]>(
     "/invoices/generate",

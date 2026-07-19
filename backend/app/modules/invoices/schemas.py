@@ -9,12 +9,14 @@ class InvoiceCreate(BaseModel):
     child_id: uuid.UUID
     period: str = Field(pattern=r"^\d{4}-\d{2}$")
     amount: Decimal = Field(gt=0)
+    comment: str | None = None
 
 
 class InvoiceBulkGenerateRequest(BaseModel):
     period: str = Field(pattern=r"^\d{4}-\d{2}$")
     amount: Decimal = Field(gt=0)
     group_id: uuid.UUID | None = None
+    comment: str | None = None
 
 
 class InvoiceOut(BaseModel):
@@ -23,6 +25,7 @@ class InvoiceOut(BaseModel):
     period: str
     amount: Decimal
     status: str
+    comment: str | None
     created_at: datetime
 
     model_config = {"from_attributes": True}

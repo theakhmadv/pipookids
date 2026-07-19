@@ -109,6 +109,13 @@ export default function InvoiceDetailPage() {
                 <dd className="text-zinc-900 dark:text-zinc-100">
                   {new Date(invoice.created_at).toLocaleDateString("uz-UZ")}
                 </dd>
+
+                {invoice.comment && (
+                  <>
+                    <dt className="text-zinc-500 dark:text-zinc-400">Izoh</dt>
+                    <dd className="text-zinc-900 dark:text-zinc-100">{invoice.comment}</dd>
+                  </>
+                )}
               </dl>
 
               {invoice.status !== "paid" && user.role === "parent" && (

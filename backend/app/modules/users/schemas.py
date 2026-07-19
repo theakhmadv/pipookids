@@ -26,6 +26,17 @@ class ParentCreateRequest(BaseModel):
     child_id: uuid.UUID | None = None
 
 
+class UserUpdate(BaseModel):
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    birth_date: date | None = None
+    passport_series: str | None = None
+    pinfl: str | None = Field(default=None, min_length=14, max_length=14)
+    phone: str | None = None
+    email: EmailStr | None = None
+    group_id: uuid.UUID | None = None
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str

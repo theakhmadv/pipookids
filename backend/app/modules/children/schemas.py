@@ -39,6 +39,15 @@ class ChildOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ChildUpdate(BaseModel):
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    birth_date: date | None = None
+    birth_certificate_number: str | None = None
+    pinfl: str | None = Field(default=None, min_length=14, max_length=14)
+    group_id: uuid.UUID | None = None
+
+
 class LinkParentRequest(BaseModel):
     parent_phone: str = Field(min_length=5, max_length=50)
 

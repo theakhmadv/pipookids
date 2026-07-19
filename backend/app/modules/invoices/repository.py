@@ -8,9 +8,17 @@ from app.modules.invoices.models import Invoice, Payment
 
 
 async def create_invoice(
-    db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, period: str, amount: Decimal
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    child_id: uuid.UUID,
+    period: str,
+    amount: Decimal,
+    comment: str | None = None,
 ) -> Invoice:
-    invoice = Invoice(tenant_id=tenant_id, child_id=child_id, period=period, amount=amount, status="pending")
+    invoice = Invoice(
+        tenant_id=tenant_id, child_id=child_id, period=period, amount=amount, status="pending", comment=comment
+    )
     db.add(invoice)
     await db.flush()
     return invoice
