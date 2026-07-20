@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { PhoneInput } from "@/components/PhoneInput";
 import {
   ApiError,
   type ChildOut,
@@ -222,8 +223,8 @@ export default function ChildrenPage() {
                 />
                 <input
                   value={childCertificate}
-                  onChange={(e) => setChildCertificate(e.target.value)}
-                  placeholder="Tug'ilganlik guvohnomasi raqami"
+                  onChange={(e) => setChildCertificate(e.target.value.toUpperCase())}
+                  placeholder="Guvohnoma raqami (masalan I-SR1234567)"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
                 <input
@@ -274,18 +275,11 @@ export default function ChildrenPage() {
                   onChange={(e) => setPBirthDate(e.target.value)}
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
-                <input
-                  type="tel"
-                  required
-                  value={pPhone}
-                  onChange={(e) => setPPhone(e.target.value)}
-                  placeholder="Telefon raqami"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
+                <PhoneInput required value={pPhone} onChange={setPPhone} />
                 <input
                   value={pPassport}
-                  onChange={(e) => setPPassport(e.target.value)}
-                  placeholder="Pasport seriya raqami"
+                  onChange={(e) => setPPassport(e.target.value.toUpperCase())}
+                  placeholder="Pasport seriya raqami (masalan AD1234567)"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
                 <input
@@ -332,14 +326,7 @@ export default function ChildrenPage() {
                     </option>
                   ))}
                 </select>
-                <input
-                  type="tel"
-                  required
-                  value={linkParentPhone}
-                  onChange={(e) => setLinkParentPhone(e.target.value)}
-                  placeholder="Ota-ona telefon raqami"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
+                <PhoneInput required value={linkParentPhone} onChange={setLinkParentPhone} />
                 <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
                   Bog&apos;lash
                 </button>

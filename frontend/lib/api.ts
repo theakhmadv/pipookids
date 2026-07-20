@@ -2,6 +2,49 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {}
 
+const FIELD_LABELS: Record<string, string> = {
+  phone: "Telefon raqami",
+  parent_phone: "Ota-ona telefon raqami",
+  target_parent_phone: "Ota-ona telefon raqami",
+  passport_series: "Pasport seriya raqami",
+  birth_certificate_number: "Guvohnoma raqami",
+  pinfl: "PINFL",
+  email: "Email",
+  password: "Parol",
+  first_name: "Ismi",
+  last_name: "Familyasi",
+  comment: "Izoh",
+};
+
+const VALIDATION_TYPE_LABELS: Record<string, string> = {
+  string_pattern_mismatch: "formati noto'g'ri",
+  string_too_short: "juda qisqa",
+  string_too_long: "juda uzun",
+  missing: "majburiy maydon",
+};
+
+function extractErrorMessage(body: unknown, status: number): string {
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      const messages = detail.map((item) => {
+        if (item && typeof item === "object" && "loc" in item) {
+          const loc = (item as { loc: unknown[] }).loc;
+          const field = String(loc[loc.length - 1] ?? "");
+          const label = FIELD_LABELS[field] ?? field;
+          const type = (item as { type?: string }).type;
+          const reason = (type && VALIDATION_TYPE_LABELS[type]) ?? (item as { msg?: string }).msg ?? "";
+          return `${label}: ${reason}`;
+        }
+        return String(item);
+      });
+      return messages.join("; ");
+    }
+  }
+  return `So'rov xatosi: ${status}`;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
@@ -13,7 +56,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new ApiError(body?.detail ?? `So'rov xatosi: ${res.status}`);
+    throw new ApiError(extractErrorMessage(body, res.status));
   }
 
   if (res.status === 204) {

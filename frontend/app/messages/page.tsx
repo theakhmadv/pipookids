@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { PhoneInput } from "@/components/PhoneInput";
 import {
   ApiError,
   type GroupOut,
@@ -111,7 +112,7 @@ export default function MessagesPage() {
               >
                 <option value="group">Guruhga</option>
                 <option value="individual">Bitta ota-onaga</option>
-                {canSendTenantWide && <option value="tenant">Umumiy e'lon</option>}
+                {canSendTenantWide && <option value="tenant">Umumiy e&apos;lon</option>}
               </select>
 
               {scope === "group" && (
@@ -131,14 +132,7 @@ export default function MessagesPage() {
               )}
 
               {scope === "individual" && (
-                <input
-                  type="tel"
-                  required
-                  value={parentPhone}
-                  onChange={(e) => setParentPhone(e.target.value)}
-                  placeholder="Ota-ona telefon raqami"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
+                <PhoneInput required value={parentPhone} onChange={setParentPhone} />
               )}
 
               <textarea

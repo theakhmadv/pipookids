@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { PhoneInput } from "@/components/PhoneInput";
 import {
   ApiError,
   type GroupOut,
@@ -256,17 +257,11 @@ export default function StaffDetailPage() {
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
               )}
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="Telefon raqami"
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-              />
+              <PhoneInput value={phone} onChange={setPhone} />
               <input
                 value={passport}
-                onChange={(e) => setPassport(e.target.value)}
-                placeholder="Pasport seriya raqami"
+                onChange={(e) => setPassport(e.target.value.toUpperCase())}
+                placeholder="Pasport seriya raqami (masalan AD1234567)"
                 className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input

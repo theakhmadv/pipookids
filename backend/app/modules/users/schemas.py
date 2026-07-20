@@ -3,14 +3,17 @@ from datetime import date
 
 from pydantic import BaseModel, EmailStr, Field
 
+PHONE_PATTERN = r"^\+998\d{9}$"
+PASSPORT_PATTERN = r"^[A-Z]{2}\d{7}$"
+
 
 class TeacherCreateRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     birth_date: date | None = None
-    passport_series: str | None = None
+    passport_series: str | None = Field(default=None, pattern=PASSPORT_PATTERN)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
-    phone: str | None = None
+    phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     group_id: uuid.UUID | None = None
@@ -20,8 +23,8 @@ class ParentCreateRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     birth_date: date | None = None
-    phone: str = Field(min_length=5, max_length=50)
-    passport_series: str | None = None
+    phone: str = Field(pattern=PHONE_PATTERN)
+    passport_series: str | None = Field(default=None, pattern=PASSPORT_PATTERN)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
     child_id: uuid.UUID | None = None
 
@@ -30,9 +33,9 @@ class UserUpdate(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
     birth_date: date | None = None
-    passport_series: str | None = None
+    passport_series: str | None = Field(default=None, pattern=PASSPORT_PATTERN)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
-    phone: str | None = None
+    phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
     email: EmailStr | None = None
     group_id: uuid.UUID | None = None
 
@@ -58,11 +61,11 @@ class AccessTokenResponse(BaseModel):
 
 
 class OtpRequestRequest(BaseModel):
-    phone: str = Field(min_length=5, max_length=50)
+    phone: str = Field(pattern=PHONE_PATTERN)
 
 
 class OtpVerifyRequest(BaseModel):
-    phone: str = Field(min_length=5, max_length=50)
+    phone: str = Field(pattern=PHONE_PATTERN)
     code: str = Field(min_length=4, max_length=8)
 
 

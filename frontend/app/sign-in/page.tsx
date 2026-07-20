@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PhoneInput } from "@/components/PhoneInput";
 import { ApiError, getTelegramBotUsername, login, requestOtp, verifyOtp } from "@/lib/api";
 import { storeTokens } from "@/lib/auth";
 
@@ -103,14 +104,12 @@ export default function SignInPage() {
                     <label htmlFor="phone" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                       Telefon raqam
                     </label>
-                    <input
+                    <PhoneInput
                       id="phone"
-                      type="tel"
                       required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                      placeholder="+998 90 123 45 67"
+                      onChange={setPhone}
+                      className="flex items-center rounded-lg border border-zinc-300 px-3 py-2 text-sm focus-within:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900"
                     />
                   </div>
 

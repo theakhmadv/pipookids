@@ -230,8 +230,8 @@ export default function ChildDetailPage() {
               />
               <input
                 value={certificate}
-                onChange={(e) => setCertificate(e.target.value)}
-                placeholder="Tug'ilganlik guvohnomasi raqami"
+                onChange={(e) => setCertificate(e.target.value.toUpperCase())}
+                placeholder="Guvohnoma raqami (masalan I-SR1234567)"
                 className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
