@@ -9,8 +9,11 @@ interface PhoneInputProps {
 }
 
 function extractDigits(value: string): string {
+  if (value.startsWith("+998")) {
+    return value.slice(4).replace(/\D/g, "").slice(0, 9);
+  }
   const cleaned = value.replace(/\D/g, "");
-  if (cleaned.startsWith("998") && cleaned.length > 9) {
+  if (cleaned.startsWith("998") && cleaned.length >= 12) {
     return cleaned.slice(3, 12);
   }
   return cleaned.slice(-9);
