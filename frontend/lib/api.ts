@@ -109,6 +109,18 @@ export function getMe(accessToken: string): Promise<UserOut> {
   });
 }
 
+export interface AccessTokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+export function refreshAccessToken(refreshToken: string): Promise<AccessTokenResponse> {
+  return request<AccessTokenResponse>("/auth/refresh", {
+    method: "POST",
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+}
+
 function authed(token: string, options: RequestInit = {}): RequestInit {
   return { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } };
 }
