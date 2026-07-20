@@ -84,6 +84,11 @@ async def get_child_detail(
     if role == Role.PARENT.value and not await is_parent_of_child(db, parent_id=user_id, child_id=child_id):
         raise ChildrenError("Bu bola sizga tegishli emas")
 
+    if role == Role.TEACHER.value:
+        teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
+        if teacher_group is None or child.group_id != teacher_group.id:
+            raise ChildrenError("Bu bola sizga tegishli emas")
+
     group_name = None
     if child.group_id is not None:
         group = await get_group(db, tenant_id=tenant_id, group_id=child.group_id)

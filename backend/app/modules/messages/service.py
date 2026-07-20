@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.phone import normalize_phone
 from app.core.roles import Role
 from app.core.telegram import broadcast_telegram_message
-from app.modules.children.repository import get_group
+from app.modules.children.repository import get_group, get_group_for_teacher
 from app.modules.messages.models import Message
 from app.modules.messages.repository import (
     create_message,
@@ -35,6 +35,11 @@ async def send_message(
         group = await get_group(db, tenant_id=tenant_id, group_id=payload.target_group_id)
         if group is None:
             raise MessageError("Guruh topilmadi")
+
+        if sender_role == Role.TEACHER.value:
+            teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=sender_id)
+            if teacher_group is None or teacher_group.id != payload.target_group_id:
+                raise MessageError("Tarbiyachi faqat o'z guruhiga xabar yubora oladi")
 
     target_user_id: uuid.UUID | None = None
     if payload.scope == "individual":

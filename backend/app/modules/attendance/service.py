@@ -7,7 +7,13 @@ from app.core.roles import Role
 from app.modules.attendance.models import Attendance
 from app.modules.attendance.repository import list_attendance, summary_for_date, upsert_attendance
 from app.modules.attendance.schemas import AttendanceMarkRequest, AttendanceSummaryItem, AttendanceSummaryOut
-from app.modules.children.repository import get_child, is_parent_of_child, list_children_for_parent
+from app.modules.children.repository import (
+    get_child,
+    get_group_for_teacher,
+    is_parent_of_child,
+    list_children,
+    list_children_for_parent,
+)
 
 
 class AttendanceError(Exception):
@@ -28,6 +34,11 @@ async def mark(
 
     if marked_by_role == Role.TENANT_ADMIN.value and not (payload.comment and payload.comment.strip()):
         raise AttendanceError("Admin davomatni o'zgartirishda izoh kiritishi shart")
+
+    if marked_by_role == Role.TEACHER.value:
+        teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=marked_by)
+        if teacher_group is None or child.group_id != teacher_group.id:
+            raise AttendanceError("Bu bola sizga tegishli emas")
 
     record = await upsert_attendance(
         db,
@@ -59,6 +70,19 @@ async def get_history_for_claims(
         else:
             own_children = await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
             child_ids = [child.id for child in own_children]
+    elif role == Role.TEACHER.value:
+        teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
+        if teacher_group is None:
+            child_ids = []
+        else:
+            own_children = await list_children(db, tenant_id=tenant_id, group_id=teacher_group.id)
+            own_child_ids = {child.id for child in own_children}
+            if child_id is not None:
+                if child_id not in own_child_ids:
+                    raise AttendanceError("Bu bola sizga tegishli emas")
+                child_ids = [child_id]
+            else:
+                child_ids = list(own_child_ids)
     else:
         child_ids = [child_id] if child_id is not None else None
 

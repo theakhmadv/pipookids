@@ -1,4 +1,7 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+INSECURE_JWT_SECRET_DEFAULT = "change-me-in-production"
 
 
 class Settings(BaseSettings):
@@ -7,7 +10,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://pipookids:pipookids@localhost:5432/pipookids"
     redis_url: str = "redis://localhost:6379/0"
 
-    jwt_secret_key: str = "change-me-in-production"
+    jwt_secret_key: str = INSECURE_JWT_SECRET_DEFAULT
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
@@ -22,6 +25,16 @@ class Settings(BaseSettings):
     payme_checkout_base_url: str = "https://checkout.paycom.uz"
 
     admin_alert_chat_id: str = ""
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_secret_key(cls, value: str) -> str:
+        if value == INSECURE_JWT_SECRET_DEFAULT or len(value) < 16:
+            raise ValueError(
+                "JWT_SECRET_KEY standart yoki xavfsiz bo'lmagan qiymatda qolib ketgan — "
+                "backend/.env faylida tasodifiy, kamida 16 belgili maxfiy qiymat o'rnating"
+            )
+        return value
 
     @property
     def sync_database_url(self) -> str:
