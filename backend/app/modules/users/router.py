@@ -10,6 +10,8 @@ from app.modules.users.repository import get_by_id, list_by_tenant
 from app.modules.users.schemas import (
     AccessTokenResponse,
     LoginRequest,
+    LoginResponse,
+    LoginVerifyRequest,
     OtpRequestRequest,
     OtpVerifyRequest,
     ParentCreateRequest,
@@ -32,6 +34,7 @@ from app.modules.users.service import (
     remove_user,
     request_otp,
     update_user_detail,
+    verify_login_code,
     verify_otp,
 )
 
@@ -45,10 +48,19 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
     return uuid.UUID(tenant_id)
 
 
-@router.post("/login", response_model=TokenResponse)
-async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+@router.post("/login", response_model=LoginResponse)
+async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> LoginResponse:
     try:
-        tokens = await login(db, payload.email, payload.password)
+        result = await login(db, payload.email, payload.password)
+    except AuthError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    return LoginResponse(**result)
+
+
+@router.post("/login/verify", response_model=TokenResponse)
+async def login_verify_route(payload: LoginVerifyRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+    try:
+        tokens = await verify_login_code(db, email=payload.email, code=payload.code)
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     return TokenResponse(**tokens)

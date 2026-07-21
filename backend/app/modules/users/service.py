@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.roles import Role
+from app.core.email import send_email
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.core.telegram import send_telegram_message
 from app.modules.children.repository import (
@@ -112,8 +113,43 @@ def _issue_tokens(user: User) -> dict:
     return {"access_token": access_token, "refresh_token": refresh_token}
 
 
+LOGIN_OTP_KEY_PREFIX = "login_otp:"
+LOGIN_OTP_EXPIRE_MINUTES = 5
+
+
 async def login(db: AsyncSession, email: str, password: str) -> dict:
     user = await authenticate(db, email, password)
+
+    if user.role == Role.SUPER_ADMIN.value:
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        await redis_client.set(
+            f"{LOGIN_OTP_KEY_PREFIX}{user.email}", code, ex=LOGIN_OTP_EXPIRE_MINUTES * 60
+        )
+        sent = await send_email(
+            user.email,
+            "PipooKids tasdiqlash kodi",
+            f"<p>Tizimga kirish uchun tasdiqlash kodingiz:</p><h2>{code}</h2>"
+            f"<p>Kod {LOGIN_OTP_EXPIRE_MINUTES} daqiqa amal qiladi.</p>",
+        )
+        if not sent:
+            raise AuthError("Tasdiqlash kodini yuborib bo'lmadi")
+        return {"status": "verification_required"}
+
+    return {"status": "ok", **_issue_tokens(user)}
+
+
+async def verify_login_code(db: AsyncSession, *, email: str, code: str) -> dict:
+    key = f"{LOGIN_OTP_KEY_PREFIX}{email}"
+    stored_code = await redis_client.get(key)
+    if stored_code is None or stored_code != code:
+        raise AuthError("Kod noto'g'ri yoki muddati o'tgan")
+
+    await redis_client.delete(key)
+
+    user = await get_by_email(db, email)
+    if user is None or user.role != Role.SUPER_ADMIN.value:
+        raise AuthError("Foydalanuvchi topilmadi")
+
     return _issue_tokens(user)
 
 

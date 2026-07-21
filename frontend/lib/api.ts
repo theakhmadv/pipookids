@@ -82,10 +82,24 @@ export interface UserOut {
   phone: string | null;
 }
 
-export function login(email: string, password: string): Promise<TokenResponse> {
-  return request<TokenResponse>("/auth/login", {
+export interface LoginResponse {
+  status: "ok" | "verification_required";
+  access_token?: string;
+  refresh_token?: string;
+  token_type?: string;
+}
+
+export function login(email: string, password: string): Promise<LoginResponse> {
+  return request<LoginResponse>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+}
+
+export function verifyLoginCode(email: string, code: string): Promise<TokenResponse> {
+  return request<TokenResponse>("/auth/login/verify", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
   });
 }
 

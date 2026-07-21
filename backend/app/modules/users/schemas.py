@@ -55,6 +55,18 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class LoginResponse(BaseModel):
+    status: str  # "ok" | "verification_required"
+    access_token: str | None = None
+    refresh_token: str | None = None
+    token_type: str = "bearer"
+
+
+class LoginVerifyRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6)
+
+
 class AccessTokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

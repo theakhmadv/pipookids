@@ -26,6 +26,9 @@ class Settings(BaseSettings):
 
     admin_alert_chat_id: str = ""
 
+    resend_api_key: str = ""
+    email_from_address: str = "PipooKids <onboarding@resend.dev>"
+
     @field_validator("jwt_secret_key")
     @classmethod
     def validate_jwt_secret_key(cls, value: str) -> str:
