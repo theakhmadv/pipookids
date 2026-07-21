@@ -50,10 +50,32 @@ function getWeekStart(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
 }
 
+function getMonthStart(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), 1);
+}
+
+function getDaysInMonth(d: Date): number {
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+}
+
 function formatWeekRange(weekStart: Date, weekEnd: Date): string {
   const startLabel = `${weekStart.getDate()} ${MONTH_LABELS[weekStart.getMonth()]}`;
   const endLabel = `${weekEnd.getDate()} ${MONTH_LABELS[weekEnd.getMonth()]}`;
   return `${startLabel} — ${endLabel} ${weekEnd.getFullYear()}`;
+}
+
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    setIsDesktop(query.matches);
+    const handler = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    query.addEventListener("change", handler);
+    return () => query.removeEventListener("change", handler);
+  }, []);
+
+  return isDesktop;
 }
 
 export default function AttendancePage() {
@@ -62,8 +84,9 @@ export default function AttendancePage() {
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [records, setRecords] = useState<AttendanceOut[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [weekStart, setWeekStart] = useState(() => getWeekStart(new Date()));
+  const [anchorDate, setAnchorDate] = useState(() => new Date());
   const [groupId, setGroupId] = useState("");
+  const isDesktop = useIsDesktop();
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editStatus, setEditStatus] = useState("present");
   const [editComment, setEditComment] = useState("");
@@ -74,9 +97,15 @@ export default function AttendancePage() {
   const isTeacher = user?.role === "teacher";
   const todayIso = useMemo(() => toISODate(new Date()), []);
 
-  const weekDates = useMemo(() => {
+  const viewDates = useMemo(() => {
+    if (isDesktop) {
+      const monthStart = getMonthStart(anchorDate);
+      const days = getDaysInMonth(monthStart);
+      return Array.from({ length: days }, (_, i) => new Date(monthStart.getFullYear(), monthStart.getMonth(), i + 1));
+    }
+    const weekStart = getWeekStart(anchorDate);
     return Array.from({ length: 7 }, (_, i) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i));
-  }, [weekStart]);
+  }, [anchorDate, isDesktop]);
 
   useEffect(() => {
     if (isTeacher && user && groups.length > 0 && !groupId) {
@@ -88,8 +117,8 @@ export default function AttendancePage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const dateFrom = toISODate(weekDates[0]);
-      const dateTo = toISODate(weekDates[weekDates.length - 1]);
+      const dateFrom = toISODate(viewDates[0]);
+      const dateTo = toISODate(viewDates[viewDates.length - 1]);
       const [groupsData, childrenData, attendanceData] = await Promise.all([
         isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
         listChildren(token, isAdmin ? groupId || undefined : undefined),
@@ -101,7 +130,7 @@ export default function AttendancePage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, isAdmin, groupId, weekDates]);
+  }, [token, isAdmin, groupId, viewDates]);
 
   useEffect(() => {
     reload();
@@ -157,8 +186,12 @@ export default function AttendancePage() {
     }
   }
 
-  function shiftWeek(delta: number) {
-    setWeekStart((prev) => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + delta * 7));
+  function shiftView(delta: number) {
+    setAnchorDate((prev) =>
+      isDesktop
+        ? new Date(prev.getFullYear(), prev.getMonth() + delta, 1)
+        : new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + delta * 7)
+    );
   }
 
   if (loading) {
@@ -185,7 +218,9 @@ export default function AttendancePage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
               {isAdmin || isTeacher ? "Davomat jadvali" : "Farzandim davomati"} —{" "}
-              {formatWeekRange(weekDates[0], weekDates[weekDates.length - 1])}
+              {isDesktop
+                ? `${MONTH_LABELS[viewDates[0].getMonth()]} ${viewDates[0].getFullYear()}`
+                : formatWeekRange(viewDates[0], viewDates[viewDates.length - 1])}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               {isAdmin && (
@@ -202,17 +237,24 @@ export default function AttendancePage() {
                   ))}
                 </select>
               )}
+              <input
+                type="date"
+                value={toISODate(anchorDate)}
+                onChange={(e) => e.target.value && setAnchorDate(new Date(e.target.value))}
+                title="Sanani tanlang"
+                className="rounded-lg border border-zinc-300 px-2 py-1 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
               <button
-                onClick={() => shiftWeek(-1)}
+                onClick={() => shiftView(-1)}
                 className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
               >
-                ← Oldingi hafta
+                ← {isDesktop ? "Oldingi oy" : "Oldingi hafta"}
               </button>
               <button
-                onClick={() => shiftWeek(1)}
+                onClick={() => shiftView(1)}
                 className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
               >
-                Keyingi hafta →
+                {isDesktop ? "Keyingi oy" : "Keyingi hafta"} →
               </button>
             </div>
           </div>
@@ -241,7 +283,7 @@ export default function AttendancePage() {
               <thead>
                 <tr className="text-zinc-500 dark:text-zinc-400">
                   <th className="sticky left-0 bg-white pb-2 pr-3 font-medium dark:bg-zinc-950">F.I.Sh.</th>
-                  {weekDates.map((d, i) => (
+                  {viewDates.map((d, i) => (
                     <th key={i} className="px-1.5 pb-2 text-center font-medium">
                       <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
                       <div className="text-xs text-zinc-400">{d.getDate()}</div>
@@ -255,7 +297,7 @@ export default function AttendancePage() {
                     <td className="sticky left-0 whitespace-nowrap bg-white py-2 pr-3 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
                       {c.first_name} {c.last_name}
                     </td>
-                    {weekDates.map((d, i) => {
+                    {viewDates.map((d, i) => {
                       const iso = toISODate(d);
                       const status = statusMap.get(`${c.id}_${iso}`);
                       const present = status === "present" || status === "late" || status === "excused";
@@ -290,7 +332,7 @@ export default function AttendancePage() {
                 ))}
                 {children.length === 0 && (
                   <tr>
-                    <td colSpan={weekDates.length + 1} className="py-4 text-center text-zinc-400">
+                    <td colSpan={viewDates.length + 1} className="py-4 text-center text-zinc-400">
                       {isAdmin || isTeacher ? "Hozircha bolalar yo'q" : "Farzandingiz topilmadi"}
                     </td>
                   </tr>
