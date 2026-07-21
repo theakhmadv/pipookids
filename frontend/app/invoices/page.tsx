@@ -403,6 +403,7 @@ export default function InvoicesPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
         >
           <div
+            id="receipt-printable"
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-2xl bg-white p-6 font-mono shadow-xl dark:bg-zinc-950"
           >
@@ -410,12 +411,27 @@ export default function InvoicesPage() {
               <h3 className="text-sm font-semibold tracking-wide text-zinc-950 dark:text-zinc-50">
                 TO&apos;LOV CHEKI
               </h3>
-              <button
-                onClick={() => setReceipt(null)}
-                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-2 print:hidden">
+                <button
+                  onClick={() => window.print()}
+                  title="Yuklab olish"
+                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path
+                      d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  onClick={() => setReceipt(null)}
+                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
 
             <div className="mt-4 border-t border-dashed border-zinc-300 pt-4 dark:border-zinc-700" />
