@@ -59,6 +59,28 @@ def _check_amount(invoice, amount: int | None) -> None:
         raise PaymeError(ERR_INCORRECT_AMOUNT, "Summa noto'g'ri", "Неверная сумма", "Incorrect amount")
 
 
+# Buxgalter tasdiqlagan fiskal chek rekvizitlari (tasnif.soliq.uz), QQSsiz xizmat sifatida
+FISCAL_ITEM_CODE = "11199008018000000"
+FISCAL_PACKAGE_CODE = 1506604
+FISCAL_VAT_PERCENT = 0
+
+
+def _build_fiscal_detail(invoice) -> dict:
+    return {
+        "receipt_type": 0,
+        "items": [
+            {
+                "title": f"Bog'cha uchun to'lov — {invoice.period}",
+                "price": to_tiyin(invoice.amount),
+                "count": 1,
+                "code": FISCAL_ITEM_CODE,
+                "package_code": FISCAL_PACKAGE_CODE,
+                "vat_percent": FISCAL_VAT_PERCENT,
+            }
+        ],
+    }
+
+
 async def check_perform_transaction(db: AsyncSession, params: dict) -> dict:
     invoice = await _get_invoice_from_account(db, params)
     if invoice.status == "paid":
@@ -66,7 +88,7 @@ async def check_perform_transaction(db: AsyncSession, params: dict) -> dict:
             ERR_INVOICE_ALREADY_PAID, "Invoys allaqachon to'langan", "Счёт уже оплачен", "Invoice already paid"
         )
     _check_amount(invoice, params.get("amount"))
-    return {"allow": True}
+    return {"allow": True, "detail": _build_fiscal_detail(invoice)}
 
 
 async def create_transaction(db: AsyncSession, params: dict) -> dict:
