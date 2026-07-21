@@ -234,10 +234,9 @@ export default function InvoicesPage() {
                 </select>
                 <input
                   required
+                  type="month"
                   value={invPeriod}
                   onChange={(e) => setInvPeriod(e.target.value)}
-                  placeholder="Davr (YYYY-MM)"
-                  pattern="\d{4}-\d{2}"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
                 <input
@@ -271,10 +270,9 @@ export default function InvoicesPage() {
               <form onSubmit={handleGenerate} className="mt-3 flex flex-col gap-2">
                 <input
                   required
+                  type="month"
                   value={genPeriod}
                   onChange={(e) => setGenPeriod(e.target.value)}
-                  placeholder="Davr (YYYY-MM)"
-                  pattern="\d{4}-\d{2}"
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
                 <input

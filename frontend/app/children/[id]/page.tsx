@@ -8,12 +8,20 @@ import {
   ApiError,
   type ChildDetailOut,
   type GroupOut,
+  type InvoiceOut,
   deleteChild,
   getChild,
   listGroups,
+  listInvoices,
   updateChild,
 } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: "Kutilmoqda",
+  paid: "To'langan",
+  cancelled: "Bekor qilingan",
+};
 
 export default function ChildDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,6 +29,7 @@ export default function ChildDetailPage() {
   const { user, token, loading } = useCurrentUser();
   const [child, setChild] = useState<ChildDetailOut | null>(null);
   const [groups, setGroups] = useState<GroupOut[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceOut[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const [editing, setEditing] = useState(false);
@@ -38,11 +47,12 @@ export default function ChildDetailPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const tasks: Promise<unknown>[] = [getChild(token, id)];
+      const tasks: Promise<unknown>[] = [getChild(token, id), listInvoices(token)];
       if (isAdmin) tasks.push(listGroups(token));
       const results = await Promise.all(tasks);
       setChild(results[0] as ChildDetailOut);
-      if (isAdmin) setGroups(results[1] as GroupOut[]);
+      setInvoices((results[1] as InvoiceOut[]).filter((inv) => inv.child_id === id));
+      if (isAdmin) setGroups(results[2] as GroupOut[]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
@@ -190,6 +200,49 @@ export default function ChildDetailPage() {
                   <li className="text-sm text-zinc-400">Bog&apos;langan ota-ona yo&apos;q</li>
                 )}
               </ul>
+            </section>
+
+            <section className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+              <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">To&apos;lov tarixi</h2>
+              <table className="mt-3 w-full text-left text-sm">
+                <thead>
+                  <tr className="text-zinc-500 dark:text-zinc-400">
+                    <th className="pb-2 font-medium">Davr</th>
+                    <th className="pb-2 font-medium">Summa</th>
+                    <th className="pb-2 font-medium">Holati</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.map((inv) => (
+                    <tr key={inv.id} className="border-t border-zinc-100 dark:border-zinc-900">
+                      <td className="py-2 text-zinc-900 dark:text-zinc-100">{inv.period}</td>
+                      <td className="py-2 text-zinc-900 dark:text-zinc-100">
+                        {Number(inv.amount).toLocaleString("uz-UZ")} so&apos;m
+                      </td>
+                      <td className="py-2">
+                        <span
+                          className={
+                            inv.status === "paid"
+                              ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                              : inv.status === "cancelled"
+                                ? "rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+                                : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
+                          }
+                        >
+                          {STATUS_LABELS[inv.status] ?? inv.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {invoices.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="py-4 text-center text-zinc-400">
+                        To&apos;lov tarixi yo&apos;q
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </section>
 
             {user.role === "tenant_admin" && (
