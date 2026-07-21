@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import {
@@ -9,8 +8,10 @@ import {
   type GroupOut,
   type InvoiceDetailOut,
   type InvoiceOut,
+  cancelInvoice,
   createInvoice,
   generateInvoices,
+  getCheckout,
   getInvoice,
   listChildren,
   listGroups,
@@ -25,7 +26,6 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function InvoicesPage() {
-  const router = useRouter();
   const { user, token, loading } = useCurrentUser();
   const [invoices, setInvoices] = useState<InvoiceOut[]>([]);
   const [children, setChildren] = useState<ChildOut[]>([]);
@@ -46,7 +46,14 @@ export default function InvoicesPage() {
   const [receipt, setReceipt] = useState<InvoiceDetailOut | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
 
+  const [payLoadingId, setPayLoadingId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<InvoiceOut | null>(null);
+  const [cancelComment, setCancelComment] = useState("");
+  const [cancelSaving, setCancelSaving] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
   const isAdmin = user?.role === "tenant_admin";
+  const isParent = user?.role === "parent";
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -96,6 +103,45 @@ export default function InvoicesPage() {
       setError(err instanceof ApiError ? err.message : "Chekni yuklashda xatolik");
     } finally {
       setReceiptLoading(false);
+    }
+  }
+
+  async function handlePay(e: React.MouseEvent, invoiceId: string) {
+    e.stopPropagation();
+    if (!token) return;
+    setError(null);
+    setPayLoadingId(invoiceId);
+    try {
+      const { checkout_url } = await getCheckout(token, invoiceId);
+      window.open(checkout_url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "To'lov havolasini olishda xatolik");
+    } finally {
+      setPayLoadingId(null);
+    }
+  }
+
+  function openCancel(e: React.MouseEvent, inv: InvoiceOut) {
+    e.stopPropagation();
+    setCancelTarget(inv);
+    setCancelComment("");
+    setCancelError(null);
+  }
+
+  async function submitCancel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !cancelTarget) return;
+    setCancelSaving(true);
+    setCancelError(null);
+    try {
+      await cancelInvoice(token, cancelTarget.id, cancelComment);
+      setCancelTarget(null);
+      setCancelComment("");
+      await reload();
+    } catch (err) {
+      setCancelError(err instanceof ApiError ? err.message : "Bekor qilishda xatolik");
+    } finally {
+      setCancelSaving(false);
     }
   }
 
@@ -284,11 +330,7 @@ export default function InvoicesPage() {
             </thead>
             <tbody>
               {invoices.map((inv) => (
-                <tr
-                  key={inv.id}
-                  onClick={() => router.push(`/invoices/${inv.id}`)}
-                  className="cursor-pointer border-t border-zinc-100 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
-                >
+                <tr key={inv.id} className="border-t border-zinc-100 dark:border-zinc-900">
                   {isAdmin && (
                     <td className="py-2 text-zinc-900 dark:text-zinc-100">{childName(inv.child_id)}</td>
                   )}
@@ -309,18 +351,37 @@ export default function InvoicesPage() {
                       {STATUS_LABELS[inv.status] ?? inv.status}
                     </span>
                   </td>
-                  <td className="py-2 text-right">
-                    <button
-                      onClick={(e) => openReceipt(e, inv.id)}
-                      disabled={receiptLoading}
-                      title="Chekni ko'rish"
-                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                    >
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z" strokeLinecap="round" strokeLinejoin="round" />
-                        <circle cx="12" cy="12" r="3" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </button>
+                  <td className="py-2">
+                    <div className="flex items-center justify-end gap-2">
+                      {isParent && inv.status !== "paid" && (
+                        <button
+                          onClick={(e) => handlePay(e, inv.id)}
+                          disabled={payLoadingId === inv.id}
+                          className="rounded-lg bg-zinc-950 px-3 py-1 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                        >
+                          {payLoadingId === inv.id ? "..." : "To'lash"}
+                        </button>
+                      )}
+                      {isAdmin && inv.status === "pending" && (
+                        <button
+                          onClick={(e) => openCancel(e, inv)}
+                          className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
+                        >
+                          Bekor qilish
+                        </button>
+                      )}
+                      <button
+                        onClick={(e) => openReceipt(e, inv.id)}
+                        disabled={receiptLoading}
+                        title="Chekni ko'rish"
+                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                      >
+                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z" strokeLinecap="round" strokeLinejoin="round" />
+                          <circle cx="12" cy="12" r="3" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -413,6 +474,50 @@ export default function InvoicesPage() {
             <div className="mt-4 border-t border-dashed border-zinc-300 pt-3 dark:border-zinc-700">
               <p className="text-center text-xs text-zinc-400">№ {receipt.id.slice(0, 8).toUpperCase()}</p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {cancelTarget && (
+        <div
+          onClick={() => setCancelTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
+          >
+            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Invoysni bekor qilish</h3>
+            <form onSubmit={submitCancel} className="mt-4 flex flex-col gap-2">
+              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                Bekor qilish sababi
+              </label>
+              <textarea
+                required
+                value={cancelComment}
+                onChange={(e) => setCancelComment(e.target.value)}
+                placeholder="Nima uchun bekor qilinmoqda?"
+                rows={2}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              {cancelError && <p className="text-sm text-red-600 dark:text-red-400">{cancelError}</p>}
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={cancelSaving}
+                  className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {cancelSaving ? "Saqlanmoqda..." : "Tasdiqlash"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCancelTarget(null)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                >
+                  Bekor
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
