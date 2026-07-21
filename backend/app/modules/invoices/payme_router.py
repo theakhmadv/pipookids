@@ -36,7 +36,9 @@ def _verify_auth(authorization: str | None) -> bool:
     except (binascii.Error, ValueError):
         return False
     login, _, key = decoded.partition(":")
-    return login == "Paycom" and key == settings.payme_key
+    if login != "Paycom":
+        return False
+    return key == settings.payme_key or (bool(settings.payme_test_key) and key == settings.payme_test_key)
 
 
 @router.post("/webhook")

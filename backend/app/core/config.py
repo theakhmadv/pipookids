@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     payme_merchant_id: str = ""
     payme_key: str = ""
+    payme_test_key: str = ""
     payme_checkout_base_url: str = "https://checkout.paycom.uz"
 
     admin_alert_chat_id: str = ""
