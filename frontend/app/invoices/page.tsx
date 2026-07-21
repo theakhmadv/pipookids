@@ -7,9 +7,11 @@ import {
   ApiError,
   type ChildOut,
   type GroupOut,
+  type InvoiceDetailOut,
   type InvoiceOut,
   createInvoice,
   generateInvoices,
+  getInvoice,
   listChildren,
   listGroups,
   listInvoices,
@@ -41,6 +43,9 @@ export default function InvoicesPage() {
   const [genGroupId, setGenGroupId] = useState("");
   const [genComment, setGenComment] = useState("");
 
+  const [receipt, setReceipt] = useState<InvoiceDetailOut | null>(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+
   const isAdmin = user?.role === "tenant_admin";
 
   const reload = useCallback(async () => {
@@ -68,6 +73,30 @@ export default function InvoicesPage() {
   function childName(childId: string) {
     const c = children.find((c) => c.id === childId);
     return c ? `${c.first_name} ${c.last_name}` : "—";
+  }
+
+  function formatDateTime(value: string) {
+    return new Date(value).toLocaleString("uz-UZ", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  async function openReceipt(e: React.MouseEvent, invoiceId: string) {
+    e.stopPropagation();
+    if (!token) return;
+    setReceiptLoading(true);
+    try {
+      const detail = await getInvoice(token, invoiceId);
+      setReceipt(detail);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Chekni yuklashda xatolik");
+    } finally {
+      setReceiptLoading(false);
+    }
   }
 
   async function handleCreateInvoice(e: React.FormEvent) {
@@ -250,6 +279,7 @@ export default function InvoicesPage() {
                 <th className="pb-2 font-medium">Davr</th>
                 <th className="pb-2 font-medium">Summa</th>
                 <th className="pb-2 font-medium">Holati</th>
+                <th className="pb-2 font-medium"></th>
               </tr>
             </thead>
             <tbody>
@@ -279,11 +309,24 @@ export default function InvoicesPage() {
                       {STATUS_LABELS[inv.status] ?? inv.status}
                     </span>
                   </td>
+                  <td className="py-2 text-right">
+                    <button
+                      onClick={(e) => openReceipt(e, inv.id)}
+                      disabled={receiptLoading}
+                      title="Chekni ko'rish"
+                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z" strokeLinecap="round" strokeLinejoin="round" />
+                        <circle cx="12" cy="12" r="3" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  </td>
                 </tr>
               ))}
               {invoices.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 4 : 3} className="py-4 text-center text-zinc-400">
+                  <td colSpan={isAdmin ? 5 : 4} className="py-4 text-center text-zinc-400">
                     Hozircha invoyslar yo&apos;q
                   </td>
                 </tr>
@@ -292,6 +335,87 @@ export default function InvoicesPage() {
           </table>
         </section>
       </main>
+
+      {receipt && (
+        <div
+          onClick={() => setReceipt(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 font-mono shadow-xl dark:bg-zinc-950"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold tracking-wide text-zinc-950 dark:text-zinc-50">
+                TO&apos;LOV CHEKI
+              </h3>
+              <button
+                onClick={() => setReceipt(null)}
+                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 border-t border-dashed border-zinc-300 pt-4 dark:border-zinc-700" />
+
+            <dl className="flex flex-col gap-2 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-zinc-500 dark:text-zinc-400">Farzand</dt>
+                <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                  {receipt.child_first_name} {receipt.child_last_name}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-zinc-500 dark:text-zinc-400">Davr</dt>
+                <dd className="text-right text-zinc-900 dark:text-zinc-100">{receipt.period}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-zinc-500 dark:text-zinc-400">Summa</dt>
+                <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                  {Number(receipt.amount).toLocaleString("uz-UZ")} so&apos;m
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-zinc-500 dark:text-zinc-400">Holati</dt>
+                <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                  {STATUS_LABELS[receipt.status] ?? receipt.status}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-zinc-500 dark:text-zinc-400">Yaratilgan</dt>
+                <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                  {formatDateTime(receipt.created_at)}
+                </dd>
+              </div>
+              {receipt.paid_at && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-zinc-500 dark:text-zinc-400">To&apos;langan</dt>
+                  <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                    {formatDateTime(receipt.paid_at)}
+                  </dd>
+                </div>
+              )}
+              {receipt.comment && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-zinc-500 dark:text-zinc-400">Izoh</dt>
+                  <dd className="text-right text-zinc-900 dark:text-zinc-100">{receipt.comment}</dd>
+                </div>
+              )}
+              {receipt.cancel_comment && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-zinc-500 dark:text-zinc-400">Bekor qilish sababi</dt>
+                  <dd className="text-right text-zinc-900 dark:text-zinc-100">{receipt.cancel_comment}</dd>
+                </div>
+              )}
+            </dl>
+
+            <div className="mt-4 border-t border-dashed border-zinc-300 pt-3 dark:border-zinc-700">
+              <p className="text-center text-xs text-zinc-400">№ {receipt.id.slice(0, 8).toUpperCase()}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

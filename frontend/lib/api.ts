@@ -431,6 +431,7 @@ export interface PaymentOut {
 export interface InvoiceDetailOut extends InvoiceOut {
   child_first_name: string;
   child_last_name: string;
+  paid_at: string | null;
   payments: PaymentOut[];
 }
 

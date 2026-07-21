@@ -50,6 +50,7 @@ class PaymentOut(BaseModel):
 class InvoiceDetailOut(InvoiceOut):
     child_first_name: str
     child_last_name: str
+    paid_at: datetime | None = None
     payments: list[PaymentOut] = []
 
 

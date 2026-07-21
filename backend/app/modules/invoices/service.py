@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,6 +100,12 @@ async def get_invoice_detail(
     child = await get_child(db, tenant_id=tenant_id, child_id=invoice.child_id)
     payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
 
+    paid_at: datetime | None = None
+    for payment in payments:
+        if payment.payme_state == 2 and payment.perform_time_ms:
+            paid_at = datetime.fromtimestamp(payment.perform_time_ms / 1000, tz=timezone.utc)
+            break
+
     return InvoiceDetailOut(
         id=invoice.id,
         child_id=invoice.child_id,
@@ -110,5 +117,6 @@ async def get_invoice_detail(
         created_at=invoice.created_at,
         child_first_name=child.first_name if child else "",
         child_last_name=child.last_name if child else "",
+        paid_at=paid_at,
         payments=[PaymentOut.model_validate(p) for p in payments],
     )
