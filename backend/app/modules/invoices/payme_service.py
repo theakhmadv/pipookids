@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.modules.invoices.payme_schemas import (
     ERR_INCORRECT_AMOUNT,
     ERR_INVOICE_ALREADY_PAID,
+    ERR_INVOICE_HAS_PENDING_TRANSACTION,
     ERR_INVOICE_NOT_FOUND,
     ERR_TRANSACTION_NOT_FOUND,
     ERR_UNABLE_TO_PERFORM,
@@ -18,6 +19,7 @@ from app.modules.invoices.repository import (
     create_payment,
     get_invoice_by_id_only,
     get_payment_by_idempotency_key,
+    list_payments_for_invoice,
     list_payments_in_range,
     update_invoice_status,
 )
@@ -115,6 +117,15 @@ async def create_transaction(db: AsyncSession, params: dict) -> dict:
             ERR_INVOICE_ALREADY_PAID, "Invoys allaqachon to'langan", "Счёт уже оплачен", "Invoice already paid"
         )
     _check_amount(invoice, params.get("amount"))
+
+    other_payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
+    if any(p.payme_state == 1 for p in other_payments):
+        raise PaymeError(
+            ERR_INVOICE_HAS_PENDING_TRANSACTION,
+            "Ushbu invoys uchun boshqa tranzaksiya kutilmoqda",
+            "По этому счёту уже есть транзакция в ожидании",
+            "Another transaction is already pending for this invoice",
+        )
 
     now = _now_ms()
     payment = await create_payment(
