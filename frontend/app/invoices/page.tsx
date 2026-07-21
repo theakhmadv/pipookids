@@ -58,14 +58,14 @@ export default function InvoicesPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const tasks: Promise<unknown>[] = [listInvoices(token)];
+      const tasks: Promise<unknown>[] = [listInvoices(token), listChildren(token)];
       if (isAdmin) {
-        tasks.push(listChildren(token), listGroups(token));
+        tasks.push(listGroups(token));
       }
       const results = await Promise.all(tasks);
       setInvoices(results[0] as InvoiceOut[]);
+      setChildren(results[1] as ChildOut[]);
       if (isAdmin) {
-        setChildren(results[1] as ChildOut[]);
         setGroups(results[2] as GroupOut[]);
       }
     } catch (err) {
@@ -319,7 +319,7 @@ export default function InvoicesPage() {
           <table className="mt-3 w-full text-left text-sm">
             <thead>
               <tr className="text-zinc-500 dark:text-zinc-400">
-                {isAdmin && <th className="pb-2 font-medium">Bola</th>}
+                <th className="pb-2 font-medium">Bola</th>
                 <th className="pb-2 font-medium">Davr</th>
                 <th className="pb-2 font-medium">Summa</th>
                 <th className="pb-2 font-medium">Holati</th>
@@ -329,9 +329,7 @@ export default function InvoicesPage() {
             <tbody>
               {invoices.map((inv) => (
                 <tr key={inv.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                  {isAdmin && (
-                    <td className="py-2 text-zinc-900 dark:text-zinc-100">{childName(inv.child_id)}</td>
-                  )}
+                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{childName(inv.child_id)}</td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">{inv.period}</td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">
                     {`${Number(inv.amount).toLocaleString("uz-UZ")} so'm`}
@@ -385,7 +383,7 @@ export default function InvoicesPage() {
               ))}
               {invoices.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 5 : 4} className="py-4 text-center text-zinc-400">
+                  <td colSpan={5} className="py-4 text-center text-zinc-400">
                     Hozircha invoyslar yo&apos;q
                   </td>
                 </tr>
