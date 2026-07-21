@@ -61,7 +61,8 @@ def _check_amount(invoice, amount: int | None) -> None:
 
 # Buxgalter tasdiqlagan fiskal chek rekvizitlari (tasnif.soliq.uz), QQSsiz xizmat sifatida
 FISCAL_ITEM_CODE = "11199008018000000"
-FISCAL_PACKAGE_CODE = 1506604
+FISCAL_PACKAGE_CODE = "1506604"
+FISCAL_UNITS = 113  # tasnif.soliq.uz: unitId 113 — so'm
 FISCAL_VAT_PERCENT = 0
 
 
@@ -75,6 +76,7 @@ def _build_fiscal_detail(invoice) -> dict:
                 "count": 1,
                 "code": FISCAL_ITEM_CODE,
                 "package_code": FISCAL_PACKAGE_CODE,
+                "units": FISCAL_UNITS,
                 "vat_percent": FISCAL_VAT_PERCENT,
             }
         ],
