@@ -44,38 +44,13 @@ function toISODate(d: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-function getWeekStart(d: Date): Date {
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
-}
-
-function getMonthStart(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), 1);
-}
-
 function getDaysInMonth(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 }
 
-function formatWeekRange(weekStart: Date, weekEnd: Date): string {
-  const startLabel = `${weekStart.getDate()} ${MONTH_LABELS[weekStart.getMonth()]}`;
-  const endLabel = `${weekEnd.getDate()} ${MONTH_LABELS[weekEnd.getMonth()]}`;
-  return `${startLabel} — ${endLabel} ${weekEnd.getFullYear()}`;
-}
-
-function useIsDesktop(): boolean {
-  const [isDesktop, setIsDesktop] = useState(false);
-
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 1024px)");
-    setIsDesktop(query.matches);
-    const handler = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    query.addEventListener("change", handler);
-    return () => query.removeEventListener("change", handler);
-  }, []);
-
-  return isDesktop;
+function currentPeriod(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 export default function AttendancePage() {
@@ -84,9 +59,8 @@ export default function AttendancePage() {
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [records, setRecords] = useState<AttendanceOut[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const [period, setPeriod] = useState(() => currentPeriod());
   const [groupId, setGroupId] = useState("");
-  const isDesktop = useIsDesktop();
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editStatus, setEditStatus] = useState("present");
   const [editComment, setEditComment] = useState("");
@@ -97,15 +71,15 @@ export default function AttendancePage() {
   const isTeacher = user?.role === "teacher";
   const todayIso = useMemo(() => toISODate(new Date()), []);
 
+  const monthStart = useMemo(() => {
+    const [y, m] = period.split("-").map(Number);
+    return new Date(y, m - 1, 1);
+  }, [period]);
+
   const viewDates = useMemo(() => {
-    if (isDesktop) {
-      const monthStart = getMonthStart(anchorDate);
-      const days = getDaysInMonth(monthStart);
-      return Array.from({ length: days }, (_, i) => new Date(monthStart.getFullYear(), monthStart.getMonth(), i + 1));
-    }
-    const weekStart = getWeekStart(anchorDate);
-    return Array.from({ length: 7 }, (_, i) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i));
-  }, [anchorDate, isDesktop]);
+    const days = getDaysInMonth(monthStart);
+    return Array.from({ length: days }, (_, i) => new Date(monthStart.getFullYear(), monthStart.getMonth(), i + 1));
+  }, [monthStart]);
 
   useEffect(() => {
     if (isTeacher && user && groups.length > 0 && !groupId) {
@@ -186,14 +160,6 @@ export default function AttendancePage() {
     }
   }
 
-  function shiftView(delta: number) {
-    setAnchorDate((prev) =>
-      isDesktop
-        ? new Date(prev.getFullYear(), prev.getMonth() + delta, 1)
-        : new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + delta * 7)
-    );
-  }
-
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
@@ -218,9 +184,7 @@ export default function AttendancePage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
               {isAdmin || isTeacher ? "Davomat jadvali" : "Farzandim davomati"} —{" "}
-              {isDesktop
-                ? `${MONTH_LABELS[viewDates[0].getMonth()]} ${viewDates[0].getFullYear()}`
-                : formatWeekRange(viewDates[0], viewDates[viewDates.length - 1])}
+              {MONTH_LABELS[monthStart.getMonth()]} {monthStart.getFullYear()}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               {isAdmin && (
@@ -238,24 +202,12 @@ export default function AttendancePage() {
                 </select>
               )}
               <input
-                type="date"
-                value={toISODate(anchorDate)}
-                onChange={(e) => e.target.value && setAnchorDate(new Date(e.target.value))}
-                title="Sanani tanlang"
+                type="month"
+                value={period}
+                onChange={(e) => e.target.value && setPeriod(e.target.value)}
+                title="Oy va yilni tanlang"
                 className="rounded-lg border border-zinc-300 px-2 py-1 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
-              <button
-                onClick={() => shiftView(-1)}
-                className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-              >
-                ← {isDesktop ? "Oldingi oy" : "Oldingi hafta"}
-              </button>
-              <button
-                onClick={() => shiftView(1)}
-                className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-              >
-                {isDesktop ? "Keyingi oy" : "Keyingi hafta"} →
-              </button>
             </div>
           </div>
 
