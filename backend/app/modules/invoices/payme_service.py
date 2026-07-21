@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.modules.invoices.payme_schemas import (
     ERR_INCORRECT_AMOUNT,
     ERR_INVOICE_ALREADY_PAID,
+    ERR_INVOICE_CANCELLED,
     ERR_INVOICE_HAS_PENDING_TRANSACTION,
     ERR_INVOICE_NOT_FOUND,
     ERR_TRANSACTION_NOT_FOUND,
@@ -91,6 +92,10 @@ async def check_perform_transaction(db: AsyncSession, params: dict) -> dict:
         raise PaymeError(
             ERR_INVOICE_ALREADY_PAID, "Invoys allaqachon to'langan", "Счёт уже оплачен", "Invoice already paid"
         )
+    if invoice.status == "cancelled":
+        raise PaymeError(
+            ERR_INVOICE_CANCELLED, "Invoys bekor qilingan", "Счёт отменён", "Invoice cancelled"
+        )
     _check_amount(invoice, params.get("amount"))
     return {"allow": True, "detail": _build_fiscal_detail(invoice)}
 
@@ -115,6 +120,10 @@ async def create_transaction(db: AsyncSession, params: dict) -> dict:
     if invoice.status == "paid":
         raise PaymeError(
             ERR_INVOICE_ALREADY_PAID, "Invoys allaqachon to'langan", "Счёт уже оплачен", "Invoice already paid"
+        )
+    if invoice.status == "cancelled":
+        raise PaymeError(
+            ERR_INVOICE_CANCELLED, "Invoys bekor qilingan", "Счёт отменён", "Invoice cancelled"
         )
     _check_amount(invoice, params.get("amount"))
 
