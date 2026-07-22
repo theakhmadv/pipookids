@@ -43,6 +43,30 @@ class UserCreateError(Exception):
     pass
 
 
+MAX_VERIFY_ATTEMPTS = 5
+VERIFY_LOCKOUT_SECONDS = 15 * 60
+
+
+async def _enforce_attempt_limit(scope: str, identifier: str) -> None:
+    if await redis_client.get(f"lockout:{scope}:{identifier}"):
+        raise AuthError(
+            "Juda ko'p noto'g'ri urinish qilindi. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring."
+        )
+
+
+async def _register_failed_attempt(scope: str, identifier: str) -> None:
+    attempts_key = f"attempts:{scope}:{identifier}"
+    attempts = await redis_client.incr(attempts_key)
+    if attempts == 1:
+        await redis_client.expire(attempts_key, VERIFY_LOCKOUT_SECONDS)
+    if attempts >= MAX_VERIFY_ATTEMPTS:
+        await redis_client.set(f"lockout:{scope}:{identifier}", "1", ex=VERIFY_LOCKOUT_SECONDS)
+
+
+async def _clear_attempts(scope: str, identifier: str) -> None:
+    await redis_client.delete(f"attempts:{scope}:{identifier}", f"lockout:{scope}:{identifier}")
+
+
 async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest) -> User:
     phone = normalize_phone(payload.phone)
     if await get_by_phone(db, phone) is not None:
@@ -104,9 +128,14 @@ async def create_parent(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Pare
 
 
 async def authenticate(db: AsyncSession, email: str, password: str) -> User:
+    await _enforce_attempt_limit("password", email)
+
     user = await get_by_email(db, email)
     if user is None or user.password_hash is None or not verify_password(password, user.password_hash):
+        await _register_failed_attempt("password", email)
         raise AuthError("Email yoki parol noto'g'ri")
+
+    await _clear_attempts("password", email)
     return user
 
 
@@ -146,12 +175,16 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
 
 
 async def verify_login_code(db: AsyncSession, *, email: str, code: str) -> dict:
+    await _enforce_attempt_limit("login_otp", email)
+
     key = f"{LOGIN_OTP_KEY_PREFIX}{email}"
     stored_code = await redis_client.get(key)
     if stored_code is None or stored_code != code:
+        await _register_failed_attempt("login_otp", email)
         raise AuthError("Kod noto'g'ri yoki muddati o'tgan")
 
     await redis_client.delete(key)
+    await _clear_attempts("login_otp", email)
 
     user = await get_by_email(db, email)
     if user is None or user.role != Role.SUPER_ADMIN.value:
@@ -203,12 +236,16 @@ async def request_otp(db: AsyncSession, *, phone: str) -> None:
 
 async def verify_otp(db: AsyncSession, *, phone: str, code: str) -> dict:
     normalized = normalize_phone(phone)
+    await _enforce_attempt_limit("otp", normalized)
+
     key = f"{OTP_KEY_PREFIX}{normalized}"
     stored_code = await redis_client.get(key)
     if stored_code is None or stored_code != code:
+        await _register_failed_attempt("otp", normalized)
         raise AuthError("Kod noto'g'ri yoki muddati o'tgan")
 
     await redis_client.delete(key)
+    await _clear_attempts("otp", normalized)
 
     user = await get_by_phone(db, normalized)
     if user is None:
