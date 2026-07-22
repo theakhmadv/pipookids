@@ -11,7 +11,7 @@ const LINKS = [
   { href: "/children", label: "Bolalar", roles: ["tenant_admin", "teacher", "parent"] },
   { href: "/attendance", label: "Davomat", roles: ["tenant_admin", "teacher", "parent"] },
   { href: "/messages", label: "Xabarlar", roles: ["tenant_admin", "teacher", "parent"] },
-  { href: "/invoices", label: "To'lovlar", roles: ["tenant_admin", "parent"] },
+  { href: "/invoices", label: "To'lovlar", roles: ["tenant_admin", "teacher", "parent"] },
   { href: "/staff", label: "Xodimlar", roles: ["tenant_admin"] },
   { href: "/reports", label: "Hisobotlar", roles: ["tenant_admin"] },
 ];

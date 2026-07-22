@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -23,6 +24,15 @@ class InvoiceCancelRequest(BaseModel):
     comment: str = Field(min_length=1)
 
 
+class RecordManualPaymentRequest(BaseModel):
+    method: Literal["cash", "bank_transfer"]
+    note: str | None = None
+
+
+class RejectPaymentRequest(BaseModel):
+    comment: str = Field(min_length=1)
+
+
 class InvoiceOut(BaseModel):
     id: uuid.UUID
     child_id: uuid.UUID
@@ -42,6 +52,9 @@ class PaymentOut(BaseModel):
     gateway: str
     external_id: str | None
     status: str
+    note: str | None = None
+    review_comment: str | None = None
+    recorded_by_name: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

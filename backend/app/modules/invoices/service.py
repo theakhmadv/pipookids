@@ -4,12 +4,20 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
-from app.modules.children.repository import get_child, is_parent_of_child, list_children, list_children_for_parent
+from app.modules.children.repository import (
+    get_child,
+    get_group_for_teacher,
+    is_parent_of_child,
+    list_children,
+    list_children_for_parent,
+)
 from app.modules.invoices.models import Invoice
 from app.modules.invoices.repository import (
     cancel_invoice,
     create_invoice,
+    create_payment,
     get_invoice,
+    get_pending_review_payment,
     list_invoices,
     list_payments_for_invoice,
 )
@@ -19,10 +27,23 @@ from app.modules.invoices.schemas import (
     InvoiceDetailOut,
     PaymentOut,
 )
+from app.modules.users.repository import get_by_id as get_user_by_id
 
 
 class InvoiceError(Exception):
     pass
+
+
+def _now_ms() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+async def _teacher_child_ids(db: AsyncSession, *, tenant_id: uuid.UUID, teacher_id: uuid.UUID) -> list[uuid.UUID]:
+    group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=teacher_id)
+    if group is None:
+        return []
+    children = await list_children(db, tenant_id=tenant_id, group_id=group.id)
+    return [c.id for c in children]
 
 
 async def add_invoice(db: AsyncSession, *, tenant_id: uuid.UUID, payload: InvoiceCreate) -> Invoice:
@@ -84,6 +105,9 @@ async def get_invoices_for_claims(
         children = await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
         child_ids = [c.id for c in children]
         return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids)
+    if role == Role.TEACHER.value:
+        child_ids = await _teacher_child_ids(db, tenant_id=tenant_id, teacher_id=user_id)
+        return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids)
     return await list_invoices(db, tenant_id=tenant_id)
 
 
@@ -96,15 +120,39 @@ async def get_invoice_detail(
 
     if role == Role.PARENT.value and not await is_parent_of_child(db, parent_id=user_id, child_id=invoice.child_id):
         raise InvoiceError("Bu invoys sizga tegishli emas")
+    if role == Role.TEACHER.value:
+        child_ids = await _teacher_child_ids(db, tenant_id=tenant_id, teacher_id=user_id)
+        if invoice.child_id not in child_ids:
+            raise InvoiceError("Bu invoys sizga tegishli emas")
 
     child = await get_child(db, tenant_id=tenant_id, child_id=invoice.child_id)
     payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
 
     paid_at: datetime | None = None
+    payment_outs: list[PaymentOut] = []
     for payment in payments:
-        if payment.payme_state == 2 and payment.perform_time_ms:
+        if payment.status == "paid" and payment.perform_time_ms and paid_at is None:
             paid_at = datetime.fromtimestamp(payment.perform_time_ms / 1000, tz=timezone.utc)
-            break
+
+        recorder_name = None
+        if payment.recorded_by is not None:
+            recorder = await get_user_by_id(db, payment.recorded_by)
+            if recorder is not None:
+                recorder_name = f"{recorder.first_name} {recorder.last_name}"
+
+        payment_outs.append(
+            PaymentOut(
+                id=payment.id,
+                invoice_id=payment.invoice_id,
+                gateway=payment.gateway,
+                external_id=payment.external_id,
+                status=payment.status,
+                note=payment.note,
+                review_comment=payment.review_comment,
+                recorded_by_name=recorder_name,
+                created_at=payment.created_at,
+            )
+        )
 
     return InvoiceDetailOut(
         id=invoice.id,
@@ -118,5 +166,88 @@ async def get_invoice_detail(
         child_first_name=child.first_name if child else "",
         child_last_name=child.last_name if child else "",
         paid_at=paid_at,
-        payments=[PaymentOut.model_validate(p) for p in payments],
+        payments=payment_outs,
     )
+
+
+async def record_manual_payment(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+    role: str,
+    user_id: uuid.UUID,
+    method: str,
+    note: str | None,
+) -> Invoice:
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    if invoice is None:
+        raise InvoiceError("Invoys topilmadi")
+    if invoice.status != "pending":
+        raise InvoiceError("Faqat kutilayotgan invoyslar uchun to'lov qayd etish mumkin")
+
+    if role == Role.TEACHER.value:
+        child_ids = await _teacher_child_ids(db, tenant_id=tenant_id, teacher_id=user_id)
+        if invoice.child_id not in child_ids:
+            raise InvoiceError("Bu invoys sizga tegishli emas")
+
+    is_admin = role == Role.TENANT_ADMIN.value
+    payment = await create_payment(
+        db,
+        invoice_id=invoice.id,
+        gateway=method,
+        external_id=None,
+        status="paid" if is_admin else "pending_review",
+        idempotency_key=str(uuid.uuid4()),
+        recorded_by=user_id,
+        note=note,
+    )
+
+    if is_admin:
+        payment.perform_time_ms = _now_ms()
+        invoice.status = "paid"
+    else:
+        invoice.status = "pending_confirmation"
+
+    await db.commit()
+    return invoice
+
+
+async def confirm_manual_payment(db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Invoice:
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    if invoice is None:
+        raise InvoiceError("Invoys topilmadi")
+    if invoice.status != "pending_confirmation":
+        raise InvoiceError("Bu invoys tasdiqlanishini kutmayapti")
+
+    payment = await get_pending_review_payment(db, invoice_id=invoice.id)
+    if payment is None:
+        raise InvoiceError("Tasdiqlash uchun to'lov topilmadi")
+
+    payment.status = "paid"
+    payment.perform_time_ms = _now_ms()
+    invoice.status = "paid"
+
+    await db.commit()
+    return invoice
+
+
+async def reject_manual_payment(
+    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, comment: str
+) -> Invoice:
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    if invoice is None:
+        raise InvoiceError("Invoys topilmadi")
+    if invoice.status != "pending_confirmation":
+        raise InvoiceError("Bu invoys tasdiqlanishini kutmayapti")
+
+    payment = await get_pending_review_payment(db, invoice_id=invoice.id)
+    if payment is None:
+        raise InvoiceError("Rad etish uchun to'lov topilmadi")
+
+    payment.status = "rejected"
+    payment.review_comment = comment
+    invoice.status = "pending"
+
+    await db.commit()
+    return invoice

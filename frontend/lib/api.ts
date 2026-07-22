@@ -425,6 +425,9 @@ export interface PaymentOut {
   gateway: string;
   external_id: string | null;
   status: string;
+  note: string | null;
+  review_comment: string | null;
+  recorded_by_name: string | null;
   created_at: string;
 }
 
@@ -467,6 +470,31 @@ export function getCheckout(token: string, invoiceId: string): Promise<{ checkou
 export function cancelInvoice(token: string, invoiceId: string, comment: string): Promise<InvoiceOut> {
   return request<InvoiceOut>(
     `/invoices/${invoiceId}/cancel`,
+    authed(token, { method: "POST", body: JSON.stringify({ comment }) })
+  );
+}
+
+export function recordManualPayment(
+  token: string,
+  invoiceId: string,
+  payload: { method: "cash" | "bank_transfer"; note?: string }
+): Promise<InvoiceOut> {
+  return request<InvoiceOut>(
+    `/invoices/${invoiceId}/record-payment`,
+    authed(token, { method: "POST", body: JSON.stringify(payload) })
+  );
+}
+
+export function confirmManualPayment(token: string, invoiceId: string): Promise<InvoiceOut> {
+  return request<InvoiceOut>(
+    `/invoices/${invoiceId}/confirm-payment`,
+    authed(token, { method: "POST" })
+  );
+}
+
+export function rejectManualPayment(token: string, invoiceId: string, comment: string): Promise<InvoiceOut> {
+  return request<InvoiceOut>(
+    `/invoices/${invoiceId}/reject-payment`,
     authed(token, { method: "POST", body: JSON.stringify({ comment }) })
   );
 }

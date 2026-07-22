@@ -66,6 +66,8 @@ async def create_payment(
     external_id: str | None,
     status: str,
     idempotency_key: str,
+    recorded_by: uuid.UUID | None = None,
+    note: str | None = None,
 ) -> Payment:
     payment = Payment(
         invoice_id=invoice_id,
@@ -73,10 +75,21 @@ async def create_payment(
         external_id=external_id,
         status=status,
         idempotency_key=idempotency_key,
+        recorded_by=recorded_by,
+        note=note,
     )
     db.add(payment)
     await db.flush()
     return payment
+
+
+async def get_pending_review_payment(db: AsyncSession, *, invoice_id: uuid.UUID) -> Payment | None:
+    result = await db.execute(
+        select(Payment)
+        .where(Payment.invoice_id == invoice_id, Payment.status == "pending_review")
+        .order_by(Payment.created_at.desc())
+    )
+    return result.scalars().first()
 
 
 async def get_payment_by_idempotency_key(db: AsyncSession, *, idempotency_key: str) -> Payment | None:

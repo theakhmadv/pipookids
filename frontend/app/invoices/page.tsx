@@ -9,6 +9,7 @@ import {
   type InvoiceDetailOut,
   type InvoiceOut,
   cancelInvoice,
+  confirmManualPayment,
   createInvoice,
   generateInvoices,
   getCheckout,
@@ -16,13 +17,22 @@ import {
   listChildren,
   listGroups,
   listInvoices,
+  rejectManualPayment,
+  recordManualPayment,
 } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
+  pending_confirmation: "Tasdiqlanishi kutilmoqda",
   paid: "To'langan",
   cancelled: "Bekor qilingan",
+};
+
+const METHOD_LABELS: Record<string, string> = {
+  payme: "Onlayn (Payme)",
+  cash: "Naqd",
+  bank_transfer: "Bank o'tkazmasi",
 };
 
 export default function InvoicesPage() {
@@ -52,7 +62,20 @@ export default function InvoicesPage() {
   const [cancelSaving, setCancelSaving] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  const [recordTarget, setRecordTarget] = useState<InvoiceOut | null>(null);
+  const [recordMethod, setRecordMethod] = useState<"cash" | "bank_transfer">("cash");
+  const [recordNote, setRecordNote] = useState("");
+  const [recordSaving, setRecordSaving] = useState(false);
+  const [recordError, setRecordError] = useState<string | null>(null);
+
+  const [rejectTarget, setRejectTarget] = useState<InvoiceOut | null>(null);
+  const [rejectComment, setRejectComment] = useState("");
+  const [rejectSaving, setRejectSaving] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const [confirmLoadingId, setConfirmLoadingId] = useState<string | null>(null);
+
   const isAdmin = user?.role === "tenant_admin";
+  const isTeacher = user?.role === "teacher";
   const isParent = user?.role === "parent";
 
   const reload = useCallback(async () => {
@@ -142,6 +165,70 @@ export default function InvoicesPage() {
       setCancelError(err instanceof ApiError ? err.message : "Bekor qilishda xatolik");
     } finally {
       setCancelSaving(false);
+    }
+  }
+
+  function openRecord(e: React.MouseEvent, inv: InvoiceOut) {
+    e.stopPropagation();
+    setRecordTarget(inv);
+    setRecordMethod("cash");
+    setRecordNote("");
+    setRecordError(null);
+  }
+
+  async function submitRecord(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !recordTarget) return;
+    setRecordSaving(true);
+    setRecordError(null);
+    try {
+      await recordManualPayment(token, recordTarget.id, { method: recordMethod, note: recordNote || undefined });
+      setRecordTarget(null);
+      setRecordNote("");
+      await reload();
+    } catch (err) {
+      setRecordError(err instanceof ApiError ? err.message : "Qayd etishda xatolik");
+    } finally {
+      setRecordSaving(false);
+    }
+  }
+
+  async function handleConfirm(e: React.MouseEvent, invoiceId: string) {
+    e.stopPropagation();
+    if (!token) return;
+    setError(null);
+    setConfirmLoadingId(invoiceId);
+    try {
+      await confirmManualPayment(token, invoiceId);
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Tasdiqlashda xatolik");
+    } finally {
+      setConfirmLoadingId(null);
+    }
+  }
+
+  function openReject(e: React.MouseEvent, inv: InvoiceOut) {
+    e.stopPropagation();
+    setRejectTarget(inv);
+    setRejectComment("");
+    setRejectError(null);
+  }
+
+  async function submitReject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !rejectTarget) return;
+    setRejectSaving(true);
+    setRejectError(null);
+    try {
+      await rejectManualPayment(token, rejectTarget.id, rejectComment);
+      setRejectTarget(null);
+      setRejectComment("");
+      await reload();
+    } catch (err) {
+      setRejectError(err instanceof ApiError ? err.message : "Rad etishda xatolik");
+    } finally {
+      setRejectSaving(false);
     }
   }
 
@@ -314,7 +401,7 @@ export default function InvoicesPage() {
 
         <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
           <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
-            {isAdmin ? "Barcha invoyslar" : "To'lovlarim"}
+            {isAdmin ? "Barcha invoyslar" : isTeacher ? "Guruhim invoyslari" : "To'lovlarim"}
           </h2>
           <table className="mt-3 w-full text-left text-sm">
             <thead>
@@ -341,7 +428,9 @@ export default function InvoicesPage() {
                           ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
                           : inv.status === "cancelled"
                             ? "rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-                            : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
+                            : inv.status === "pending_confirmation"
+                              ? "rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-950 dark:text-sky-400"
+                              : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
                       }
                     >
                       {STATUS_LABELS[inv.status] ?? inv.status}
@@ -349,7 +438,7 @@ export default function InvoicesPage() {
                   </td>
                   <td className="py-2">
                     <div className="flex items-center justify-end gap-2">
-                      {isParent && inv.status !== "paid" && (
+                      {isParent && inv.status === "pending" && (
                         <button
                           onClick={(e) => handlePay(e, inv.id)}
                           disabled={payLoadingId === inv.id}
@@ -357,6 +446,31 @@ export default function InvoicesPage() {
                         >
                           {payLoadingId === inv.id ? "..." : "To'lash"}
                         </button>
+                      )}
+                      {(isAdmin || isTeacher) && inv.status === "pending" && (
+                        <button
+                          onClick={(e) => openRecord(e, inv)}
+                          className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                        >
+                          Naqd/bank qayd etish
+                        </button>
+                      )}
+                      {isAdmin && inv.status === "pending_confirmation" && (
+                        <>
+                          <button
+                            onClick={(e) => handleConfirm(e, inv.id)}
+                            disabled={confirmLoadingId === inv.id}
+                            className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {confirmLoadingId === inv.id ? "..." : "Tasdiqlash"}
+                          </button>
+                          <button
+                            onClick={(e) => openReject(e, inv)}
+                            className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
+                          >
+                            Rad etish
+                          </button>
+                        </>
                       )}
                       {isAdmin && inv.status === "pending" && (
                         <button
@@ -481,6 +595,32 @@ export default function InvoicesPage() {
                   <dd className="text-right text-zinc-900 dark:text-zinc-100">{receipt.cancel_comment}</dd>
                 </div>
               )}
+              {(() => {
+                const p = receipt.payments.find((x) => x.status === "paid" || x.status === "pending_review");
+                if (!p) return null;
+                return (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-zinc-500 dark:text-zinc-400">To&apos;lov usuli</dt>
+                      <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                        {METHOD_LABELS[p.gateway] ?? p.gateway}
+                      </dd>
+                    </div>
+                    {p.recorded_by_name && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-zinc-500 dark:text-zinc-400">Kim kiritdi</dt>
+                        <dd className="text-right text-zinc-900 dark:text-zinc-100">{p.recorded_by_name}</dd>
+                      </div>
+                    )}
+                    {p.note && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-zinc-500 dark:text-zinc-400">To&apos;lov izohi</dt>
+                        <dd className="text-right text-zinc-900 dark:text-zinc-100">{p.note}</dd>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </dl>
 
             <div className="mt-4 border-t border-dashed border-zinc-300 pt-3 dark:border-zinc-700">
@@ -524,6 +664,118 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => setCancelTarget(null)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                >
+                  Bekor
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {recordTarget && (
+        <div
+          onClick={() => setRecordTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
+          >
+            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">To&apos;lovni qayd etish</h3>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              {isAdmin
+                ? "Tasdiqlagach invoys darhol \"to'landi\" holatiga o'tadi."
+                : "Admin tasdiqlagach invoys \"to'landi\" holatiga o'tadi."}
+            </p>
+            <form onSubmit={submitRecord} className="mt-4 flex flex-col gap-2">
+              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">To&apos;lov usuli</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRecordMethod("cash")}
+                  className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
+                    recordMethod === "cash"
+                      ? "border-zinc-950 bg-zinc-950 text-white dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-950"
+                      : "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+                  }`}
+                >
+                  Naqd
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordMethod("bank_transfer")}
+                  className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
+                    recordMethod === "bank_transfer"
+                      ? "border-zinc-950 bg-zinc-950 text-white dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-950"
+                      : "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+                  }`}
+                >
+                  Bank o&apos;tkazmasi
+                </button>
+              </div>
+              <textarea
+                value={recordNote}
+                onChange={(e) => setRecordNote(e.target.value)}
+                placeholder="Izoh (ixtiyoriy)"
+                rows={2}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              {recordError && <p className="text-sm text-red-600 dark:text-red-400">{recordError}</p>}
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={recordSaving}
+                  className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                >
+                  {recordSaving ? "Saqlanmoqda..." : "Qayd etish"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordTarget(null)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                >
+                  Bekor
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {rejectTarget && (
+        <div
+          onClick={() => setRejectTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
+          >
+            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">To&apos;lovni rad etish</h3>
+            <form onSubmit={submitReject} className="mt-4 flex flex-col gap-2">
+              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Rad etish sababi</label>
+              <textarea
+                required
+                value={rejectComment}
+                onChange={(e) => setRejectComment(e.target.value)}
+                placeholder="Nima uchun rad etilmoqda?"
+                rows={2}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              {rejectError && <p className="text-sm text-red-600 dark:text-red-400">{rejectError}</p>}
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={rejectSaving}
+                  className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {rejectSaving ? "Saqlanmoqda..." : "Tasdiqlash"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRejectTarget(null)}
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor

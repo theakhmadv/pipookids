@@ -46,4 +46,9 @@ class Payment(Base):
     cancel_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     cancel_reason: Mapped[int | None] = mapped_column(nullable=True)
 
+    # Qo'lda (naqd/bank) qayd etilgan to'lovlar uchun — kim kiritgani, izohi va admin javobi
+    recorded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
