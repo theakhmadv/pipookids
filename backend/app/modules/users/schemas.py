@@ -75,6 +75,10 @@ class AccessTokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class TelegramWebAppAuthRequest(BaseModel):
+    init_data: str = Field(min_length=1)
+
+
 class OtpRequestRequest(BaseModel):
     phone: str = Field(pattern=PHONE_PATTERN)
 

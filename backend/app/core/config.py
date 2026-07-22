@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str = ""
     telegram_bot_username: str = ""
+    frontend_base_url: str = "https://pipookids.com"
 
     otp_expire_minutes: int = 5
 

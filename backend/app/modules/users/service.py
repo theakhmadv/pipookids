@@ -11,6 +11,7 @@ from app.core.roles import Role
 from app.core.email import send_email
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.core.telegram import send_telegram_message
+from app.core.telegram_auth import verify_telegram_init_data
 from app.modules.children.repository import (
     delete_parent_links_for_parent,
     get_child,
@@ -22,7 +23,15 @@ from app.modules.children.repository import (
     set_group_teacher,
 )
 from app.modules.users.models import User
-from app.modules.users.repository import create_user, delete_user, get_by_email, get_by_id, get_by_phone, update_user
+from app.modules.users.repository import (
+    create_user,
+    delete_user,
+    get_by_email,
+    get_by_id,
+    get_by_phone,
+    get_by_telegram_chat_id,
+    update_user,
+)
 from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest, UserChildOut, UserDetailOut, UserUpdate
 
 
@@ -206,6 +215,28 @@ async def verify_otp(db: AsyncSession, *, phone: str, code: str) -> dict:
     user = await get_by_phone(db, normalized)
     if user is None:
         raise AuthError("Bu raqam ro'yxatdan o'tmagan")
+
+    return _issue_tokens(user)
+
+
+async def authenticate_telegram_webapp(db: AsyncSession, *, init_data: str) -> dict:
+    if not settings.telegram_bot_token:
+        raise AuthError("Telegram bot sozlanmagan")
+
+    data = verify_telegram_init_data(init_data, bot_token=settings.telegram_bot_token)
+    if data is None:
+        raise AuthError("Telegram ma'lumotlari yaroqsiz")
+
+    telegram_user = data.get("user")
+    if not telegram_user or "id" not in telegram_user:
+        raise AuthError("Telegram foydalanuvchisi aniqlanmadi")
+
+    user = await get_by_telegram_chat_id(db, str(telegram_user["id"]))
+    if user is None or user.role != Role.PARENT.value:
+        raise AuthError(
+            "Bu Telegram hisobi PipooKids'ga ulanmagan. Avval botga /start bosib, "
+            "telefon raqamingizni yuboring."
+        )
 
     return _issue_tokens(user)
 

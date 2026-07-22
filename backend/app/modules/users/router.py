@@ -17,6 +17,7 @@ from app.modules.users.schemas import (
     ParentCreateRequest,
     RefreshRequest,
     TeacherCreateRequest,
+    TelegramWebAppAuthRequest,
     TokenResponse,
     UserDetailOut,
     UserOut,
@@ -26,6 +27,7 @@ from app.modules.users.service import (
     AuthError,
     UserCreateError,
     UserDetailError,
+    authenticate_telegram_webapp,
     create_parent,
     create_teacher,
     get_user_detail,
@@ -87,6 +89,17 @@ async def otp_request_route(payload: OtpRequestRequest, db: AsyncSession = Depen
 async def otp_verify_route(payload: OtpVerifyRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
     try:
         tokens = await verify_otp(db, phone=payload.phone, code=payload.code)
+    except AuthError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    return TokenResponse(**tokens)
+
+
+@router.post("/telegram-webapp", response_model=TokenResponse)
+async def telegram_webapp_route(
+    payload: TelegramWebAppAuthRequest, db: AsyncSession = Depends(get_db)
+) -> TokenResponse:
+    try:
+        tokens = await authenticate_telegram_webapp(db, init_data=payload.init_data)
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     return TokenResponse(**tokens)

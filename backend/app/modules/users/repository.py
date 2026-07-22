@@ -22,6 +22,11 @@ async def get_by_pinfl(db: AsyncSession, pinfl: str) -> User | None:
     return result.scalar_one_or_none()
 
 
+async def get_by_telegram_chat_id(db: AsyncSession, chat_id: str) -> User | None:
+    result = await db.execute(select(User).where(User.telegram_chat_id == chat_id))
+    return result.scalar_one_or_none()
+
+
 async def get_by_id(db: AsyncSession, user_id: uuid.UUID) -> User | None:
     result = await db.execute(select(User).where(User.id == user_id))
     return result.scalar_one_or_none()

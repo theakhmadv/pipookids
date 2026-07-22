@@ -3,7 +3,14 @@ import logging
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
-from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove
+from aiogram.types import (
+    KeyboardButton,
+    MenuButtonWebApp,
+    Message,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
+    WebAppInfo,
+)
 
 from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
 from app.core.config import settings
@@ -29,7 +36,7 @@ async def handle_start(message: Message) -> None:
     )
 
 
-async def handle_contact(message: Message) -> None:
+async def handle_contact(message: Message, bot: Bot) -> None:
     if message.contact is None or message.contact.user_id != message.from_user.id:
         await message.answer("Iltimos, o'zingizning kontaktingizni yuboring.")
         return
@@ -46,9 +53,17 @@ async def handle_contact(message: Message) -> None:
         )
         return
 
+    await bot.set_chat_menu_button(
+        chat_id=message.chat.id,
+        menu_button=MenuButtonWebApp(
+            text="Ochish",
+            web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
+        ),
+    )
+
     await message.answer(
-        "Hisobingiz muvaffaqiyatli bog'landi! Endi ilovaga shu telefon raqami bilan kirishingiz mumkin — "
-        "kirish kodi shu yerga keladi.",
+        "Hisobingiz muvaffaqiyatli bog'landi! Endi pastdagi \"Ochish\" tugmasi orqali "
+        "ilovaga to'g'ridan-to'g'ri kirishingiz mumkin.",
         reply_markup=ReplyKeyboardRemove(),
     )
 
@@ -61,6 +76,13 @@ async def main() -> None:
     dp = Dispatcher()
     dp.message.register(handle_start, CommandStart())
     dp.message.register(handle_contact, F.contact)
+
+    await bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="Ochish",
+            web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
+        )
+    )
 
     logger.info("PipooKids Telegram bot ishga tushdi (polling)")
     await dp.start_polling(bot)

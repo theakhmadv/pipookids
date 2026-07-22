@@ -119,6 +119,13 @@ export function verifyOtp(phone: string, code: string): Promise<TokenResponse> {
   });
 }
 
+export function telegramWebAppLogin(initData: string): Promise<TokenResponse> {
+  return request<TokenResponse>("/auth/telegram-webapp", {
+    method: "POST",
+    body: JSON.stringify({ init_data: initData }),
+  });
+}
+
 export function getMe(accessToken: string): Promise<UserOut> {
   return request<UserOut>("/auth/me", {
     headers: { Authorization: `Bearer ${accessToken}` },
