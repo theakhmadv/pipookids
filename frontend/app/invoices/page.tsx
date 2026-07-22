@@ -440,23 +440,23 @@ export default function InvoicesPage() {
           </div>
         )}
 
-        <div className="mb-6 flex items-end justify-between gap-4">
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">To&apos;lovlar</h1>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="month"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              className="min-w-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
             {isAdmin && (
               <select
                 value={groupId}
                 onChange={(e) => setGroupId(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="min-w-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               >
                 <option value="">Barcha guruhlar</option>
                 {groups.map((g) => (
@@ -497,8 +497,8 @@ export default function InvoicesPage() {
           })}
         </div>
 
-        <section className="mt-4 rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-          <table className="w-full text-left text-sm">
+        <section className="mt-4 overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr className="text-zinc-500 dark:text-zinc-400">
                 <th className="px-4 pb-2 pt-4 font-medium">Bola</th>
