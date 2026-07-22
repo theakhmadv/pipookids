@@ -88,6 +88,14 @@ export default function AttendancePage() {
     }
   }, [isTeacher, user, groups, groupId]);
 
+  function shiftMonth(delta: number) {
+    setPeriod((prev) => {
+      const [y, m] = prev.split("-").map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    });
+  }
+
   const reload = useCallback(async () => {
     if (!token) return;
     try {
@@ -208,6 +216,18 @@ export default function AttendancePage() {
                 title="Oy va yilni tanlang"
                 className="rounded-lg border border-zinc-300 px-2 py-1 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
+              <button
+                onClick={() => shiftMonth(-1)}
+                className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              >
+                ← Oldingi oy
+              </button>
+              <button
+                onClick={() => shiftMonth(1)}
+                className="rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              >
+                Keyingi oy →
+              </button>
             </div>
           </div>
 
