@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +36,10 @@ class InvoiceError(Exception):
 
 def _now_ms() -> int:
     return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def _date_to_ms(value: date) -> int:
+    return int(datetime.combine(value, time.min, tzinfo=timezone.utc).timestamp() * 1000)
 
 
 async def _teacher_child_ids(db: AsyncSession, *, tenant_id: uuid.UUID, teacher_id: uuid.UUID) -> list[uuid.UUID]:
@@ -179,6 +183,7 @@ async def record_manual_payment(
     user_id: uuid.UUID,
     method: str,
     note: str | None,
+    paid_date: date | None,
 ) -> Invoice:
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
     if invoice is None:
@@ -203,8 +208,12 @@ async def record_manual_payment(
         note=note,
     )
 
-    if is_admin:
+    if method == "bank_transfer" and paid_date is not None:
+        payment.perform_time_ms = _date_to_ms(paid_date)
+    elif is_admin:
         payment.perform_time_ms = _now_ms()
+
+    if is_admin:
         invoice.status = "paid"
     else:
         invoice.status = "pending_confirmation"
@@ -225,7 +234,8 @@ async def confirm_manual_payment(db: AsyncSession, *, tenant_id: uuid.UUID, invo
         raise InvoiceError("Tasdiqlash uchun to'lov topilmadi")
 
     payment.status = "paid"
-    payment.perform_time_ms = _now_ms()
+    if payment.perform_time_ms is None:
+        payment.perform_time_ms = _now_ms()
     invoice.status = "paid"
 
     await db.commit()

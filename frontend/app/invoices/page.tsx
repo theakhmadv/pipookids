@@ -35,6 +35,13 @@ const METHOD_LABELS: Record<string, string> = {
   bank_transfer: "Bank o'tkazmasi",
 };
 
+function toISODate(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function InvoicesPage() {
   const { user, token, loading } = useCurrentUser();
   const [invoices, setInvoices] = useState<InvoiceOut[]>([]);
@@ -65,6 +72,7 @@ export default function InvoicesPage() {
   const [recordTarget, setRecordTarget] = useState<InvoiceOut | null>(null);
   const [recordMethod, setRecordMethod] = useState<"cash" | "bank_transfer">("cash");
   const [recordNote, setRecordNote] = useState("");
+  const [recordPaidDate, setRecordPaidDate] = useState("");
   const [recordSaving, setRecordSaving] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
 
@@ -173,6 +181,7 @@ export default function InvoicesPage() {
     setRecordTarget(inv);
     setRecordMethod("cash");
     setRecordNote("");
+    setRecordPaidDate(toISODate(new Date()));
     setRecordError(null);
   }
 
@@ -182,7 +191,11 @@ export default function InvoicesPage() {
     setRecordSaving(true);
     setRecordError(null);
     try {
-      await recordManualPayment(token, recordTarget.id, { method: recordMethod, note: recordNote || undefined });
+      await recordManualPayment(token, recordTarget.id, {
+        method: recordMethod,
+        note: recordNote || undefined,
+        paid_date: recordMethod === "bank_transfer" ? recordPaidDate || undefined : undefined,
+      });
       setRecordTarget(null);
       setRecordNote("");
       await reload();
@@ -715,6 +728,20 @@ export default function InvoicesPage() {
                   Bank o&apos;tkazmasi
                 </button>
               </div>
+              {recordMethod === "bank_transfer" && (
+                <>
+                  <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    Kvitansiyadagi to&apos;langan sana
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={recordPaidDate}
+                    onChange={(e) => setRecordPaidDate(e.target.value)}
+                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                  />
+                </>
+              )}
               <textarea
                 value={recordNote}
                 onChange={(e) => setRecordNote(e.target.value)}

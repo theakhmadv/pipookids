@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -27,6 +27,7 @@ class InvoiceCancelRequest(BaseModel):
 class RecordManualPaymentRequest(BaseModel):
     method: Literal["cash", "bank_transfer"]
     note: str | None = None
+    paid_date: date | None = None
 
 
 class RejectPaymentRequest(BaseModel):

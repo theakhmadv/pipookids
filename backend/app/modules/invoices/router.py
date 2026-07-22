@@ -146,6 +146,7 @@ async def record_manual_payment_route(
             user_id=uuid.UUID(claims["sub"]),
             method=payload.method,
             note=payload.note,
+            paid_date=payload.paid_date,
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

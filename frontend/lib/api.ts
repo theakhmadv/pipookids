@@ -477,7 +477,7 @@ export function cancelInvoice(token: string, invoiceId: string, comment: string)
 export function recordManualPayment(
   token: string,
   invoiceId: string,
-  payload: { method: "cash" | "bank_transfer"; note?: string }
+  payload: { method: "cash" | "bank_transfer"; note?: string; paid_date?: string }
 ): Promise<InvoiceOut> {
   return request<InvoiceOut>(
     `/invoices/${invoiceId}/record-payment`,
