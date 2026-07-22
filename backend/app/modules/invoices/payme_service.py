@@ -181,6 +181,15 @@ async def perform_transaction(db: AsyncSession, params: dict) -> dict:
         await update_invoice_status(db, invoice=invoice, status="paid")
 
     await db.commit()
+
+    if invoice is not None:
+        from app.modules.children.repository import get_child
+        from app.modules.invoices.notifications import notify_invoice_paid
+
+        child = await get_child(db, tenant_id=invoice.tenant_id, child_id=invoice.child_id)
+        if child is not None:
+            await notify_invoice_paid(db, invoice=invoice, child=child, method="payme")
+
     return {"transaction": str(payment.id), "perform_time": now, "state": 2}
 
 

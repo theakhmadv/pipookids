@@ -13,6 +13,7 @@ from app.modules.children.repository import (
     list_children_for_parent,
 )
 from app.modules.invoices.models import Invoice
+from app.modules.invoices.notifications import notify_invoice_created, notify_invoice_paid
 from app.modules.invoices.repository import (
     cancel_invoice,
     create_invoice,
@@ -66,6 +67,7 @@ async def add_invoice(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Invoic
         comment=payload.comment,
     )
     await db.commit()
+    await notify_invoice_created(db, invoice=invoice, child=child)
     return invoice
 
 
@@ -85,6 +87,10 @@ async def generate_monthly_invoices(
         )
         created.append(invoice)
     await db.commit()
+
+    for invoice, child in zip(created, children):
+        await notify_invoice_created(db, invoice=invoice, child=child)
+
     return created
 
 
@@ -235,6 +241,12 @@ async def record_manual_payment(
         invoice.status = "pending_confirmation"
 
     await db.commit()
+
+    if is_admin:
+        child = await get_child(db, tenant_id=tenant_id, child_id=invoice.child_id)
+        if child is not None:
+            await notify_invoice_paid(db, invoice=invoice, child=child, method=method)
+
     return invoice
 
 
@@ -255,6 +267,11 @@ async def confirm_manual_payment(db: AsyncSession, *, tenant_id: uuid.UUID, invo
     invoice.status = "paid"
 
     await db.commit()
+
+    child = await get_child(db, tenant_id=tenant_id, child_id=invoice.child_id)
+    if child is not None:
+        await notify_invoice_paid(db, invoice=invoice, child=child, method=payment.gateway)
+
     return invoice
 
 
