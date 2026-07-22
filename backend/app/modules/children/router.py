@@ -161,7 +161,7 @@ async def link_parent_route(
 ) -> None:
     try:
         await add_parent_link(
-            db, tenant_id=_require_tenant(tenant_id), child_id=child_id, parent_phone=payload.parent_phone
+            db, tenant_id=_require_tenant(tenant_id), child_id=child_id, parent_pinfl=payload.parent_pinfl
         )
     except ChildrenError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

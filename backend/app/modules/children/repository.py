@@ -47,6 +47,7 @@ async def create_child(
     tenant_id: uuid.UUID,
     first_name: str,
     last_name: str,
+    middle_name: str | None = None,
     birth_date: date | None,
     birth_certificate_number: str | None,
     pinfl: str | None,
@@ -56,6 +57,7 @@ async def create_child(
         tenant_id=tenant_id,
         first_name=first_name,
         last_name=last_name,
+        middle_name=middle_name,
         birth_date=birth_date,
         birth_certificate_number=birth_certificate_number,
         pinfl=pinfl,
@@ -95,8 +97,10 @@ async def list_children_for_parent(
     return list(result.scalars().all())
 
 
-async def link_parent(db: AsyncSession, *, parent_id: uuid.UUID, child_id: uuid.UUID) -> ParentChild:
-    link = ParentChild(parent_id=parent_id, child_id=child_id)
+async def link_parent(
+    db: AsyncSession, *, parent_id: uuid.UUID, child_id: uuid.UUID, relation: str | None = None
+) -> ParentChild:
+    link = ParentChild(parent_id=parent_id, child_id=child_id, relation=relation)
     db.add(link)
     await db.flush()
     return link
@@ -109,14 +113,21 @@ async def is_parent_of_child(db: AsyncSession, *, parent_id: uuid.UUID, child_id
     return result.scalar_one_or_none() is not None
 
 
-async def list_parents_for_child(db: AsyncSession, *, child_id: uuid.UUID) -> list[User]:
+async def has_father_link(db: AsyncSession, *, child_id: uuid.UUID) -> bool:
     result = await db.execute(
-        select(User)
+        select(ParentChild).where(ParentChild.child_id == child_id, ParentChild.relation == "father")
+    )
+    return result.scalar_one_or_none() is not None
+
+
+async def list_parents_for_child(db: AsyncSession, *, child_id: uuid.UUID) -> list[tuple[User, str | None]]:
+    result = await db.execute(
+        select(User, ParentChild.relation)
         .join(ParentChild, ParentChild.parent_id == User.id)
         .where(ParentChild.child_id == child_id)
         .order_by(User.first_name)
     )
-    return list(result.scalars().all())
+    return [(row[0], row[1]) for row in result.all()]
 
 
 async def update_child(db: AsyncSession, *, child: Child, **fields) -> Child:

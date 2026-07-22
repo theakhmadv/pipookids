@@ -78,6 +78,8 @@ export interface UserOut {
   role: string;
   first_name: string | null;
   last_name: string | null;
+  middle_name: string | null;
+  pinfl: string | null;
   email: string | null;
   phone: string | null;
 }
@@ -212,6 +214,7 @@ export interface ChildOut {
   group_id: string | null;
   first_name: string;
   last_name: string;
+  middle_name: string | null;
   birth_date: string | null;
   birth_certificate_number: string | null;
   pinfl: string | null;
@@ -227,6 +230,7 @@ export interface ChildParentOut {
   first_name: string | null;
   last_name: string | null;
   phone: string | null;
+  relation: "father" | "mother" | null;
 }
 
 export interface ChildDetailOut extends ChildOut {
@@ -265,19 +269,20 @@ export function createChild(
   payload: {
     first_name: string;
     last_name: string;
-    birth_date?: string;
-    birth_certificate_number?: string;
-    pinfl?: string;
-    group_id?: string;
+    middle_name: string;
+    birth_date: string;
+    birth_certificate_number: string;
+    pinfl: string;
+    group_id: string;
   }
 ): Promise<ChildOut> {
   return request<ChildOut>("/children", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
-export function linkParent(token: string, childId: string, parentPhone: string): Promise<void> {
+export function linkParent(token: string, childId: string, parentPinfl: string): Promise<void> {
   return request<void>(
     `/children/${childId}/parents`,
-    authed(token, { method: "POST", body: JSON.stringify({ parent_phone: parentPhone }) })
+    authed(token, { method: "POST", body: JSON.stringify({ parent_pinfl: parentPinfl }) })
   );
 }
 
@@ -303,11 +308,13 @@ export function createParent(
   payload: {
     first_name: string;
     last_name: string;
-    birth_date?: string;
+    middle_name: string;
+    birth_date: string;
     phone: string;
-    passport_series?: string;
-    pinfl?: string;
-    child_id?: string;
+    passport_series: string;
+    pinfl: string;
+    child_id: string;
+    relation: "father" | "mother";
   }
 ): Promise<UserOut> {
   return request<UserOut>("/users/parents", authed(token, { method: "POST", body: JSON.stringify(payload) }));
@@ -320,7 +327,6 @@ export function listUsers(token: string, role?: string): Promise<UserOut[]> {
 
 export interface UserDetailOut extends UserOut {
   birth_date: string | null;
-  pinfl: string | null;
   passport_series: string | null;
   group_id: string | null;
   group_name: string | null;
@@ -474,6 +480,13 @@ export function cancelInvoice(token: string, invoiceId: string, comment: string)
   );
 }
 
+export function updateInvoiceAmount(token: string, invoiceId: string, amount: string): Promise<InvoiceOut> {
+  return request<InvoiceOut>(
+    `/invoices/${invoiceId}/amount`,
+    authed(token, { method: "PATCH", body: JSON.stringify({ amount }) })
+  );
+}
+
 export function recordManualPayment(
   token: string,
   invoiceId: string,
@@ -499,22 +512,6 @@ export function rejectManualPayment(token: string, invoiceId: string, comment: s
   );
 }
 
-export interface FinanceStatusBreakdown {
-  status: string;
-  count: number;
-  total_amount: string;
-}
-
-export interface FinanceReportOut {
-  period: string;
-  breakdown: FinanceStatusBreakdown[];
-  total_invoiced: string;
-  total_paid: string;
-  total_pending: string;
-  total_pending_confirmation: string;
-  total_cancelled: string;
-}
-
 export interface AttendanceGroupBreakdown {
   group_id: string | null;
   group_name: string;
@@ -527,15 +524,6 @@ export interface AttendanceGroupBreakdown {
 export interface AttendanceReportOut {
   period: string;
   groups: AttendanceGroupBreakdown[];
-}
-
-export function getFinanceReport(
-  token: string,
-  period: string,
-  groupId?: string
-): Promise<FinanceReportOut> {
-  const query = groupId ? `&group_id=${groupId}` : "";
-  return request<FinanceReportOut>(`/reports/finance?period=${period}${query}`, authed(token));
 }
 
 export function getAttendanceReport(

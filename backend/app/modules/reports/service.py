@@ -1,17 +1,11 @@
 import uuid
 from calendar import monthrange
 from datetime import date
-from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.reports.repository import attendance_breakdown_by_group, finance_breakdown_by_status
-from app.modules.reports.schemas import (
-    AttendanceGroupBreakdown,
-    AttendanceReportOut,
-    FinanceReportOut,
-    FinanceStatusBreakdown,
-)
+from app.modules.reports.repository import attendance_breakdown_by_group
+from app.modules.reports.schemas import AttendanceGroupBreakdown, AttendanceReportOut
 
 PRESENT_STATUSES = {"present", "late", "excused"}
 
@@ -28,31 +22,6 @@ def _period_to_range(period: str) -> tuple[date, date]:
     except (ValueError, IndexError) as exc:
         raise ReportError("Davr formati noto'g'ri (YYYY-MM kutilmoqda)") from exc
     return start, end
-
-
-async def get_finance_report(
-    db: AsyncSession, *, tenant_id: uuid.UUID, period: str, group_id: uuid.UUID | None = None
-) -> FinanceReportOut:
-    rows = await finance_breakdown_by_status(db, tenant_id=tenant_id, period=period, group_id=group_id)
-    breakdown = [
-        FinanceStatusBreakdown(status=status, count=count, total_amount=Decimal(total))
-        for status, count, total in rows
-    ]
-    by_status = {b.status: b.total_amount for b in breakdown}
-    total_paid = by_status.get("paid", Decimal(0))
-    total_pending = by_status.get("pending", Decimal(0))
-    total_pending_confirmation = by_status.get("pending_confirmation", Decimal(0))
-    total_cancelled = by_status.get("cancelled", Decimal(0))
-
-    return FinanceReportOut(
-        period=period,
-        breakdown=breakdown,
-        total_invoiced=total_paid + total_pending + total_pending_confirmation + total_cancelled,
-        total_paid=total_paid,
-        total_pending=total_pending,
-        total_pending_confirmation=total_pending_confirmation,
-        total_cancelled=total_cancelled,
-    )
 
 
 async def get_attendance_report(

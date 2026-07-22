@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { Modal } from "@/components/Modal";
 import {
   ApiError,
   type ChildOut,
@@ -19,8 +20,11 @@ import {
   listInvoices,
   rejectManualPayment,
   recordManualPayment,
+  updateInvoiceAmount,
 } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
+
+type StatusTab = "pending" | "pending_confirmation" | "paid" | "cancelled";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
@@ -35,11 +39,43 @@ const METHOD_LABELS: Record<string, string> = {
   bank_transfer: "Bank o'tkazmasi",
 };
 
+const TAB_ORDER: StatusTab[] = ["pending", "pending_confirmation", "paid", "cancelled"];
+
+const TAB_STYLES: Record<StatusTab, { active: string; dot: string }> = {
+  pending: { active: "border-amber-500 bg-amber-50 dark:bg-amber-950", dot: "bg-amber-500" },
+  pending_confirmation: { active: "border-sky-500 bg-sky-50 dark:bg-sky-950", dot: "bg-sky-500" },
+  paid: { active: "border-emerald-500 bg-emerald-50 dark:bg-emerald-950", dot: "bg-emerald-500" },
+  cancelled: { active: "border-zinc-400 bg-zinc-100 dark:bg-zinc-800", dot: "bg-zinc-400" },
+};
+
+function currentPeriod(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
 function toISODate(d: Date): string {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function formatSom(value: string): string {
+  return `${Number(value).toLocaleString("uz-UZ")} so'm`;
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function formatDateTime(value: string): string {
+  return new Date(value).toLocaleString("uz-UZ", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export default function InvoicesPage() {
@@ -49,6 +85,10 @@ export default function InvoicesPage() {
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [period, setPeriod] = useState(currentPeriod());
+  const [groupId, setGroupId] = useState("");
+  const [activeTab, setActiveTab] = useState<StatusTab>("pending");
 
   const [invChildId, setInvChildId] = useState("");
   const [invPeriod, setInvPeriod] = useState("");
@@ -60,6 +100,9 @@ export default function InvoicesPage() {
   const [genGroupId, setGenGroupId] = useState("");
   const [genComment, setGenComment] = useState("");
 
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showGenerateModal, setShowGenerateModal] = useState(false);
+
   const [receipt, setReceipt] = useState<InvoiceDetailOut | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
 
@@ -68,6 +111,11 @@ export default function InvoicesPage() {
   const [cancelComment, setCancelComment] = useState("");
   const [cancelSaving, setCancelSaving] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const [editTarget, setEditTarget] = useState<InvoiceOut | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const [recordTarget, setRecordTarget] = useState<InvoiceOut | null>(null);
   const [recordMethod, setRecordMethod] = useState<"cash" | "bank_transfer">("cash");
@@ -108,20 +156,49 @@ export default function InvoicesPage() {
     reload();
   }, [reload]);
 
+  const childMap = useMemo(() => {
+    const map = new Map<string, ChildOut>();
+    for (const c of children) map.set(c.id, c);
+    return map;
+  }, [children]);
+
   function childName(childId: string) {
-    const c = children.find((c) => c.id === childId);
+    const c = childMap.get(childId);
     return c ? `${c.first_name} ${c.last_name}` : "—";
   }
 
-  function formatDateTime(value: string) {
-    return new Date(value).toLocaleString("uz-UZ", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+  const periodInvoices = useMemo(() => {
+    return invoices.filter((inv) => {
+      if (inv.period !== period) return false;
+      if (isAdmin && groupId) {
+        const child = childMap.get(inv.child_id);
+        return child?.group_id === groupId;
+      }
+      return true;
     });
-  }
+  }, [invoices, period, groupId, isAdmin, childMap]);
+
+  const tabTotals = useMemo(() => {
+    const totals: Record<StatusTab, { amount: number; count: number }> = {
+      pending: { amount: 0, count: 0 },
+      pending_confirmation: { amount: 0, count: 0 },
+      paid: { amount: 0, count: 0 },
+      cancelled: { amount: 0, count: 0 },
+    };
+    for (const inv of periodInvoices) {
+      const bucket = totals[inv.status as StatusTab];
+      if (!bucket) continue;
+      bucket.amount += Number(inv.amount);
+      bucket.count += 1;
+    }
+    return totals;
+  }, [periodInvoices]);
+
+  const detailInvoices = useMemo(() => {
+    return periodInvoices
+      .filter((inv) => inv.status === activeTab)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [periodInvoices, activeTab]);
 
   async function openReceipt(e: React.MouseEvent, invoiceId: string) {
     e.stopPropagation();
@@ -173,6 +250,30 @@ export default function InvoicesPage() {
       setCancelError(err instanceof ApiError ? err.message : "Bekor qilishda xatolik");
     } finally {
       setCancelSaving(false);
+    }
+  }
+
+  function openEdit(e: React.MouseEvent, inv: InvoiceOut) {
+    e.stopPropagation();
+    setEditTarget(inv);
+    setEditAmount(inv.amount);
+    setEditError(null);
+  }
+
+  async function submitEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !editTarget) return;
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await updateInvoiceAmount(token, editTarget.id, editAmount);
+      setEditTarget(null);
+      setEditAmount("");
+      await reload();
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : "Summani o'zgartirishda xatolik");
+    } finally {
+      setEditSaving(false);
     }
   }
 
@@ -260,6 +361,7 @@ export default function InvoicesPage() {
       setInvPeriod("");
       setInvAmount("");
       setInvComment("");
+      setShowCreateModal(false);
       setNotice("Invoys yaratildi");
       await reload();
     } catch (err) {
@@ -282,6 +384,7 @@ export default function InvoicesPage() {
       setGenAmount("");
       setGenGroupId("");
       setGenComment("");
+      setShowGenerateModal(false);
       setNotice(`${created.length} ta invoys yaratildi`);
       await reload();
     } catch (err) {
@@ -298,11 +401,17 @@ export default function InvoicesPage() {
   }
   if (!user) return null;
 
+  const subtitle = isAdmin
+    ? "Barcha bolalar bo'yicha to'lovlar"
+    : isTeacher
+      ? "Guruhim to'lovlari"
+      : "Mening to'lovlarim";
+
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-black">
       <AppHeader active="/invoices" role={user.role} />
 
-      <main className="mx-auto max-w-3xl px-6 py-10">
+      <main className="mx-auto max-w-4xl px-6 py-10">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -315,141 +424,98 @@ export default function InvoicesPage() {
         )}
 
         {isAdmin && (
-          <div className="mb-8 grid gap-6 sm:grid-cols-2">
-            <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Invoys yaratish</h2>
-              <form onSubmit={handleCreateInvoice} className="mt-3 flex flex-col gap-2">
-                <select
-                  required
-                  value={invChildId}
-                  onChange={(e) => setInvChildId(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                >
-                  <option value="">Bolani tanlang</option>
-                  {children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.first_name} {c.last_name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  required
-                  type="month"
-                  value={invPeriod}
-                  onChange={(e) => setInvPeriod(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <input
-                  required
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  value={invAmount}
-                  onChange={(e) => setInvAmount(e.target.value)}
-                  placeholder="Summa (so'm)"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <textarea
-                  value={invComment}
-                  onChange={(e) => setInvComment(e.target.value)}
-                  placeholder="Izoh (ixtiyoriy)"
-                  rows={2}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
-                  Yaratish
-                </button>
-              </form>
-            </section>
-
-            <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Oylik generatsiya</h2>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Guruh tanlansa faqat o&apos;sha guruh, aks holda barcha bolalar uchun invoys yaratiladi.
-              </p>
-              <form onSubmit={handleGenerate} className="mt-3 flex flex-col gap-2">
-                <input
-                  required
-                  type="month"
-                  value={genPeriod}
-                  onChange={(e) => setGenPeriod(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <input
-                  required
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  value={genAmount}
-                  onChange={(e) => setGenAmount(e.target.value)}
-                  placeholder="Summa (so'm)"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <select
-                  value={genGroupId}
-                  onChange={(e) => setGenGroupId(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                >
-                  <option value="">Barcha guruhlar</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-                <textarea
-                  value={genComment}
-                  onChange={(e) => setGenComment(e.target.value)}
-                  placeholder="Izoh (ixtiyoriy)"
-                  rows={2}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-                <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
-                  Generatsiya qilish
-                </button>
-              </form>
-            </section>
+          <div className="mb-8 flex flex-wrap gap-3">
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+            >
+              + Invoys yaratish
+            </button>
+            <button
+              onClick={() => setShowGenerateModal(true)}
+              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              + Oylik generatsiya
+            </button>
           </div>
         )}
 
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
-            {isAdmin ? "Barcha invoyslar" : isTeacher ? "Guruhim invoyslari" : "To'lovlarim"}
-          </h2>
-          <table className="mt-3 w-full text-left text-sm">
+        <div className="mb-6 flex items-end justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">To&apos;lovlar</h1>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="month"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            />
+            {isAdmin && (
+              <select
+                value={groupId}
+                onChange={(e) => setGroupId(e.target.value)}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              >
+                <option value="">Barcha guruhlar</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {TAB_ORDER.map((tab) => {
+            const style = TAB_STYLES[tab];
+            const totals = tabTotals[tab];
+            const active = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`rounded-2xl border p-4 text-left transition-colors ${
+                  active
+                    ? style.active + " border-2"
+                    : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${style.dot}`} />
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{STATUS_LABELS[tab]}</p>
+                </div>
+                <p className="mt-2 text-base font-semibold text-zinc-950 dark:text-zinc-50">
+                  {formatSom(String(totals.amount))}
+                </p>
+                <p className="mt-0.5 text-xs text-zinc-400">{totals.count} ta invoys</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <section className="mt-4 rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="text-zinc-500 dark:text-zinc-400">
-                <th className="pb-2 font-medium">Bola</th>
-                <th className="pb-2 font-medium">Davr</th>
-                <th className="pb-2 font-medium">Summa</th>
-                <th className="pb-2 font-medium">Holati</th>
-                <th className="pb-2 font-medium"></th>
+                <th className="px-4 pb-2 pt-4 font-medium">Bola</th>
+                <th className="px-4 pb-2 pt-4 font-medium">Davr</th>
+                <th className="px-4 pb-2 pt-4 font-medium">Summa</th>
+                <th className="px-4 pb-2 pt-4 font-medium">Yaratilgan</th>
+                <th className="px-4 pb-2 pt-4 font-medium"></th>
               </tr>
             </thead>
             <tbody>
-              {invoices.map((inv) => (
+              {detailInvoices.map((inv) => (
                 <tr key={inv.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{childName(inv.child_id)}</td>
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{inv.period}</td>
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">
-                    {`${Number(inv.amount).toLocaleString("uz-UZ")} so'm`}
-                  </td>
-                  <td className="py-2">
-                    <span
-                      className={
-                        inv.status === "paid"
-                          ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-                          : inv.status === "cancelled"
-                            ? "rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-                            : inv.status === "pending_confirmation"
-                              ? "rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-950 dark:text-sky-400"
-                              : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
-                      }
-                    >
-                      {STATUS_LABELS[inv.status] ?? inv.status}
-                    </span>
-                  </td>
-                  <td className="py-2">
+                  <td className="px-4 py-2.5 text-zinc-900 dark:text-zinc-100">{childName(inv.child_id)}</td>
+                  <td className="px-4 py-2.5 text-zinc-900 dark:text-zinc-100">{inv.period}</td>
+                  <td className="px-4 py-2.5 text-zinc-900 dark:text-zinc-100">{formatSom(inv.amount)}</td>
+                  <td className="px-4 py-2.5 text-zinc-500 dark:text-zinc-400">{formatDate(inv.created_at)}</td>
+                  <td className="px-4 py-2.5">
                     <div className="flex items-center justify-end gap-2">
                       {isParent && inv.status === "pending" && (
                         <button
@@ -487,6 +553,14 @@ export default function InvoicesPage() {
                       )}
                       {isAdmin && inv.status === "pending" && (
                         <button
+                          onClick={(e) => openEdit(e, inv)}
+                          className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                        >
+                          Tahrirlash
+                        </button>
+                      )}
+                      {isAdmin && inv.status === "pending" && (
+                        <button
                           onClick={(e) => openCancel(e, inv)}
                           className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
                         >
@@ -508,10 +582,10 @@ export default function InvoicesPage() {
                   </td>
                 </tr>
               ))}
-              {invoices.length === 0 && (
+              {detailInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-4 text-center text-zinc-400">
-                    Hozircha invoyslar yo&apos;q
+                  <td colSpan={5} className="px-4 py-6 text-center text-zinc-400">
+                    Bu holatda invoys yo&apos;q
                   </td>
                 </tr>
               )}
@@ -519,6 +593,118 @@ export default function InvoicesPage() {
           </table>
         </section>
       </main>
+
+      <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)}>
+        <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Invoys yaratish</h3>
+        <form onSubmit={handleCreateInvoice} className="mt-4 flex flex-col gap-2">
+          <select
+            required
+            value={invChildId}
+            onChange={(e) => setInvChildId(e.target.value)}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          >
+            <option value="">Bolani tanlang</option>
+            {children.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.first_name} {c.last_name}
+              </option>
+            ))}
+          </select>
+          <input
+            required
+            type="month"
+            value={invPeriod}
+            onChange={(e) => setInvPeriod(e.target.value)}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            required
+            type="number"
+            min="1"
+            step="0.01"
+            value={invAmount}
+            onChange={(e) => setInvAmount(e.target.value)}
+            placeholder="Summa (so'm)"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <textarea
+            value={invComment}
+            onChange={(e) => setInvComment(e.target.value)}
+            placeholder="Izoh (ixtiyoriy)"
+            rows={2}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <div className="mt-2 flex gap-2">
+            <button className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+              Yaratish
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(false)}
+              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={showGenerateModal} onClose={() => setShowGenerateModal(false)}>
+        <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Oylik generatsiya</h3>
+        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          Guruh tanlansa faqat o&apos;sha guruh, aks holda barcha bolalar uchun invoys yaratiladi.
+        </p>
+        <form onSubmit={handleGenerate} className="mt-4 flex flex-col gap-2">
+          <input
+            required
+            type="month"
+            value={genPeriod}
+            onChange={(e) => setGenPeriod(e.target.value)}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            required
+            type="number"
+            min="1"
+            step="0.01"
+            value={genAmount}
+            onChange={(e) => setGenAmount(e.target.value)}
+            placeholder="Summa (so'm)"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <select
+            value={genGroupId}
+            onChange={(e) => setGenGroupId(e.target.value)}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          >
+            <option value="">Barcha guruhlar</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+          <textarea
+            value={genComment}
+            onChange={(e) => setGenComment(e.target.value)}
+            placeholder="Izoh (ixtiyoriy)"
+            rows={2}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <div className="mt-2 flex gap-2">
+            <button className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+              Generatsiya qilish
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGenerateModal(false)}
+              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {receipt && (
         <div
@@ -572,9 +758,7 @@ export default function InvoicesPage() {
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-zinc-500 dark:text-zinc-400">Summa</dt>
-                <dd className="text-right text-zinc-900 dark:text-zinc-100">
-                  {Number(receipt.amount).toLocaleString("uz-UZ")} so&apos;m
-                </dd>
+                <dd className="text-right text-zinc-900 dark:text-zinc-100">{formatSom(receipt.amount)}</dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-zinc-500 dark:text-zinc-400">Holati</dt>
@@ -677,6 +861,49 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => setCancelTarget(null)}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                >
+                  Bekor
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editTarget && (
+        <div
+          onClick={() => setEditTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
+          >
+            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Summani tahrirlash</h3>
+            <form onSubmit={submitEdit} className="mt-4 flex flex-col gap-2">
+              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Yangi summa (so&apos;m)</label>
+              <input
+                required
+                type="number"
+                min="1"
+                step="0.01"
+                value={editAmount}
+                onChange={(e) => setEditAmount(e.target.value)}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              />
+              {editError && <p className="text-sm text-red-600 dark:text-red-400">{editError}</p>}
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                >
+                  {editSaving ? "Saqlanmoqda..." : "Saqlash"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor

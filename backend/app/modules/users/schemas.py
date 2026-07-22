@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -22,11 +23,13 @@ class TeacherCreateRequest(BaseModel):
 class ParentCreateRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
-    birth_date: date | None = None
+    middle_name: str = Field(min_length=1, max_length=100)
+    birth_date: date
     phone: str = Field(pattern=PHONE_PATTERN)
-    passport_series: str | None = Field(default=None, pattern=PASSPORT_PATTERN)
-    pinfl: str | None = Field(default=None, min_length=14, max_length=14)
-    child_id: uuid.UUID | None = None
+    passport_series: str = Field(pattern=PASSPORT_PATTERN)
+    pinfl: str = Field(min_length=14, max_length=14)
+    child_id: uuid.UUID
+    relation: Literal["father", "mother"]
 
 
 class UserUpdate(BaseModel):
@@ -87,6 +90,8 @@ class UserOut(BaseModel):
     role: str
     first_name: str | None
     last_name: str | None
+    middle_name: str | None
+    pinfl: str | None
     email: str | None
     phone: str | None
 
@@ -107,6 +112,7 @@ class UserDetailOut(BaseModel):
     role: str
     first_name: str | None
     last_name: str | None
+    middle_name: str | None
     birth_date: date | None
     pinfl: str | None
     passport_series: str | None

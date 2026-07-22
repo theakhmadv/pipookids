@@ -98,6 +98,9 @@ export default function StaffDetailPage() {
     }
   }
 
+  const listPath = person?.role === "parent" ? "/parents" : "/staff";
+  const listLabel = person?.role === "parent" ? "Ota-onalar" : "Xodimlar";
+
   async function handleDelete() {
     if (!token) return;
     if (!window.confirm("Foydalanuvchini o'chirishni tasdiqlaysizmi? Bu amalni orqaga qaytarib bo'lmaydi.")) return;
@@ -105,7 +108,7 @@ export default function StaffDetailPage() {
     setDeleting(true);
     try {
       await deleteUser(token, id);
-      router.push("/staff");
+      router.push(listPath);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
       setDeleting(false);
@@ -136,14 +139,14 @@ export default function StaffDetailPage() {
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/staff" role={user.role} />
+      <AppHeader active={listPath} role={user.role} />
 
       <main className="mx-auto max-w-2xl px-6 py-10">
         <button
-          onClick={() => router.push("/staff")}
+          onClick={() => router.push(listPath)}
           className="mb-4 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
         >
-          ← Xodimlar ro&apos;yxatiga qaytish
+          {`← ${listLabel} ro'yxatiga qaytish`}
         </button>
 
         {error && (

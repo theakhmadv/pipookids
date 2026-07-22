@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime, time, timezone
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,7 @@ from app.modules.invoices.repository import (
     get_pending_review_payment,
     list_invoices,
     list_payments_for_invoice,
+    update_invoice_amount,
 )
 from app.modules.invoices.schemas import (
     InvoiceBulkGenerateRequest,
@@ -98,6 +100,20 @@ async def cancel_invoice_by_id(
         raise InvoiceError("Invoys allaqachon bekor qilingan")
 
     await cancel_invoice(db, invoice=invoice, comment=comment)
+    await db.commit()
+    return invoice
+
+
+async def update_invoice_amount_by_id(
+    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, amount: Decimal
+) -> Invoice:
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    if invoice is None:
+        raise InvoiceError("Invoys topilmadi")
+    if invoice.status != "pending":
+        raise InvoiceError("Faqat kutilayotgan invoysning summasini o'zgartirish mumkin")
+
+    await update_invoice_amount(db, invoice=invoice, amount=amount)
     await db.commit()
     return invoice
 

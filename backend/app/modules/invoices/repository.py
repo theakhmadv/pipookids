@@ -51,6 +51,12 @@ async def update_invoice_status(db: AsyncSession, *, invoice: Invoice, status: s
     return invoice
 
 
+async def update_invoice_amount(db: AsyncSession, *, invoice: Invoice, amount: Decimal) -> Invoice:
+    invoice.amount = amount
+    await db.flush()
+    return invoice
+
+
 async def cancel_invoice(db: AsyncSession, *, invoice: Invoice, comment: str) -> Invoice:
     invoice.status = "cancelled"
     invoice.cancel_comment = comment

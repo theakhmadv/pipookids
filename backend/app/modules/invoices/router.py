@@ -15,6 +15,7 @@ from app.modules.invoices.schemas import (
     InvoiceCreate,
     InvoiceDetailOut,
     InvoiceOut,
+    InvoiceUpdateAmountRequest,
     RecordManualPaymentRequest,
     RejectPaymentRequest,
 )
@@ -28,6 +29,7 @@ from app.modules.invoices.service import (
     get_invoices_for_claims,
     record_manual_payment,
     reject_manual_payment,
+    update_invoice_amount_by_id,
 )
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
@@ -121,6 +123,25 @@ async def cancel_invoice_route(
     try:
         return await cancel_invoice_by_id(
             db, tenant_id=_require_tenant(tenant_id), invoice_id=invoice_id, comment=payload.comment
+        )
+    except InvoiceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.patch(
+    "/{invoice_id}/amount",
+    response_model=InvoiceOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def update_invoice_amount_route(
+    invoice_id: uuid.UUID,
+    payload: InvoiceUpdateAmountRequest,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> InvoiceOut:
+    try:
+        return await update_invoice_amount_by_id(
+            db, tenant_id=_require_tenant(tenant_id), invoice_id=invoice_id, amount=payload.amount
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

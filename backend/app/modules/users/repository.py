@@ -17,6 +17,11 @@ async def get_by_phone(db: AsyncSession, phone: str) -> User | None:
     return result.scalar_one_or_none()
 
 
+async def get_by_pinfl(db: AsyncSession, pinfl: str) -> User | None:
+    result = await db.execute(select(User).where(User.pinfl == pinfl))
+    return result.scalar_one_or_none()
+
+
 async def get_by_id(db: AsyncSession, user_id: uuid.UUID) -> User | None:
     result = await db.execute(select(User).where(User.id == user_id))
     return result.scalar_one_or_none()
@@ -29,6 +34,7 @@ async def create_user(
     role: str,
     first_name: str | None = None,
     last_name: str | None = None,
+    middle_name: str | None = None,
     birth_date: date | None = None,
     pinfl: str | None = None,
     passport_series: str | None = None,
@@ -41,6 +47,7 @@ async def create_user(
         role=role,
         first_name=first_name,
         last_name=last_name,
+        middle_name=middle_name,
         birth_date=birth_date,
         pinfl=pinfl,
         passport_series=passport_series,

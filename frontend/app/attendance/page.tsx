@@ -5,8 +5,10 @@ import { AppHeader } from "@/components/AppHeader";
 import {
   ApiError,
   type AttendanceOut,
+  type AttendanceReportOut,
   type ChildOut,
   type GroupOut,
+  getAttendanceReport,
   listAttendance,
   listChildren,
   listGroups,
@@ -58,6 +60,7 @@ export default function AttendancePage() {
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [records, setRecords] = useState<AttendanceOut[]>([]);
+  const [attendanceReport, setAttendanceReport] = useState<AttendanceReportOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState(() => currentPeriod());
   const [groupId, setGroupId] = useState("");
@@ -101,18 +104,20 @@ export default function AttendancePage() {
     try {
       const dateFrom = toISODate(viewDates[0]);
       const dateTo = toISODate(viewDates[viewDates.length - 1]);
-      const [groupsData, childrenData, attendanceData] = await Promise.all([
+      const [groupsData, childrenData, attendanceData, reportData] = await Promise.all([
         isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
         listChildren(token, isAdmin ? groupId || undefined : undefined),
         listAttendance(token, { dateFrom, dateTo }),
+        isAdmin ? getAttendanceReport(token, period, groupId || undefined) : Promise.resolve(null),
       ]);
       setGroups(groupsData);
       setChildren(childrenData);
       setRecords(attendanceData);
+      setAttendanceReport(reportData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, isAdmin, groupId, viewDates]);
+  }, [token, isAdmin, groupId, viewDates, period]);
 
   useEffect(() => {
     reload();
@@ -313,6 +318,34 @@ export default function AttendancePage() {
             </table>
           </div>
         </section>
+
+        {isAdmin && (
+          <section className="mt-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+            <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Davomat statistikasi</h2>
+            <div className="mt-3 flex flex-col gap-4">
+              {attendanceReport?.groups.map((g) => (
+                <div key={g.group_id ?? "no-group"}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium text-zinc-900 dark:text-zinc-100">{g.group_name}</span>
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                      {g.present_count}/{g.total_marks} keldi &middot;{" "}
+                      <span className="font-medium text-zinc-700 dark:text-zinc-300">{g.present_rate}%</span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-500"
+                      style={{ width: `${Math.min(100, g.present_rate)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+              {attendanceReport && attendanceReport.groups.length === 0 && (
+                <p className="py-4 text-center text-sm text-zinc-400">Bu davrda davomat belgilanmagan</p>
+              )}
+            </div>
+          </section>
+        )}
       </main>
 
       {editTarget && (

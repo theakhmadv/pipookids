@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { Modal } from "@/components/Modal";
 import { ApiError, type GroupOut, type UserOut, createTeacher, listGroups, listUsers } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/useCurrentUser";
@@ -23,6 +24,8 @@ export default function StaffPage() {
   const [tEmail, setTEmail] = useState("");
   const [tPassword, setTPassword] = useState("");
   const [tGroupId, setTGroupId] = useState("");
+
+  const [showTeacherModal, setShowTeacherModal] = useState(false);
 
   const staff = users.filter((u) => u.role !== "parent");
 
@@ -68,6 +71,7 @@ export default function StaffPage() {
       setTEmail("");
       setTPassword("");
       setTGroupId("");
+      setShowTeacherModal(false);
       setNotice("Tarbiyachi yaratildi");
       await reload();
     } catch (err) {
@@ -113,76 +117,14 @@ export default function StaffPage() {
           </p>
         )}
 
-        <section className="mb-8 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Tarbiyachi qo&apos;shish</h2>
-          <form onSubmit={handleCreateTeacher} className="mt-3 flex flex-col gap-2">
-            <input
-              required
-              value={tFirstName}
-              onChange={(e) => setTFirstName(e.target.value)}
-              placeholder="Ismi"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <input
-              required
-              value={tLastName}
-              onChange={(e) => setTLastName(e.target.value)}
-              placeholder="Familyasi"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <input
-              type="date"
-              value={tBirthDate}
-              onChange={(e) => setTBirthDate(e.target.value)}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <input
-              type="email"
-              required
-              value={tEmail}
-              onChange={(e) => setTEmail(e.target.value)}
-              placeholder="Login email"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={tPassword}
-              onChange={(e) => setTPassword(e.target.value)}
-              placeholder="Parol"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <input
-              value={tPassport}
-              onChange={(e) => setTPassport(e.target.value)}
-              placeholder="Pasport seriya raqami"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <input
-              value={tPinfl}
-              onChange={(e) => setTPinfl(e.target.value)}
-              placeholder="PINFL (14 ta raqam)"
-              maxLength={14}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <select
-              value={tGroupId}
-              onChange={(e) => setTGroupId(e.target.value)}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            >
-              <option value="">Guruh tayinlanmagan</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-            <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
-              Yaratish
-            </button>
-          </form>
-        </section>
+        <div className="mb-8">
+          <button
+            onClick={() => setShowTeacherModal(true)}
+            className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+          >
+            + Tarbiyachi qo&apos;shish
+          </button>
+        </div>
 
         <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
           <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Xodimlar</h2>
@@ -223,6 +165,86 @@ export default function StaffPage() {
           </table>
         </section>
       </main>
+
+      <Modal open={showTeacherModal} onClose={() => setShowTeacherModal(false)}>
+        <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Tarbiyachi qo&apos;shish</h3>
+        <form onSubmit={handleCreateTeacher} className="mt-4 flex flex-col gap-2">
+          <input
+            required
+            value={tFirstName}
+            onChange={(e) => setTFirstName(e.target.value)}
+            placeholder="Ismi"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            required
+            value={tLastName}
+            onChange={(e) => setTLastName(e.target.value)}
+            placeholder="Familyasi"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            type="date"
+            value={tBirthDate}
+            onChange={(e) => setTBirthDate(e.target.value)}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            type="email"
+            required
+            value={tEmail}
+            onChange={(e) => setTEmail(e.target.value)}
+            placeholder="Login email"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            type="password"
+            required
+            minLength={8}
+            value={tPassword}
+            onChange={(e) => setTPassword(e.target.value)}
+            placeholder="Parol"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            value={tPassport}
+            onChange={(e) => setTPassport(e.target.value)}
+            placeholder="Pasport seriya raqami"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <input
+            value={tPinfl}
+            onChange={(e) => setTPinfl(e.target.value)}
+            placeholder="PINFL (14 ta raqam)"
+            maxLength={14}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+          <select
+            value={tGroupId}
+            onChange={(e) => setTGroupId(e.target.value)}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          >
+            <option value="">Guruh tayinlanmagan</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+          <div className="mt-2 flex gap-2">
+            <button className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+              Yaratish
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowTeacherModal(false)}
+              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

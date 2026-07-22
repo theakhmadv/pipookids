@@ -16,6 +16,7 @@ from app.modules.children.repository import (
     get_child,
     get_group,
     get_group_for_teacher,
+    has_father_link,
     link_parent,
     list_children_for_parent,
     set_group_teacher,
@@ -72,10 +73,12 @@ async def create_parent(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Pare
     if await get_by_phone(db, phone) is not None:
         raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
 
-    if payload.child_id is not None:
-        child = await get_child(db, tenant_id=tenant_id, child_id=payload.child_id)
-        if child is None:
-            raise UserCreateError("Bola topilmadi")
+    child = await get_child(db, tenant_id=tenant_id, child_id=payload.child_id)
+    if child is None:
+        raise UserCreateError("Bola topilmadi")
+
+    if payload.relation == "father" and await has_father_link(db, child_id=payload.child_id):
+        raise UserCreateError("Bu farzandga allaqachon otasi biriktirilgan")
 
     parent = await create_user(
         db,
@@ -83,14 +86,14 @@ async def create_parent(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Pare
         role=Role.PARENT.value,
         first_name=payload.first_name,
         last_name=payload.last_name,
+        middle_name=payload.middle_name,
         birth_date=payload.birth_date,
         pinfl=payload.pinfl,
         passport_series=payload.passport_series,
         phone=phone,
     )
 
-    if payload.child_id is not None:
-        await link_parent(db, parent_id=parent.id, child_id=payload.child_id)
+    await link_parent(db, parent_id=parent.id, child_id=payload.child_id, relation=payload.relation)
 
     await db.commit()
     return parent
@@ -235,6 +238,7 @@ async def get_user_detail(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uu
         role=user.role,
         first_name=user.first_name,
         last_name=user.last_name,
+        middle_name=user.middle_name,
         birth_date=user.birth_date,
         pinfl=user.pinfl,
         passport_series=user.passport_series,

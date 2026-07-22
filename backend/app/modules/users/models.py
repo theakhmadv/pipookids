@@ -21,6 +21,7 @@ class User(Base):
 
     first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     last_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    middle_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     pinfl: Mapped[str | None] = mapped_column(String(14), nullable=True)
     passport_series: Mapped[str | None] = mapped_column(String(20), nullable=True)

@@ -35,6 +35,7 @@ class Child(Base):
     )
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    middle_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     birth_certificate_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     pinfl: Mapped[str | None] = mapped_column(String(14), nullable=True)
@@ -50,3 +51,4 @@ class ParentChild(Base):
     child_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("children.id"), primary_key=True
     )
+    relation: Mapped[str | None] = mapped_column(String(10), nullable=True)

@@ -24,6 +24,10 @@ class InvoiceCancelRequest(BaseModel):
     comment: str = Field(min_length=1)
 
 
+class InvoiceUpdateAmountRequest(BaseModel):
+    amount: Decimal = Field(gt=0)
+
+
 class RecordManualPaymentRequest(BaseModel):
     method: Literal["cash", "bank_transfer"]
     note: str | None = None
