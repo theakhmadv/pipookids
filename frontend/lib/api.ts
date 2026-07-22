@@ -511,6 +511,7 @@ export interface FinanceReportOut {
   total_invoiced: string;
   total_paid: string;
   total_pending: string;
+  total_pending_confirmation: string;
   total_cancelled: string;
 }
 

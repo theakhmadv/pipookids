@@ -16,6 +16,7 @@ class FinanceReportOut(BaseModel):
     total_invoiced: Decimal
     total_paid: Decimal
     total_pending: Decimal
+    total_pending_confirmation: Decimal
     total_cancelled: Decimal
 
 

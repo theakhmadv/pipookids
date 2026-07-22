@@ -41,14 +41,16 @@ async def get_finance_report(
     by_status = {b.status: b.total_amount for b in breakdown}
     total_paid = by_status.get("paid", Decimal(0))
     total_pending = by_status.get("pending", Decimal(0))
+    total_pending_confirmation = by_status.get("pending_confirmation", Decimal(0))
     total_cancelled = by_status.get("cancelled", Decimal(0))
 
     return FinanceReportOut(
         period=period,
         breakdown=breakdown,
-        total_invoiced=total_paid + total_pending + total_cancelled,
+        total_invoiced=total_paid + total_pending + total_pending_confirmation + total_cancelled,
         total_paid=total_paid,
         total_pending=total_pending,
+        total_pending_confirmation=total_pending_confirmation,
         total_cancelled=total_cancelled,
     )
 
