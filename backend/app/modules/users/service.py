@@ -9,7 +9,7 @@ from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.roles import Role
 from app.core.email import send_email
-from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
+from app.core.security import create_access_token, create_refresh_token, decode_token, verify_password
 from app.core.telegram import send_telegram_message
 from app.core.telegram_auth import verify_telegram_init_data
 from app.modules.children.repository import (
@@ -44,11 +44,8 @@ class UserCreateError(Exception):
 
 
 async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest) -> User:
-    if await get_by_email(db, payload.email) is not None:
-        raise UserCreateError("Bu email allaqachon ro'yxatdan o'tgan")
-
-    phone = normalize_phone(payload.phone) if payload.phone else None
-    if phone is not None and await get_by_phone(db, phone) is not None:
+    phone = normalize_phone(payload.phone)
+    if await get_by_phone(db, phone) is not None:
         raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
 
     if payload.group_id is not None:
@@ -65,8 +62,6 @@ async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Tea
         birth_date=payload.birth_date,
         pinfl=payload.pinfl,
         passport_series=payload.passport_series,
-        email=payload.email,
-        password_hash=hash_password(payload.password),
         phone=phone,
     )
 
@@ -184,10 +179,13 @@ async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
 OTP_KEY_PREFIX = "otp:"
 
 
+PHONE_LOGIN_ROLES = {Role.PARENT.value, Role.TEACHER.value}
+
+
 async def request_otp(db: AsyncSession, *, phone: str) -> None:
     normalized = normalize_phone(phone)
     user = await get_by_phone(db, normalized)
-    if user is None or user.role != Role.PARENT.value:
+    if user is None or user.role not in PHONE_LOGIN_ROLES:
         raise AuthError("Bu raqam ro'yxatdan o'tmagan")
 
     if user.telegram_chat_id is None:
@@ -232,7 +230,7 @@ async def authenticate_telegram_webapp(db: AsyncSession, *, init_data: str) -> d
         raise AuthError("Telegram foydalanuvchisi aniqlanmadi")
 
     user = await get_by_telegram_chat_id(db, str(telegram_user["id"]))
-    if user is None or user.role != Role.PARENT.value:
+    if user is None or user.role not in PHONE_LOGIN_ROLES:
         raise AuthError(
             "Bu Telegram hisobi PipooKids'ga ulanmagan. Avval botga /start bosib, "
             "telefon raqamingizni yuboring."

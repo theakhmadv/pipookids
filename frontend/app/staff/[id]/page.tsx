@@ -30,7 +30,6 @@ export default function StaffDetailPage() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [birthDate, setBirthDate] = useState("");
-  const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [passport, setPassport] = useState("");
   const [pinfl, setPinfl] = useState("");
@@ -60,7 +59,6 @@ export default function StaffDetailPage() {
     setFirstName(person.first_name ?? "");
     setLastName(person.last_name ?? "");
     setBirthDate(person.birth_date ?? "");
-    setEmail(person.email ?? "");
     setPhone(person.phone ?? "");
     setPassport(person.passport_series ?? "");
     setPinfl(person.pinfl ?? "");
@@ -82,7 +80,6 @@ export default function StaffDetailPage() {
         pinfl: pinfl || null,
       };
       if (person.role === "teacher") {
-        payload.email = email || null;
         payload.phone = phone || null;
         payload.group_id = groupId || null;
       } else if (person.role === "parent") {
@@ -250,17 +247,7 @@ export default function StaffDetailPage() {
                 onChange={(e) => setBirthDate(e.target.value)}
                 className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
-              {person.role === "teacher" && (
-                <input
-                  required
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                />
-              )}
-              <PhoneInput value={phone} onChange={setPhone} />
+              <PhoneInput required={person.role === "teacher"} value={phone} onChange={setPhone} />
               <input
                 value={passport}
                 onChange={(e) => setPassport(e.target.value.toUpperCase())}

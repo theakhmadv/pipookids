@@ -301,9 +301,7 @@ export function createTeacher(
     birth_date?: string;
     passport_series?: string;
     pinfl?: string;
-    phone?: string;
-    email: string;
-    password: string;
+    phone: string;
     group_id?: string;
   }
 ): Promise<UserOut> {

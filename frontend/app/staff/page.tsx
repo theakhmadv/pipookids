@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { Modal } from "@/components/Modal";
+import { PhoneInput } from "@/components/PhoneInput";
 import { ApiError, type GroupOut, type UserOut, createTeacher, listGroups, listUsers } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/useCurrentUser";
@@ -21,8 +22,7 @@ export default function StaffPage() {
   const [tBirthDate, setTBirthDate] = useState("");
   const [tPassport, setTPassport] = useState("");
   const [tPinfl, setTPinfl] = useState("");
-  const [tEmail, setTEmail] = useState("");
-  const [tPassword, setTPassword] = useState("");
+  const [tPhone, setTPhone] = useState("");
   const [tGroupId, setTGroupId] = useState("");
 
   const [showTeacherModal, setShowTeacherModal] = useState(false);
@@ -59,8 +59,7 @@ export default function StaffPage() {
         birth_date: tBirthDate || undefined,
         passport_series: tPassport || undefined,
         pinfl: tPinfl || undefined,
-        email: tEmail,
-        password: tPassword,
+        phone: tPhone,
         group_id: tGroupId || undefined,
       });
       setTFirstName("");
@@ -68,8 +67,7 @@ export default function StaffPage() {
       setTBirthDate("");
       setTPassport("");
       setTPinfl("");
-      setTEmail("");
-      setTPassword("");
+      setTPhone("");
       setTGroupId("");
       setShowTeacherModal(false);
       setNotice("Tarbiyachi yaratildi");
@@ -133,7 +131,7 @@ export default function StaffPage() {
               <tr className="text-zinc-500 dark:text-zinc-400">
                 <th className="pb-2 font-medium">Ism familya</th>
                 <th className="pb-2 font-medium">Rol</th>
-                <th className="pb-2 font-medium">Email</th>
+                <th className="pb-2 font-medium">Telefon</th>
                 <th className="pb-2 font-medium">Guruh</th>
               </tr>
             </thead>
@@ -148,7 +146,7 @@ export default function StaffPage() {
                     {u.first_name || u.last_name ? `${u.first_name ?? ""} ${u.last_name ?? ""}`.trim() : "—"}
                   </td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">{ROLE_LABELS[u.role] ?? u.role}</td>
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{u.email ?? "—"}</td>
+                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{u.email ?? u.phone ?? "—"}</td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">
                     {u.role === "teacher" ? groupName(groups.find((g) => g.teacher_id === u.id)?.id ?? null) : "—"}
                   </td>
@@ -189,23 +187,7 @@ export default function StaffPage() {
             onChange={(e) => setTBirthDate(e.target.value)}
             className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
-          <input
-            type="email"
-            required
-            value={tEmail}
-            onChange={(e) => setTEmail(e.target.value)}
-            placeholder="Login email"
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={tPassword}
-            onChange={(e) => setTPassword(e.target.value)}
-            placeholder="Parol"
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
+          <PhoneInput required value={tPhone} onChange={setTPhone} />
           <input
             value={tPassport}
             onChange={(e) => setTPassport(e.target.value)}
