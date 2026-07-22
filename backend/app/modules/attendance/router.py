@@ -41,7 +41,11 @@ async def mark_attendance_route(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-@router.get("", response_model=list[AttendanceOut])
+@router.get(
+    "",
+    response_model=list[AttendanceOut],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
+)
 async def list_attendance_route(
     child_id: uuid.UUID | None = None,
     date_from: date | None = None,

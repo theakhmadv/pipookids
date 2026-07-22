@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from decimal import Decimal
 
@@ -26,11 +27,26 @@ async def _parent_chat_ids(db: AsyncSession, *, child_id: uuid.UUID) -> list[str
     return [p.telegram_chat_id for p, _ in parents if p.telegram_chat_id]
 
 
-async def notify_invoice_created(db: AsyncSession, *, invoice: Invoice, child: Child) -> None:
-    chat_ids = await _parent_chat_ids(db, child_id=child.id)
+async def _send_to_chats(
+    chat_ids: list[str],
+    text: str,
+    *,
+    button_text: str | None = None,
+    button_url: str | None = None,
+) -> None:
     if not chat_ids:
         return
+    await asyncio.gather(
+        *[
+            send_telegram_message(
+                chat_id, text, parse_mode="HTML", button_text=button_text, button_url=button_url
+            )
+            for chat_id in chat_ids
+        ]
+    )
 
+
+def _created_message(invoice: Invoice, child: Child) -> tuple[str, str | None, str | None]:
     text = (
         f"🧾 <b>{child.first_name} {child.last_name}</b> uchun yangi to'lov\n\n"
         f"📅 Davr: {invoice.period}\n"
@@ -44,18 +60,11 @@ async def notify_invoice_created(db: AsyncSession, *, invoice: Invoice, child: C
         button_text = "💳 To'lash"
         button_url = build_checkout_url(invoice_id=invoice.id, amount=invoice.amount)
 
-    for chat_id in chat_ids:
-        await send_telegram_message(
-            chat_id, text, parse_mode="HTML", button_text=button_text, button_url=button_url
-        )
+    return text, button_text, button_url
 
 
-async def notify_invoice_paid(db: AsyncSession, *, invoice: Invoice, child: Child, method: str) -> None:
-    chat_ids = await _parent_chat_ids(db, child_id=child.id)
-    if not chat_ids:
-        return
-
-    text = (
+def _paid_message(invoice: Invoice, child: Child, method: str) -> str:
+    return (
         "✅ <b>To'lov qabul qilindi</b>\n\n"
         f"👶 Farzand: {child.first_name} {child.last_name}\n"
         f"📅 Davr: {invoice.period}\n"
@@ -64,5 +73,39 @@ async def notify_invoice_paid(db: AsyncSession, *, invoice: Invoice, child: Chil
         "Rahmat!"
     )
 
-    for chat_id in chat_ids:
-        await send_telegram_message(chat_id, text, parse_mode="HTML")
+
+async def notify_invoice_created(db: AsyncSession, *, invoice: Invoice, child: Child) -> None:
+    chat_ids = await _parent_chat_ids(db, child_id=child.id)
+    if not chat_ids:
+        return
+    text, button_text, button_url = _created_message(invoice, child)
+    await _send_to_chats(chat_ids, text, button_text=button_text, button_url=button_url)
+
+
+async def notify_invoice_paid(db: AsyncSession, *, invoice: Invoice, child: Child, method: str) -> None:
+    chat_ids = await _parent_chat_ids(db, child_id=child.id)
+    if not chat_ids:
+        return
+    text = _paid_message(invoice, child, method)
+    await _send_to_chats(chat_ids, text)
+
+
+async def notify_invoices_created_bulk(db: AsyncSession, *, pairs: list[tuple[Invoice, Child]]) -> None:
+    """Ko'p invoys generatsiya qilinganda — chat_id'larni ketma-ket (bitta DB
+    sessiyasi orqali), xabarlarni esa parallel (Telegram'ga tarmoq so'rovlari
+    sifatida) yuboradi, shunda so'rov bitta sekin bola tufayli osilib qolmaydi.
+    """
+    to_send: list[tuple[list[str], str, str | None, str | None]] = []
+    for invoice, child in pairs:
+        chat_ids = await _parent_chat_ids(db, child_id=child.id)
+        if not chat_ids:
+            continue
+        text, button_text, button_url = _created_message(invoice, child)
+        to_send.append((chat_ids, text, button_text, button_url))
+
+    await asyncio.gather(
+        *[
+            _send_to_chats(chat_ids, text, button_text=button_text, button_url=button_url)
+            for chat_ids, text, button_text, button_url in to_send
+        ]
+    )

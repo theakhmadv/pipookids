@@ -176,7 +176,7 @@ async def perform_transaction(db: AsyncSession, params: dict) -> dict:
     payment.perform_time_ms = now
     payment.status = "paid"
 
-    invoice = await get_invoice_by_id_only(db, invoice_id=payment.invoice_id)
+    invoice = await get_invoice_by_id_only(db, invoice_id=payment.invoice_id, for_update=True)
     if invoice is not None:
         await update_invoice_status(db, invoice=invoice, status="paid")
 
@@ -210,7 +210,7 @@ async def cancel_transaction(db: AsyncSession, params: dict) -> dict:
     payment.cancel_reason = params.get("reason")
     payment.status = "cancelled"
 
-    invoice = await get_invoice_by_id_only(db, invoice_id=payment.invoice_id)
+    invoice = await get_invoice_by_id_only(db, invoice_id=payment.invoice_id, for_update=True)
     if invoice is not None:
         await update_invoice_status(db, invoice=invoice, status="pending")
 

@@ -14,6 +14,7 @@ from app.modules.messages.repository import (
     get_recipient_parent_ids,
     list_all_for_tenant,
     list_for_parent,
+    list_for_teacher,
 )
 from app.modules.messages.schemas import MessageCreate
 from app.modules.users.repository import get_by_phone
@@ -80,4 +81,9 @@ async def get_messages_for_claims(
     if role == Role.PARENT.value:
         group_ids = await get_parent_group_ids(db, tenant_id=tenant_id, parent_id=user_id)
         return await list_for_parent(db, tenant_id=tenant_id, parent_id=user_id, group_ids=group_ids)
+    if role == Role.TEACHER.value:
+        teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
+        return await list_for_teacher(
+            db, tenant_id=tenant_id, group_id=teacher_group.id if teacher_group else None
+        )
     return await list_all_for_tenant(db, tenant_id=tenant_id)

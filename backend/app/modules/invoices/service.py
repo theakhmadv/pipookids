@@ -13,7 +13,11 @@ from app.modules.children.repository import (
     list_children_for_parent,
 )
 from app.modules.invoices.models import Invoice
-from app.modules.invoices.notifications import notify_invoice_created, notify_invoice_paid
+from app.modules.invoices.notifications import (
+    notify_invoice_created,
+    notify_invoice_paid,
+    notify_invoices_created_bulk,
+)
 from app.modules.invoices.repository import (
     cancel_invoice,
     create_invoice,
@@ -88,8 +92,7 @@ async def generate_monthly_invoices(
         created.append(invoice)
     await db.commit()
 
-    for invoice, child in zip(created, children):
-        await notify_invoice_created(db, invoice=invoice, child=child)
+    await notify_invoices_created_bulk(db, pairs=list(zip(created, children)))
 
     return created
 
@@ -97,7 +100,7 @@ async def generate_monthly_invoices(
 async def cancel_invoice_by_id(
     db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, comment: str
 ) -> Invoice:
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
     if invoice.status == "paid":
@@ -113,7 +116,7 @@ async def cancel_invoice_by_id(
 async def update_invoice_amount_by_id(
     db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, amount: Decimal
 ) -> Invoice:
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
     if invoice.status != "pending":
@@ -207,7 +210,7 @@ async def record_manual_payment(
     note: str | None,
     paid_date: date | None,
 ) -> Invoice:
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
     if invoice.status != "pending":
@@ -251,7 +254,7 @@ async def record_manual_payment(
 
 
 async def confirm_manual_payment(db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Invoice:
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
     if invoice.status != "pending_confirmation":
@@ -278,7 +281,7 @@ async def confirm_manual_payment(db: AsyncSession, *, tenant_id: uuid.UUID, invo
 async def reject_manual_payment(
     db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, comment: str
 ) -> Invoice:
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id)
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
     if invoice.status != "pending_confirmation":

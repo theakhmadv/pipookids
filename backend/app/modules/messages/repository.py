@@ -54,6 +54,21 @@ async def list_for_parent(
     return list(result.scalars().all())
 
 
+async def list_for_teacher(
+    db: AsyncSession, *, tenant_id: uuid.UUID, group_id: uuid.UUID | None
+) -> list[Message]:
+    conditions = [Message.scope == "tenant"]
+    if group_id is not None:
+        conditions.append(Message.target_group_id == group_id)
+
+    result = await db.execute(
+        select(Message)
+        .where(Message.tenant_id == tenant_id, or_(*conditions))
+        .order_by(Message.sent_at.desc())
+    )
+    return list(result.scalars().all())
+
+
 async def get_parent_group_ids(db: AsyncSession, *, tenant_id: uuid.UUID, parent_id: uuid.UUID) -> list[uuid.UUID]:
     result = await db.execute(
         select(Child.group_id)

@@ -24,14 +24,24 @@ async def create_invoice(
     return invoice
 
 
-async def get_invoice(db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Invoice | None:
-    result = await db.execute(select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant_id))
+async def get_invoice(
+    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, for_update: bool = False
+) -> Invoice | None:
+    query = select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant_id)
+    if for_update:
+        query = query.with_for_update()
+    result = await db.execute(query)
     return result.scalar_one_or_none()
 
 
-async def get_invoice_by_id_only(db: AsyncSession, *, invoice_id: uuid.UUID) -> Invoice | None:
+async def get_invoice_by_id_only(
+    db: AsyncSession, *, invoice_id: uuid.UUID, for_update: bool = False
+) -> Invoice | None:
     """Tenant tekshiruvisiz — Payme webhook'i tenant kontekstisiz ishlaydi."""
-    result = await db.execute(select(Invoice).where(Invoice.id == invoice_id))
+    query = select(Invoice).where(Invoice.id == invoice_id)
+    if for_update:
+        query = query.with_for_update()
+    result = await db.execute(query)
     return result.scalar_one_or_none()
 
 

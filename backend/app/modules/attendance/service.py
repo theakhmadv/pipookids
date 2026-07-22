@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +39,8 @@ async def mark(
         teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=marked_by)
         if teacher_group is None or child.group_id != teacher_group.id:
             raise AttendanceError("Bu bola sizga tegishli emas")
+        if payload.date != datetime.now(timezone.utc).date():
+            raise AttendanceError("Faqat bugungi kun uchun davomat belgilashingiz mumkin")
 
     record = await upsert_attendance(
         db,

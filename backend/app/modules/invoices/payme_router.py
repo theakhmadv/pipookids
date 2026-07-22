@@ -1,5 +1,6 @@
 import base64
 import binascii
+import hmac
 
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
@@ -38,7 +39,11 @@ def _verify_auth(authorization: str | None) -> bool:
     login, _, key = decoded.partition(":")
     if login != "Paycom":
         return False
-    return key == settings.payme_key or (bool(settings.payme_test_key) and key == settings.payme_test_key)
+    if settings.payme_key and hmac.compare_digest(key, settings.payme_key):
+        return True
+    if settings.payme_test_key and hmac.compare_digest(key, settings.payme_test_key):
+        return True
+    return False
 
 
 @router.post("/webhook")
