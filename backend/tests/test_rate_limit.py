@@ -1,0 +1,64 @@
+import uuid
+
+import pytest
+
+from app.core.redis import redis_client
+from app.core.security import hash_password
+from app.modules.users.service import MAX_VERIFY_ATTEMPTS, AuthError, authenticate
+from tests.conftest import make_user
+
+
+@pytest.fixture(autouse=True)
+async def _clear_redis_after():
+    # redis_client global singleton bo'lgani uchun, har bir test o'z event loop'ida
+    # ishlashi uchun ulanish poolini majburan qayta ochamiz.
+    await redis_client.connection_pool.disconnect()
+    yield
+    keys = await redis_client.keys("attempts:*") + await redis_client.keys("lockout:*")
+    if keys:
+        await redis_client.delete(*keys)
+    await redis_client.connection_pool.disconnect()
+
+
+async def _fresh_admin(db, tenant):
+    email = f"ratelimit-{uuid.uuid4().hex}@test.uz"
+    await make_user(
+        db,
+        tenant_id=tenant.id,
+        role="tenant_admin",
+        email=email,
+        password_hash=hash_password("CorrectPass123"),
+    )
+    return email
+
+
+async def test_locks_out_after_max_failed_attempts(db, tenant):
+    email = await _fresh_admin(db, tenant)
+
+    for _ in range(MAX_VERIFY_ATTEMPTS):
+        with pytest.raises(AuthError):
+            await authenticate(db, email, "wrong-password")
+
+    with pytest.raises(AuthError, match="Juda ko'p noto'g'ri urinish"):
+        await authenticate(db, email, "CorrectPass123")
+
+
+async def test_fewer_than_max_attempts_does_not_lock(db, tenant):
+    email = await _fresh_admin(db, tenant)
+
+    for _ in range(MAX_VERIFY_ATTEMPTS - 1):
+        with pytest.raises(AuthError):
+            await authenticate(db, email, "wrong-password")
+
+    user = await authenticate(db, email, "CorrectPass123")
+    assert user.email == email
+
+
+async def test_successful_login_clears_previous_failed_attempts(db, tenant):
+    email = await _fresh_admin(db, tenant)
+
+    with pytest.raises(AuthError):
+        await authenticate(db, email, "wrong-password")
+    await authenticate(db, email, "CorrectPass123")
+
+    assert await redis_client.get(f"attempts:password:{email}") is None

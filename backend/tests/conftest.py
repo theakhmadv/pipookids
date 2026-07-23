@@ -1,0 +1,138 @@
+import uuid
+from datetime import date
+from decimal import Decimal
+
+import psycopg2
+import pytest_asyncio
+from psycopg2 import errors as pg_errors
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
+from app.core.database import Base
+from app.core.security import hash_password
+from app.modules.children.models import Child, Group
+from app.modules.tenants.models import Tenant
+from app.modules.users.models import User
+
+TEST_DB_NAME = "pipookids_test"
+MAINTENANCE_DATABASE_URL = "postgresql://pipookids:pipookids@postgres:5432/pipookids"
+TEST_DATABASE_URL = f"postgresql+asyncpg://pipookids:pipookids@postgres:5432/{TEST_DB_NAME}"
+
+
+def _ensure_test_database_exists() -> None:
+    conn = psycopg2.connect(MAINTENANCE_DATABASE_URL)
+    conn.autocommit = True
+    try:
+        with conn.cursor() as cur:
+            try:
+                cur.execute(f"CREATE DATABASE {TEST_DB_NAME}")
+            except pg_errors.DuplicateDatabase:
+                pass
+    finally:
+        conn.close()
+
+
+def _reset_schema() -> None:
+    from sqlalchemy import create_engine
+
+    sync_engine = create_engine(f"postgresql+psycopg2://pipookids:pipookids@postgres:5432/{TEST_DB_NAME}")
+    Base.metadata.drop_all(sync_engine)
+    Base.metadata.create_all(sync_engine)
+    sync_engine.dispose()
+
+
+# Modul import qilinganda bir marta bajariladi — sinxron, event loop'ga bog'liq emas.
+_ensure_test_database_exists()
+_reset_schema()
+
+
+@pytest_asyncio.fixture
+async def engine():
+    test_engine = create_async_engine(TEST_DATABASE_URL)
+    yield test_engine
+    await test_engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def db(engine):
+    session_maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with session_maker() as session:
+        yield session
+
+    async with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            await conn.execute(table.delete())
+
+
+@pytest_asyncio.fixture
+async def tenant(db):
+    t = Tenant(name="Test bog'cha")
+    db.add(t)
+    await db.commit()
+    return t
+
+
+@pytest_asyncio.fixture
+async def group(db, tenant):
+    g = Group(tenant_id=tenant.id, name="Test guruh")
+    db.add(g)
+    await db.commit()
+    return g
+
+
+@pytest_asyncio.fixture
+async def child(db, tenant, group):
+    c = Child(tenant_id=tenant.id, group_id=group.id, first_name="Test", last_name="Bola")
+    db.add(c)
+    await db.commit()
+    return c
+
+
+async def make_user(db, *, tenant_id: uuid.UUID, role: str, **overrides) -> User:
+    defaults = dict(
+        tenant_id=tenant_id,
+        role=role,
+        first_name="Test",
+        last_name=role.capitalize(),
+    )
+    defaults.update(overrides)
+    user = User(**defaults)
+    db.add(user)
+    await db.commit()
+    return user
+
+
+@pytest_asyncio.fixture
+async def admin_user(db, tenant):
+    return await make_user(
+        db,
+        tenant_id=tenant.id,
+        role="tenant_admin",
+        email="admin@test.uz",
+        password_hash=hash_password("Testpass123"),
+    )
+
+
+@pytest_asyncio.fixture
+async def teacher_user(db, tenant, group):
+    user = await make_user(db, tenant_id=tenant.id, role="teacher", phone=f"99890{uuid.uuid4().int % 10**7:07d}")
+    group.teacher_id = user.id
+    await db.commit()
+    return user
+
+
+@pytest_asyncio.fixture
+async def parent_user(db, tenant, child):
+    from app.modules.children.repository import link_parent
+
+    user = await make_user(db, tenant_id=tenant.id, role="parent", phone=f"99891{uuid.uuid4().int % 10**7:07d}")
+    await link_parent(db, parent_id=user.id, child_id=child.id, relation="mother")
+    await db.commit()
+    return user
+
+
+def amount(value: str) -> Decimal:
+    return Decimal(value)
+
+
+TODAY = date.today()
