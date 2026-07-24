@@ -4,6 +4,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.roles import Role
 from app.modules.users.models import User
 
 
@@ -102,3 +103,12 @@ async def set_telegram_chat_id(db: AsyncSession, *, phone: str, chat_id: str) ->
     user.telegram_chat_id = chat_id
     await db.commit()
     return user
+
+
+async def list_linked_parent_chat_ids(db: AsyncSession) -> list[str]:
+    result = await db.execute(
+        select(User.telegram_chat_id).where(
+            User.role == Role.PARENT.value, User.telegram_chat_id.is_not(None)
+        )
+    )
+    return [row[0] for row in result.all()]

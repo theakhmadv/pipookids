@@ -30,7 +30,11 @@ from app.modules.children.repository import list_children_for_parent
 from app.modules.invoices.notifications import send_invoice_reminders
 from app.modules.invoices.payme_service import build_checkout_url
 from app.modules.invoices.repository import list_invoices
-from app.modules.users.repository import get_by_telegram_chat_id, set_telegram_chat_id
+from app.modules.users.repository import (
+    get_by_telegram_chat_id,
+    list_linked_parent_chat_ids,
+    set_telegram_chat_id,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("pipookids.telegram_bot")
@@ -218,6 +222,20 @@ async def handle_me_command(message: Message) -> None:
     )
 
 
+async def _sync_parent_command_menus(bot: Bot) -> None:
+    """Bot qayta ishga tushganda — allaqachon bog'langan barcha ota-onalar uchun
+    ham /tolov, /davomat, /men buyruqlari ko'rinishini ta'minlaydi (yangi
+    bog'langanlar buni handle_contact orqali darhol olishadi)."""
+    async with async_session_maker() as db:
+        chat_ids = await list_linked_parent_chat_ids(db)
+
+    for chat_id in chat_ids:
+        try:
+            await bot.set_my_commands(PARENT_COMMANDS, scope=BotCommandScopeChat(chat_id=chat_id))
+        except Exception:
+            logger.exception("Ota-ona uchun buyruqlar menyusini o'rnatishda xatolik (chat_id=%s)", chat_id)
+
+
 def _seconds_until_next_reminder_run() -> float:
     now = datetime.now(TASHKENT_TZ)
     next_run = now.replace(hour=REMINDER_HOUR, minute=0, second=0, microsecond=0)
@@ -255,6 +273,7 @@ async def main() -> None:
         )
     )
 
+    await _sync_parent_command_menus(bot)
     asyncio.create_task(_run_daily_reminders_loop())
 
     logger.info("PipooKids Telegram bot ishga tushdi (polling)")
