@@ -76,14 +76,26 @@ async def send_message(
 
 
 async def get_messages_for_claims(
-    db: AsyncSession, *, tenant_id: uuid.UUID, role: str, user_id: uuid.UUID
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    role: str,
+    user_id: uuid.UUID,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Message]:
     if role == Role.PARENT.value:
         group_ids = await get_parent_group_ids(db, tenant_id=tenant_id, parent_id=user_id)
-        return await list_for_parent(db, tenant_id=tenant_id, parent_id=user_id, group_ids=group_ids)
+        return await list_for_parent(
+            db, tenant_id=tenant_id, parent_id=user_id, group_ids=group_ids, limit=limit, offset=offset
+        )
     if role == Role.TEACHER.value:
         teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
         return await list_for_teacher(
-            db, tenant_id=tenant_id, group_id=teacher_group.id if teacher_group else None
+            db,
+            tenant_id=tenant_id,
+            group_id=teacher_group.id if teacher_group else None,
+            limit=limit,
+            offset=offset,
         )
-    return await list_all_for_tenant(db, tenant_id=tenant_id)
+    return await list_all_for_tenant(db, tenant_id=tenant_id, limit=limit, offset=offset)

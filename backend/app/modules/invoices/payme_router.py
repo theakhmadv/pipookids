@@ -2,7 +2,7 @@ import base64
 import binascii
 import hmac
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, BackgroundTasks, Header, Request
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
@@ -47,7 +47,11 @@ def _verify_auth(authorization: str | None) -> bool:
 
 
 @router.post("/webhook")
-async def payme_webhook(request: Request, authorization: str | None = Header(default=None)) -> JSONResponse:
+async def payme_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    authorization: str | None = Header(default=None),
+) -> JSONResponse:
     body = await request.json()
     request_id = body.get("id")
     method = body.get("method")
@@ -78,7 +82,10 @@ async def payme_webhook(request: Request, authorization: str | None = Header(def
 
     async with async_session_maker() as db:
         try:
-            result = await handler(db, params)
+            if method == "PerformTransaction":
+                result = await perform_transaction(db, params, background_tasks=background_tasks)
+            else:
+                result = await handler(db, params)
         except PaymeError as exc:
             return JSONResponse({"error": {"code": exc.code, "message": exc.message}, "id": request_id})
 

@@ -2,9 +2,11 @@ import uuid
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
+from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
+from app.modules.audit.repository import create_audit_log
 from app.modules.children.repository import (
     get_child,
     get_group_for_teacher,
@@ -14,8 +16,8 @@ from app.modules.children.repository import (
 )
 from app.modules.invoices.models import Invoice
 from app.modules.invoices.notifications import (
-    notify_invoice_created,
-    notify_invoice_paid,
+    notify_invoice_created_background,
+    notify_invoice_paid_background,
     notify_invoices_created_bulk,
 )
 from app.modules.invoices.repository import (
@@ -57,7 +59,9 @@ async def _teacher_child_ids(db: AsyncSession, *, tenant_id: uuid.UUID, teacher_
     return [c.id for c in children]
 
 
-async def add_invoice(db: AsyncSession, *, tenant_id: uuid.UUID, payload: InvoiceCreate) -> Invoice:
+async def add_invoice(
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: InvoiceCreate, background_tasks: BackgroundTasks
+) -> Invoice:
     child = await get_child(db, tenant_id=tenant_id, child_id=payload.child_id)
     if child is None:
         raise InvoiceError("Bola topilmadi")
@@ -71,7 +75,7 @@ async def add_invoice(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Invoic
         comment=payload.comment,
     )
     await db.commit()
-    await notify_invoice_created(db, invoice=invoice, child=child)
+    background_tasks.add_task(notify_invoice_created_background, invoice_id=invoice.id)
     return invoice
 
 
@@ -98,7 +102,7 @@ async def generate_monthly_invoices(
 
 
 async def cancel_invoice_by_id(
-    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, comment: str
+    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, comment: str, actor_user_id: uuid.UUID
 ) -> Invoice:
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
@@ -109,12 +113,26 @@ async def cancel_invoice_by_id(
         raise InvoiceError("Invoys allaqachon bekor qilingan")
 
     await cancel_invoice(db, invoice=invoice, comment=comment)
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="invoice.cancel",
+        entity_type="invoice",
+        entity_id=invoice.id,
+        details={"comment": comment, "amount": str(invoice.amount), "period": invoice.period},
+    )
     await db.commit()
     return invoice
 
 
 async def update_invoice_amount_by_id(
-    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, amount: Decimal
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+    amount: Decimal,
+    actor_user_id: uuid.UUID,
 ) -> Invoice:
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
@@ -122,22 +140,38 @@ async def update_invoice_amount_by_id(
     if invoice.status != "pending":
         raise InvoiceError("Faqat kutilayotgan invoysning summasini o'zgartirish mumkin")
 
+    old_amount = invoice.amount
     await update_invoice_amount(db, invoice=invoice, amount=amount)
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="invoice.update_amount",
+        entity_type="invoice",
+        entity_id=invoice.id,
+        details={"old_amount": str(old_amount), "new_amount": str(amount)},
+    )
     await db.commit()
     return invoice
 
 
 async def get_invoices_for_claims(
-    db: AsyncSession, *, tenant_id: uuid.UUID, role: str, user_id: uuid.UUID
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    role: str,
+    user_id: uuid.UUID,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Invoice]:
     if role == Role.PARENT.value:
         children = await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
         child_ids = [c.id for c in children]
-        return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids)
+        return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids, limit=limit, offset=offset)
     if role == Role.TEACHER.value:
         child_ids = await _teacher_child_ids(db, tenant_id=tenant_id, teacher_id=user_id)
-        return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids)
-    return await list_invoices(db, tenant_id=tenant_id)
+        return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids, limit=limit, offset=offset)
+    return await list_invoices(db, tenant_id=tenant_id, limit=limit, offset=offset)
 
 
 async def get_invoice_detail(
@@ -209,6 +243,7 @@ async def record_manual_payment(
     method: str,
     note: str | None,
     paid_date: date | None,
+    background_tasks: BackgroundTasks,
 ) -> Invoice:
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
@@ -243,17 +278,31 @@ async def record_manual_payment(
     else:
         invoice.status = "pending_confirmation"
 
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=user_id,
+        action="invoice.record_payment",
+        entity_type="invoice",
+        entity_id=invoice.id,
+        details={"method": method, "resulting_status": invoice.status, "note": note},
+    )
     await db.commit()
 
     if is_admin:
-        child = await get_child(db, tenant_id=tenant_id, child_id=invoice.child_id)
-        if child is not None:
-            await notify_invoice_paid(db, invoice=invoice, child=child, method=method)
+        background_tasks.add_task(notify_invoice_paid_background, invoice_id=invoice.id, method=method)
 
     return invoice
 
 
-async def confirm_manual_payment(db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Invoice:
+async def confirm_manual_payment(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+) -> Invoice:
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
@@ -269,17 +318,24 @@ async def confirm_manual_payment(db: AsyncSession, *, tenant_id: uuid.UUID, invo
         payment.perform_time_ms = _now_ms()
     invoice.status = "paid"
 
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="invoice.confirm_payment",
+        entity_type="invoice",
+        entity_id=invoice.id,
+        details={"method": payment.gateway},
+    )
     await db.commit()
 
-    child = await get_child(db, tenant_id=tenant_id, child_id=invoice.child_id)
-    if child is not None:
-        await notify_invoice_paid(db, invoice=invoice, child=child, method=payment.gateway)
+    background_tasks.add_task(notify_invoice_paid_background, invoice_id=invoice.id, method=payment.gateway)
 
     return invoice
 
 
 async def reject_manual_payment(
-    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, comment: str
+    db: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID, comment: str, actor_user_id: uuid.UUID
 ) -> Invoice:
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
@@ -295,5 +351,14 @@ async def reject_manual_payment(
     payment.review_comment = comment
     invoice.status = "pending"
 
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="invoice.reject_payment",
+        entity_type="invoice",
+        entity_id=invoice.id,
+        details={"comment": comment, "method": payment.gateway},
+    )
     await db.commit()
     return invoice

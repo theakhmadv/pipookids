@@ -1,0 +1,49 @@
+name: Backend tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create backend .env for CI
+        run: |
+          cat > backend/.env <<'EOF'
+          JWT_SECRET_KEY=ci-only-secret-key-not-for-production-use
+          DATABASE_URL=postgresql+asyncpg://pipookids:pipookids@postgres:5432/pipookids
+          REDIS_URL=redis://redis:6379/0
+          EOF
+
+      - name: Build backend image
+        run: docker compose build backend
+
+      - name: Start services
+        run: docker compose up -d postgres redis backend
+
+      - name: Wait for backend to become healthy
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend sog'lom holatga o'tmadi" >&2
+          docker compose logs backend
+          exit 1
+
+      - name: Install test dependencies
+        run: docker compose exec -T backend pip install -r requirements-dev.txt -q
+
+      - name: Run pytest
+        run: docker compose exec -T backend python -m pytest tests/ -q
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs

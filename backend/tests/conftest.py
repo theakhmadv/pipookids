@@ -3,7 +3,9 @@ from datetime import date
 from decimal import Decimal
 
 import psycopg2
+import pytest
 import pytest_asyncio
+from fastapi import BackgroundTasks
 from psycopg2 import errors as pg_errors
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -129,6 +131,11 @@ async def parent_user(db, tenant, child):
     await link_parent(db, parent_id=user.id, child_id=child.id, relation="mother")
     await db.commit()
     return user
+
+
+@pytest.fixture
+def background_tasks() -> BackgroundTasks:
+    return BackgroundTasks()
 
 
 def amount(value: str) -> Decimal:

@@ -32,40 +32,62 @@ async def create_message(
     return message
 
 
-async def list_all_for_tenant(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[Message]:
-    result = await db.execute(
-        select(Message).where(Message.tenant_id == tenant_id).order_by(Message.sent_at.desc())
-    )
+async def list_all_for_tenant(
+    db: AsyncSession, *, tenant_id: uuid.UUID, limit: int | None = None, offset: int = 0
+) -> list[Message]:
+    query = select(Message).where(Message.tenant_id == tenant_id).order_by(Message.sent_at.desc()).offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db.execute(query)
     return list(result.scalars().all())
 
 
 async def list_for_parent(
-    db: AsyncSession, *, tenant_id: uuid.UUID, parent_id: uuid.UUID, group_ids: list[uuid.UUID]
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    parent_id: uuid.UUID,
+    group_ids: list[uuid.UUID],
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Message]:
     conditions = [Message.scope == "tenant", Message.target_user_id == parent_id]
     if group_ids:
         conditions.append(Message.target_group_id.in_(group_ids))
 
-    result = await db.execute(
+    query = (
         select(Message)
         .where(Message.tenant_id == tenant_id, or_(*conditions))
         .order_by(Message.sent_at.desc())
+        .offset(offset)
     )
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db.execute(query)
     return list(result.scalars().all())
 
 
 async def list_for_teacher(
-    db: AsyncSession, *, tenant_id: uuid.UUID, group_id: uuid.UUID | None
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    group_id: uuid.UUID | None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Message]:
     conditions = [Message.scope == "tenant"]
     if group_id is not None:
         conditions.append(Message.target_group_id == group_id)
 
-    result = await db.execute(
+    query = (
         select(Message)
         .where(Message.tenant_id == tenant_id, or_(*conditions))
         .order_by(Message.sent_at.desc())
+        .offset(offset)
     )
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db.execute(query)
     return list(result.scalars().all())
 
 

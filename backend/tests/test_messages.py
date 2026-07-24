@@ -75,3 +75,22 @@ async def test_admin_sees_all_messages(db, tenant, admin_user):
     messages = await get_messages_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id)
     contents = {m.content for m in messages}
     assert "Boshqa guruh" in contents
+
+
+async def test_messages_list_respects_limit(db, tenant, admin_user):
+    for i in range(3):
+        await send_message(
+            db,
+            tenant_id=tenant.id,
+            sender_id=admin_user.id,
+            sender_role="tenant_admin",
+            payload=MessageCreate(scope="tenant", content=f"Xabar {i}"),
+        )
+
+    limited = await get_messages_for_claims(
+        db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id, limit=1
+    )
+    assert len(limited) == 1
+
+    all_messages = await get_messages_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id)
+    assert len(all_messages) == 3

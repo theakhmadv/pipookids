@@ -119,6 +119,20 @@ export function verifyOtp(phone: string, code: string): Promise<TokenResponse> {
   });
 }
 
+export function requestPasswordReset(email: string): Promise<void> {
+  return request<void>("/auth/password-reset/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+  return request<void>("/auth/password-reset/confirm", {
+    method: "POST",
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+}
+
 export function telegramWebAppLogin(initData: string): Promise<TokenResponse> {
   return request<TokenResponse>("/auth/telegram-webapp", {
     method: "POST",
@@ -451,6 +465,21 @@ export interface InvoiceDetailOut extends InvoiceOut {
 
 export function listInvoices(token: string): Promise<InvoiceOut[]> {
   return request<InvoiceOut[]>("/invoices", authed(token));
+}
+
+export interface AuditLogOut {
+  id: string;
+  actor_user_id: string | null;
+  actor_name: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export function listAuditLogs(token: string): Promise<AuditLogOut[]> {
+  return request<AuditLogOut[]>("/audit-logs", authed(token));
 }
 
 export function getInvoice(token: string, invoiceId: string): Promise<InvoiceDetailOut> {

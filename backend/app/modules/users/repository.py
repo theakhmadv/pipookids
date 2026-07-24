@@ -65,11 +65,21 @@ async def create_user(
     return user
 
 
-async def list_by_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, role: str | None = None) -> list[User]:
+async def list_by_tenant(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    role: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[User]:
     query = select(User).where(User.tenant_id == tenant_id)
     if role is not None:
         query = query.where(User.role == role)
-    result = await db.execute(query.order_by(User.role, User.first_name))
+    query = query.order_by(User.role, User.first_name).offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db.execute(query)
     return list(result.scalars().all())
 
 

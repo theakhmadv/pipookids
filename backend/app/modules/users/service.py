@@ -9,9 +9,10 @@ from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.roles import Role
 from app.core.email import send_email
-from app.core.security import create_access_token, create_refresh_token, decode_token, verify_password
+from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.core.telegram import send_telegram_message
 from app.core.telegram_auth import verify_telegram_init_data
+from app.modules.audit.repository import create_audit_log
 from app.modules.children.repository import (
     delete_parent_links_for_parent,
     get_child,
@@ -80,7 +81,9 @@ async def _enforce_request_throttle(scope: str, identifier: str, *, limit: int, 
         raise RateLimitError("Juda ko'p so'rov yuborildi. Iltimos, birozdan so'ng qayta urinib ko'ring.")
 
 
-async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest) -> User:
+async def create_teacher(
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest, actor_user_id: uuid.UUID
+) -> User:
     phone = normalize_phone(payload.phone)
     if await get_by_phone(db, phone) is not None:
         raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
@@ -105,11 +108,22 @@ async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Tea
     if payload.group_id is not None:
         await set_group_teacher(db, group=group, teacher_id=teacher.id)
 
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="user.create_teacher",
+        entity_type="user",
+        entity_id=teacher.id,
+        details={"first_name": teacher.first_name, "last_name": teacher.last_name},
+    )
     await db.commit()
     return teacher
 
 
-async def create_parent(db: AsyncSession, *, tenant_id: uuid.UUID, payload: ParentCreateRequest) -> User:
+async def create_parent(
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: ParentCreateRequest, actor_user_id: uuid.UUID
+) -> User:
     phone = normalize_phone(payload.phone)
     if await get_by_phone(db, phone) is not None:
         raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
@@ -136,6 +150,15 @@ async def create_parent(db: AsyncSession, *, tenant_id: uuid.UUID, payload: Pare
 
     await link_parent(db, parent_id=parent.id, child_id=payload.child_id, relation=payload.relation)
 
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="user.create_parent",
+        entity_type="user",
+        entity_id=parent.id,
+        details={"first_name": parent.first_name, "last_name": parent.last_name, "child_id": str(payload.child_id)},
+    )
     await db.commit()
     return parent
 
@@ -220,6 +243,59 @@ async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
         raise AuthError("Foydalanuvchi topilmadi")
 
     return _issue_tokens(user)["access_token"]
+
+
+PASSWORD_RESET_KEY_PREFIX = "password_reset:"
+PASSWORD_RESET_EXPIRE_MINUTES = 30
+PASSWORD_RESET_REQUEST_LIMIT = 3
+PASSWORD_RESET_REQUEST_WINDOW_SECONDS = 10 * 60
+
+
+async def request_password_reset(db: AsyncSession, *, email: str) -> None:
+    await _enforce_request_throttle(
+        "password_reset",
+        email,
+        limit=PASSWORD_RESET_REQUEST_LIMIT,
+        window_seconds=PASSWORD_RESET_REQUEST_WINDOW_SECONDS,
+    )
+
+    user = await get_by_email(db, email)
+    if user is None or user.password_hash is None or user.email is None:
+        # Email mavjudligini oshkor qilmaslik uchun jim qolamiz
+        return
+
+    token = secrets.token_urlsafe(32)
+    await redis_client.set(
+        f"{PASSWORD_RESET_KEY_PREFIX}{token}", str(user.id), ex=PASSWORD_RESET_EXPIRE_MINUTES * 60
+    )
+
+    reset_url = f"{settings.frontend_base_url}/reset-password?token={token}"
+    await send_email(
+        user.email,
+        "PipooKids: parolni tiklash",
+        "<p>Parolni tiklash uchun quyidagi havolaga o'ting:</p>"
+        f'<p><a href="{reset_url}">{reset_url}</a></p>'
+        f"<p>Havola {PASSWORD_RESET_EXPIRE_MINUTES} daqiqa amal qiladi. "
+        "Agar buni siz so'ramagan bo'lsangiz, xatni e'tiborsiz qoldiring.</p>",
+    )
+
+
+async def confirm_password_reset(db: AsyncSession, *, token: str, new_password: str) -> None:
+    key = f"{PASSWORD_RESET_KEY_PREFIX}{token}"
+    user_id = await redis_client.get(key)
+    if user_id is None:
+        raise AuthError("Havola yaroqsiz yoki muddati o'tgan")
+
+    user = await get_by_id(db, uuid.UUID(user_id))
+    if user is None:
+        raise AuthError("Havola yaroqsiz yoki muddati o'tgan")
+
+    await update_user(db, user=user, password_hash=hash_password(new_password))
+    await db.commit()
+
+    await redis_client.delete(key)
+    if user.email is not None:
+        await _clear_attempts("password", user.email)
 
 
 OTP_KEY_PREFIX = "otp:"
@@ -336,7 +412,7 @@ async def get_user_detail(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uu
 
 
 async def update_user_detail(
-    db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.UUID, payload: UserUpdate
+    db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.UUID, payload: UserUpdate, actor_user_id: uuid.UUID
 ) -> UserDetailOut:
     user = await get_by_id(db, user_id)
     if user is None or user.tenant_id != tenant_id:
@@ -368,11 +444,22 @@ async def update_user_detail(
                 raise UserCreateError("Guruh topilmadi")
             await set_group_teacher(db, group=new_group, teacher_id=user.id)
 
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="user.update",
+        entity_type="user",
+        entity_id=user.id,
+        details={k: str(v) for k, v in updates.items()},
+    )
     await db.commit()
     return await get_user_detail(db, tenant_id=tenant_id, user_id=user_id)
 
 
-async def remove_user(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.UUID) -> None:
+async def remove_user(
+    db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.UUID, actor_user_id: uuid.UUID
+) -> None:
     user = await get_by_id(db, user_id)
     if user is None or user.tenant_id != tenant_id:
         raise UserDetailError("Foydalanuvchi topilmadi")
@@ -384,8 +471,19 @@ async def remove_user(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uuid.U
     elif user.role == Role.PARENT.value:
         await delete_parent_links_for_parent(db, parent_id=user.id)
 
+    user_name = {"first_name": user.first_name, "last_name": user.last_name, "role": user.role}
+
     try:
         await delete_user(db, user=user)
+        await create_audit_log(
+            db,
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action="user.delete",
+            entity_type="user",
+            entity_id=user_id,
+            details=user_name,
+        )
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

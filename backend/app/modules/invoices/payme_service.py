@@ -3,6 +3,7 @@ import time
 import uuid
 from decimal import Decimal
 
+from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -153,7 +154,7 @@ async def create_transaction(db: AsyncSession, params: dict) -> dict:
     return {"create_time": now, "transaction": str(payment.id), "state": 1}
 
 
-async def perform_transaction(db: AsyncSession, params: dict) -> dict:
+async def perform_transaction(db: AsyncSession, params: dict, *, background_tasks: BackgroundTasks) -> dict:
     payment = await get_payment_by_idempotency_key(db, idempotency_key=params.get("id"))
     if payment is None:
         raise PaymeError(
@@ -183,12 +184,9 @@ async def perform_transaction(db: AsyncSession, params: dict) -> dict:
     await db.commit()
 
     if invoice is not None:
-        from app.modules.children.repository import get_child
-        from app.modules.invoices.notifications import notify_invoice_paid
+        from app.modules.invoices.notifications import notify_invoice_paid_background
 
-        child = await get_child(db, tenant_id=invoice.tenant_id, child_id=invoice.child_id)
-        if child is not None:
-            await notify_invoice_paid(db, invoice=invoice, child=child, method="payme")
+        background_tasks.add_task(notify_invoice_paid_background, invoice_id=invoice.id, method="payme")
 
     return {"transaction": str(payment.id), "perform_time": now, "state": 2}
 

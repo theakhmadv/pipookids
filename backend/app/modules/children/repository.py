@@ -76,24 +76,41 @@ async def get_child(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UU
 
 
 async def list_children(
-    db: AsyncSession, *, tenant_id: uuid.UUID, group_id: uuid.UUID | None = None
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    group_id: uuid.UUID | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Child]:
     query = select(Child).where(Child.tenant_id == tenant_id)
     if group_id is not None:
         query = query.where(Child.group_id == group_id)
-    result = await db.execute(query.order_by(Child.first_name, Child.last_name))
+    query = query.order_by(Child.first_name, Child.last_name).offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db.execute(query)
     return list(result.scalars().all())
 
 
 async def list_children_for_parent(
-    db: AsyncSession, *, tenant_id: uuid.UUID, parent_id: uuid.UUID
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    parent_id: uuid.UUID,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Child]:
-    result = await db.execute(
+    query = (
         select(Child)
         .join(ParentChild, ParentChild.child_id == Child.id)
         .where(Child.tenant_id == tenant_id, ParentChild.parent_id == parent_id)
         .order_by(Child.first_name, Child.last_name)
+        .offset(offset)
     )
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db.execute(query)
     return list(result.scalars().all())
 
 

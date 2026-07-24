@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/invoices", label: "To'lovlar", roles: ["tenant_admin", "teacher", "parent"] },
   { href: "/staff", label: "Xodimlar", roles: ["tenant_admin"] },
   { href: "/parents", label: "Ota-onalar", roles: ["tenant_admin"] },
+  { href: "/audit-logs", label: "Tarix", roles: ["tenant_admin"] },
 ];
 
 export function AppHeader({ active, role }: { active?: string; role?: string }) {

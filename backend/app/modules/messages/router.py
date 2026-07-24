@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -44,6 +44,8 @@ async def create_message_route(
 
 @router.get("/messages", response_model=list[MessageOut])
 async def list_messages_route(
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> list[MessageOut]:
@@ -52,6 +54,8 @@ async def list_messages_route(
         tenant_id=_require_tenant(claims.get("tenant_id")),
         role=claims["role"],
         user_id=uuid.UUID(claims["sub"]),
+        limit=limit,
+        offset=offset,
     )
 
 

@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -49,11 +49,14 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 )
 async def create_invoice_route(
     payload: InvoiceCreate,
+    background_tasks: BackgroundTasks,
     tenant_id: str | None = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> InvoiceOut:
     try:
-        return await add_invoice(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+        return await add_invoice(
+            db, tenant_id=_require_tenant(tenant_id), payload=payload, background_tasks=background_tasks
+        )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -77,13 +80,18 @@ async def generate_invoices_route(
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
 async def list_invoices_route(
-    claims: dict = Depends(get_current_claims), db: AsyncSession = Depends(get_db)
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
 ) -> list[InvoiceOut]:
     return await get_invoices_for_claims(
         db,
         tenant_id=_require_tenant(claims.get("tenant_id")),
         role=claims["role"],
         user_id=uuid.UUID(claims["sub"]),
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -117,12 +125,16 @@ async def get_invoice_route(
 async def cancel_invoice_route(
     invoice_id: uuid.UUID,
     payload: InvoiceCancelRequest,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> InvoiceOut:
     try:
         return await cancel_invoice_by_id(
-            db, tenant_id=_require_tenant(tenant_id), invoice_id=invoice_id, comment=payload.comment
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            invoice_id=invoice_id,
+            comment=payload.comment,
+            actor_user_id=uuid.UUID(claims["sub"]),
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -136,12 +148,16 @@ async def cancel_invoice_route(
 async def update_invoice_amount_route(
     invoice_id: uuid.UUID,
     payload: InvoiceUpdateAmountRequest,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> InvoiceOut:
     try:
         return await update_invoice_amount_by_id(
-            db, tenant_id=_require_tenant(tenant_id), invoice_id=invoice_id, amount=payload.amount
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            invoice_id=invoice_id,
+            amount=payload.amount,
+            actor_user_id=uuid.UUID(claims["sub"]),
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -155,6 +171,7 @@ async def update_invoice_amount_route(
 async def record_manual_payment_route(
     invoice_id: uuid.UUID,
     payload: RecordManualPaymentRequest,
+    background_tasks: BackgroundTasks,
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> InvoiceOut:
@@ -168,6 +185,7 @@ async def record_manual_payment_route(
             method=payload.method,
             note=payload.note,
             paid_date=payload.paid_date,
+            background_tasks=background_tasks,
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -180,11 +198,18 @@ async def record_manual_payment_route(
 )
 async def confirm_manual_payment_route(
     invoice_id: uuid.UUID,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    background_tasks: BackgroundTasks,
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> InvoiceOut:
     try:
-        return await confirm_manual_payment(db, tenant_id=_require_tenant(tenant_id), invoice_id=invoice_id)
+        return await confirm_manual_payment(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            invoice_id=invoice_id,
+            actor_user_id=uuid.UUID(claims["sub"]),
+            background_tasks=background_tasks,
+        )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -197,12 +222,16 @@ async def confirm_manual_payment_route(
 async def reject_manual_payment_route(
     invoice_id: uuid.UUID,
     payload: RejectPaymentRequest,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> InvoiceOut:
     try:
         return await reject_manual_payment(
-            db, tenant_id=_require_tenant(tenant_id), invoice_id=invoice_id, comment=payload.comment
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            invoice_id=invoice_id,
+            comment=payload.comment,
+            actor_user_id=uuid.UUID(claims["sub"]),
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

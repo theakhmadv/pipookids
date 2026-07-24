@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -15,6 +15,8 @@ from app.modules.users.schemas import (
     OtpRequestRequest,
     OtpVerifyRequest,
     ParentCreateRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     RefreshRequest,
     TeacherCreateRequest,
     TelegramWebAppAuthRequest,
@@ -29,6 +31,7 @@ from app.modules.users.service import (
     UserCreateError,
     UserDetailError,
     authenticate_telegram_webapp,
+    confirm_password_reset,
     create_parent,
     create_teacher,
     get_user_detail,
@@ -36,6 +39,7 @@ from app.modules.users.service import (
     refresh_access_token,
     remove_user,
     request_otp,
+    request_password_reset,
     update_user_detail,
     verify_login_code,
     verify_otp,
@@ -103,6 +107,26 @@ async def otp_verify_route(payload: OtpVerifyRequest, db: AsyncSession = Depends
     return TokenResponse(**tokens)
 
 
+@router.post("/password-reset/request", status_code=status.HTTP_204_NO_CONTENT)
+async def password_reset_request_route(
+    payload: PasswordResetRequest, db: AsyncSession = Depends(get_db)
+) -> None:
+    try:
+        await request_password_reset(db, email=payload.email)
+    except RateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def password_reset_confirm_route(
+    payload: PasswordResetConfirm, db: AsyncSession = Depends(get_db)
+) -> None:
+    try:
+        await confirm_password_reset(db, token=payload.token, new_password=payload.new_password)
+    except AuthError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.post("/telegram-webapp", response_model=TokenResponse)
 async def telegram_webapp_route(
     payload: TelegramWebAppAuthRequest, db: AsyncSession = Depends(get_db)
@@ -132,11 +156,16 @@ async def me_route(
 )
 async def create_teacher_route(
     payload: TeacherCreateRequest,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> UserOut:
     try:
-        return await create_teacher(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+        return await create_teacher(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
     except UserCreateError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
@@ -149,11 +178,16 @@ async def create_teacher_route(
 )
 async def create_parent_route(
     payload: ParentCreateRequest,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> UserOut:
     try:
-        return await create_parent(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+        return await create_parent(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
     except UserCreateError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
@@ -165,12 +199,14 @@ async def create_parent_route(
 )
 async def list_users_route(
     role: str | None = None,
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     tenant_id: str | None = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> list[UserOut]:
     if tenant_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
-    return await list_by_tenant(db, tenant_id=uuid.UUID(tenant_id), role=role)
+    return await list_by_tenant(db, tenant_id=uuid.UUID(tenant_id), role=role, limit=limit, offset=offset)
 
 
 @users_router.get(
@@ -197,12 +233,16 @@ async def get_user_route(
 async def update_user_route(
     user_id: uuid.UUID,
     payload: UserUpdate,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> UserDetailOut:
     try:
         return await update_user_detail(
-            db, tenant_id=_require_tenant(tenant_id), user_id=user_id, payload=payload
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            user_id=user_id,
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
         )
     except UserDetailError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -218,12 +258,16 @@ async def update_user_route(
 async def delete_user_route(
     user_id: uuid.UUID,
     claims: dict = Depends(get_current_claims),
-    tenant_id: str | None = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     if str(user_id) == claims["sub"]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="O'zingizni o'chira olmaysiz")
     try:
-        await remove_user(db, tenant_id=_require_tenant(tenant_id), user_id=user_id)
+        await remove_user(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            user_id=user_id,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
     except UserDetailError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

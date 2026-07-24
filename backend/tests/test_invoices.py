@@ -7,6 +7,7 @@ from app.modules.invoices.service import (
     cancel_invoice_by_id,
     confirm_manual_payment,
     generate_monthly_invoices,
+    get_invoices_for_claims,
     record_manual_payment,
     reject_manual_payment,
     update_invoice_amount_by_id,
@@ -15,16 +16,17 @@ from app.modules.invoices.repository import list_payments_for_invoice
 from tests.conftest import TODAY, amount
 
 
-async def _create_invoice(db, *, tenant, child, period="2026-01", value="100000"):
+async def _create_invoice(db, *, tenant, child, background_tasks, period="2026-01", value="100000"):
     return await add_invoice(
         db,
         tenant_id=tenant.id,
         payload=InvoiceCreate(child_id=child.id, period=period, amount=amount(value)),
+        background_tasks=background_tasks,
     )
 
 
-async def test_new_invoice_is_pending(db, tenant, child):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+async def test_new_invoice_is_pending(db, tenant, child, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
     assert invoice.status == "pending"
     assert invoice.amount == amount("100000")
 
@@ -40,22 +42,28 @@ async def test_generate_monthly_invoices_creates_one_per_child_in_group(db, tena
     assert created[0].status == "pending"
 
 
-async def test_cancel_pending_invoice_succeeds(db, tenant, child):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
-    cancelled = await cancel_invoice_by_id(db, tenant_id=tenant.id, invoice_id=invoice.id, comment="sabab")
+async def test_cancel_pending_invoice_succeeds(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    cancelled = await cancel_invoice_by_id(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, comment="sabab", actor_user_id=admin_user.id
+    )
     assert cancelled.status == "cancelled"
     assert cancelled.cancel_comment == "sabab"
 
 
-async def test_cancel_already_cancelled_invoice_fails(db, tenant, child):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
-    await cancel_invoice_by_id(db, tenant_id=tenant.id, invoice_id=invoice.id, comment="birinchi")
+async def test_cancel_already_cancelled_invoice_fails(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    await cancel_invoice_by_id(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, comment="birinchi", actor_user_id=admin_user.id
+    )
     with pytest.raises(InvoiceError):
-        await cancel_invoice_by_id(db, tenant_id=tenant.id, invoice_id=invoice.id, comment="ikkinchi")
+        await cancel_invoice_by_id(
+            db, tenant_id=tenant.id, invoice_id=invoice.id, comment="ikkinchi", actor_user_id=admin_user.id
+        )
 
 
-async def test_cancel_paid_invoice_fails(db, tenant, child, admin_user):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+async def test_cancel_paid_invoice_fails(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
     await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -65,14 +73,19 @@ async def test_cancel_paid_invoice_fails(db, tenant, child, admin_user):
         method="cash",
         note=None,
         paid_date=None,
+        background_tasks=background_tasks,
     )
     with pytest.raises(InvoiceError):
-        await cancel_invoice_by_id(db, tenant_id=tenant.id, invoice_id=invoice.id, comment="kech")
+        await cancel_invoice_by_id(
+            db, tenant_id=tenant.id, invoice_id=invoice.id, comment="kech", actor_user_id=admin_user.id
+        )
 
 
-async def test_update_amount_only_allowed_while_pending(db, tenant, child, admin_user):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
-    updated = await update_invoice_amount_by_id(db, tenant_id=tenant.id, invoice_id=invoice.id, amount=amount("150000"))
+async def test_update_amount_only_allowed_while_pending(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    updated = await update_invoice_amount_by_id(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, amount=amount("150000"), actor_user_id=admin_user.id
+    )
     assert updated.amount == amount("150000")
 
     await record_manual_payment(
@@ -84,13 +97,16 @@ async def test_update_amount_only_allowed_while_pending(db, tenant, child, admin
         method="cash",
         note=None,
         paid_date=None,
+        background_tasks=background_tasks,
     )
     with pytest.raises(InvoiceError):
-        await update_invoice_amount_by_id(db, tenant_id=tenant.id, invoice_id=invoice.id, amount=amount("999"))
+        await update_invoice_amount_by_id(
+            db, tenant_id=tenant.id, invoice_id=invoice.id, amount=amount("999"), actor_user_id=admin_user.id
+        )
 
 
-async def test_admin_manual_payment_is_paid_immediately(db, tenant, child, admin_user):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+async def test_admin_manual_payment_is_paid_immediately(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
     result = await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -100,6 +116,7 @@ async def test_admin_manual_payment_is_paid_immediately(db, tenant, child, admin
         method="cash",
         note="qo'lda",
         paid_date=None,
+        background_tasks=background_tasks,
     )
     assert result.status == "paid"
 
@@ -109,8 +126,8 @@ async def test_admin_manual_payment_is_paid_immediately(db, tenant, child, admin
     assert payments[0].perform_time_ms is not None
 
 
-async def test_teacher_manual_payment_awaits_confirmation(db, tenant, child, teacher_user):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+async def test_teacher_manual_payment_awaits_confirmation(db, tenant, child, teacher_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
     result = await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -120,6 +137,7 @@ async def test_teacher_manual_payment_awaits_confirmation(db, tenant, child, tea
         method="cash",
         note=None,
         paid_date=None,
+        background_tasks=background_tasks,
     )
     assert result.status == "pending_confirmation"
 
@@ -127,11 +145,11 @@ async def test_teacher_manual_payment_awaits_confirmation(db, tenant, child, tea
     assert payments[0].status == "pending_review"
 
 
-async def test_teacher_cannot_record_payment_for_child_outside_their_group(db, tenant, child):
+async def test_teacher_cannot_record_payment_for_child_outside_their_group(db, tenant, child, background_tasks):
     from tests.conftest import make_user
 
     other_teacher = await make_user(db, tenant_id=tenant.id, role="teacher", phone="998901000001")
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
 
     with pytest.raises(InvoiceError):
         await record_manual_payment(
@@ -143,11 +161,12 @@ async def test_teacher_cannot_record_payment_for_child_outside_their_group(db, t
             method="cash",
             note=None,
             paid_date=None,
+            background_tasks=background_tasks,
         )
 
 
-async def test_confirm_manual_payment_transitions_to_paid(db, tenant, child, teacher_user):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+async def test_confirm_manual_payment_transitions_to_paid(db, tenant, child, teacher_user, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
     await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -157,23 +176,36 @@ async def test_confirm_manual_payment_transitions_to_paid(db, tenant, child, tea
         method="cash",
         note=None,
         paid_date=None,
+        background_tasks=background_tasks,
     )
 
-    confirmed = await confirm_manual_payment(db, tenant_id=tenant.id, invoice_id=invoice.id)
+    confirmed = await confirm_manual_payment(
+        db,
+        tenant_id=tenant.id,
+        invoice_id=invoice.id,
+        actor_user_id=admin_user.id,
+        background_tasks=background_tasks,
+    )
     assert confirmed.status == "paid"
 
     payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
     assert payments[0].status == "paid"
 
 
-async def test_confirm_manual_payment_fails_when_not_pending_confirmation(db, tenant, child):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+async def test_confirm_manual_payment_fails_when_not_pending_confirmation(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
     with pytest.raises(InvoiceError):
-        await confirm_manual_payment(db, tenant_id=tenant.id, invoice_id=invoice.id)
+        await confirm_manual_payment(
+            db,
+            tenant_id=tenant.id,
+            invoice_id=invoice.id,
+            actor_user_id=admin_user.id,
+            background_tasks=background_tasks,
+        )
 
 
-async def test_reject_manual_payment_returns_invoice_to_pending(db, tenant, child, teacher_user):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
+async def test_reject_manual_payment_returns_invoice_to_pending(db, tenant, child, teacher_user, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
     await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -183,10 +215,11 @@ async def test_reject_manual_payment_returns_invoice_to_pending(db, tenant, chil
         method="cash",
         note=None,
         paid_date=None,
+        background_tasks=background_tasks,
     )
 
     rejected = await reject_manual_payment(
-        db, tenant_id=tenant.id, invoice_id=invoice.id, comment="notogri"
+        db, tenant_id=tenant.id, invoice_id=invoice.id, comment="notogri", actor_user_id=admin_user.id
     )
     assert rejected.status == "pending"
 
@@ -195,9 +228,22 @@ async def test_reject_manual_payment_returns_invoice_to_pending(db, tenant, chil
     assert payments[0].review_comment == "notogri"
 
 
-async def test_record_manual_payment_fails_when_invoice_not_pending(db, tenant, child, admin_user):
-    invoice = await _create_invoice(db, tenant=tenant, child=child)
-    await cancel_invoice_by_id(db, tenant_id=tenant.id, invoice_id=invoice.id, comment="bekor")
+async def test_invoices_list_respects_limit(db, tenant, child, admin_user, background_tasks):
+    for period in ("2026-01", "2026-02", "2026-03"):
+        await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks, period=period)
+
+    limited = await get_invoices_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id, limit=1)
+    assert len(limited) == 1
+
+    all_invoices = await get_invoices_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id)
+    assert len(all_invoices) == 3
+
+
+async def test_record_manual_payment_fails_when_invoice_not_pending(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    await cancel_invoice_by_id(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, comment="bekor", actor_user_id=admin_user.id
+    )
 
     with pytest.raises(InvoiceError):
         await record_manual_payment(
@@ -209,4 +255,5 @@ async def test_record_manual_payment_fails_when_invoice_not_pending(db, tenant, 
             method="cash",
             note=None,
             paid_date=None,
+            background_tasks=background_tasks,
         )

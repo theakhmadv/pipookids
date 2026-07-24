@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -70,11 +70,16 @@ async def list_groups_route(
 )
 async def create_child_route(
     payload: ChildCreate,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> ChildOut:
     try:
-        return await add_child(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+        return await add_child(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
     except ChildrenError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -82,6 +87,8 @@ async def create_child_route(
 @router.get("/children", response_model=list[ChildOut])
 async def list_children_route(
     group_id: uuid.UUID | None = None,
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> list[ChildOut]:
@@ -92,6 +99,8 @@ async def list_children_route(
         role=claims["role"],
         user_id=uuid.UUID(claims["sub"]),
         group_id=group_id,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -121,12 +130,16 @@ async def get_child_route(
 async def update_child_route(
     child_id: uuid.UUID,
     payload: ChildUpdate,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> ChildDetailOut:
     try:
         return await update_child_detail(
-            db, tenant_id=_require_tenant(tenant_id), child_id=child_id, payload=payload
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            child_id=child_id,
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
         )
     except ChildrenError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -139,11 +152,16 @@ async def update_child_route(
 )
 async def delete_child_route(
     child_id: uuid.UUID,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     try:
-        await remove_child(db, tenant_id=_require_tenant(tenant_id), child_id=child_id)
+        await remove_child(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            child_id=child_id,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
     except ChildrenError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

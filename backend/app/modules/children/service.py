@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
 from app.modules.attendance.repository import delete_attendance_for_child
+from app.modules.audit.repository import create_audit_log
 from app.modules.children.models import Child, Group
 from app.modules.children.repository import (
     create_child,
@@ -40,7 +41,9 @@ async def get_groups(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[Group]:
     return await list_groups(db, tenant_id=tenant_id)
 
 
-async def add_child(db: AsyncSession, *, tenant_id: uuid.UUID, payload: ChildCreate) -> Child:
+async def add_child(
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: ChildCreate, actor_user_id: uuid.UUID
+) -> Child:
     if payload.group_id is not None:
         group = await get_group(db, tenant_id=tenant_id, group_id=payload.group_id)
         if group is None:
@@ -57,21 +60,37 @@ async def add_child(db: AsyncSession, *, tenant_id: uuid.UUID, payload: ChildCre
         pinfl=payload.pinfl,
         group_id=payload.group_id,
     )
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="child.create",
+        entity_type="child",
+        entity_id=child.id,
+        details={"first_name": child.first_name, "last_name": child.last_name},
+    )
     await db.commit()
     return child
 
 
 async def get_children_for_claims(
-    db: AsyncSession, *, tenant_id: uuid.UUID, role: str, user_id: uuid.UUID, group_id: uuid.UUID | None
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    role: str,
+    user_id: uuid.UUID,
+    group_id: uuid.UUID | None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Child]:
     if role == Role.PARENT.value:
-        return await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
+        return await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id, limit=limit, offset=offset)
     if role == Role.TEACHER.value:
         group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
         if group is None:
             return []
-        return await list_children(db, tenant_id=tenant_id, group_id=group.id)
-    return await list_children(db, tenant_id=tenant_id, group_id=group_id)
+        return await list_children(db, tenant_id=tenant_id, group_id=group.id, limit=limit, offset=offset)
+    return await list_children(db, tenant_id=tenant_id, group_id=group_id, limit=limit, offset=offset)
 
 
 async def get_child_detail(
@@ -114,7 +133,7 @@ async def get_child_detail(
 
 
 async def update_child_detail(
-    db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, payload: ChildUpdate
+    db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, payload: ChildUpdate, actor_user_id: uuid.UUID
 ) -> ChildDetailOut:
     child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
     if child is None:
@@ -127,22 +146,44 @@ async def update_child_detail(
             raise ChildrenError("Guruh topilmadi")
 
     await update_child(db, child=child, **updates)
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="child.update",
+        entity_type="child",
+        entity_id=child.id,
+        details={k: str(v) for k, v in updates.items()},
+    )
     await db.commit()
     return await get_child_detail(
         db, tenant_id=tenant_id, child_id=child_id, role=Role.TENANT_ADMIN.value, user_id=child_id
     )
 
 
-async def remove_child(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID) -> None:
+async def remove_child(
+    db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, actor_user_id: uuid.UUID
+) -> None:
     child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
     if child is None:
         raise ChildrenError("Bola topilmadi")
+
+    child_name = {"first_name": child.first_name, "last_name": child.last_name}
 
     await delete_parent_links_for_child(db, child_id=child_id)
     await delete_attendance_for_child(db, child_id=child_id)
 
     try:
         await delete_child(db, child=child)
+        await create_audit_log(
+            db,
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action="child.delete",
+            entity_type="child",
+            entity_id=child_id,
+            details=child_name,
+        )
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
