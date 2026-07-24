@@ -11,8 +11,10 @@ import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   ApiError,
+  type ChildDetailOut,
   type ChildOut,
   type GroupOut,
+  type InvoiceOut,
   createChild,
   createGroup,
   createParent,
@@ -21,11 +23,28 @@ import {
   linkParent,
   listChildren,
   listGroups,
+  listInvoices,
   updateChild,
 } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
 type Tab = "all" | "active" | "inactive";
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: "Kutilmoqda",
+  pending_confirmation: "Tasdiqlanishi kutilmoqda",
+  paid: "To'langan",
+  cancelled: "Bekor qilingan",
+};
+
+const EMPTY_EDIT_FORM = {
+  first_name: "",
+  last_name: "",
+  birth_date: "",
+  birth_certificate_number: "",
+  pinfl: "",
+  group_id: "",
+};
 
 export default function ChildrenPage() {
   const router = useRouter();
@@ -68,6 +87,13 @@ export default function ChildrenPage() {
   const [showChildPanel, setShowChildPanel] = useState(false);
   const [showParentPanel, setShowParentPanel] = useState(false);
   const [showLinkPanel, setShowLinkPanel] = useState(false);
+
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ChildDetailOut | null>(null);
+  const [detailInvoices, setDetailInvoices] = useState<InvoiceOut[]>([]);
+  const [editMode, setEditMode] = useState(false);
+  const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM);
+  const [saving, setSaving] = useState(false);
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -115,7 +141,8 @@ export default function ChildrenPage() {
     if (!token) return;
     setError(null);
     try {
-      await updateChild(token, id, { is_active: nextActive });
+      const updated = await updateChild(token, id, { is_active: nextActive });
+      if (detailId === id) setDetail(updated);
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Holatni o'zgartirishda xatolik");
@@ -129,9 +156,71 @@ export default function ChildrenPage() {
     try {
       await deleteChild(token, id);
       setNotice("Bola o'chirildi");
+      if (detailId === id) closeDetail();
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
+    }
+  }
+
+  async function openDetail(id: string) {
+    if (!token) return;
+    setDetailId(id);
+    setEditMode(false);
+    setDetail(null);
+    setDetailInvoices([]);
+    try {
+      const [childData, invoicesData] = await Promise.all([getChild(token, id), listInvoices(token)]);
+      setDetail(childData);
+      setDetailInvoices(invoicesData.filter((inv) => inv.child_id === id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
+      setDetailId(null);
+    }
+  }
+
+  function closeDetail() {
+    setDetailId(null);
+    setDetail(null);
+    setDetailInvoices([]);
+    setEditMode(false);
+  }
+
+  function startEdit() {
+    if (!detail) return;
+    setEditForm({
+      first_name: detail.first_name,
+      last_name: detail.last_name,
+      birth_date: detail.birth_date ?? "",
+      birth_certificate_number: detail.birth_certificate_number ?? "",
+      pinfl: detail.pinfl ?? "",
+      group_id: detail.group_id ?? "",
+    });
+    setEditMode(true);
+  }
+
+  async function handleEditSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !detailId) return;
+    setError(null);
+    setSaving(true);
+    try {
+      const updated = await updateChild(token, detailId, {
+        first_name: editForm.first_name,
+        last_name: editForm.last_name,
+        birth_date: editForm.birth_date || null,
+        birth_certificate_number: editForm.birth_certificate_number || null,
+        pinfl: editForm.pinfl || null,
+        group_id: editForm.group_id || null,
+      });
+      setDetail(updated);
+      setEditMode(false);
+      setNotice("Ma'lumotlar yangilandi");
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Yangilashda xatolik");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -358,7 +447,7 @@ export default function ChildrenPage() {
                     {isAdmin ? (
                       <RowActionsMenu
                         actions={[
-                          { label: "Ko'rish", onClick: () => router.push(`/children/${c.id}`) },
+                          { label: "Ko'rish", onClick: () => openDetail(c.id) },
                           {
                             label: c.is_active ? "Nofaol qilish" : "Faol qilish",
                             onClick: () => toggleActive(c.id, !c.is_active),
@@ -367,7 +456,7 @@ export default function ChildrenPage() {
                         ]}
                       />
                     ) : (
-                      <RowActionsMenu actions={[{ label: "Ko'rish", onClick: () => router.push(`/children/${c.id}`) }]} />
+                      <RowActionsMenu actions={[{ label: "Ko'rish", onClick: () => openDetail(c.id) }]} />
                     )}
                   </td>
                 </tr>
@@ -640,6 +729,197 @@ export default function ChildrenPage() {
           </div>
         </form>
       </SidePanel>
+
+      {/* Detail / edit panel */}
+      <SidePanel open={detailId !== null} onClose={closeDetail} title={editMode ? "Bolani tahrirlash" : "Bola ma'lumotlari"}>
+        {!detail ? (
+          <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
+        ) : editMode ? (
+          <form onSubmit={handleEditSubmit} className="flex flex-col gap-4">
+            <Field label="Ismi" required>
+              <input
+                required
+                value={editForm.first_name}
+                onChange={(e) => setEditForm({ ...editForm, first_name: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Familyasi" required>
+              <input
+                required
+                value={editForm.last_name}
+                onChange={(e) => setEditForm({ ...editForm, last_name: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Tug'ilgan sana">
+              <input
+                type="date"
+                value={editForm.birth_date}
+                onChange={(e) => setEditForm({ ...editForm, birth_date: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Guvohnoma raqami">
+              <input
+                value={editForm.birth_certificate_number}
+                onChange={(e) => setEditForm({ ...editForm, birth_certificate_number: e.target.value.toUpperCase() })}
+                placeholder="I-SR1234567"
+                className={inputClass}
+              />
+            </Field>
+            <Field label="PINFIL">
+              <input
+                value={editForm.pinfl}
+                onChange={(e) => setEditForm({ ...editForm, pinfl: e.target.value.replace(/\D/g, "") })}
+                maxLength={14}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Guruh">
+              <select
+                value={editForm.group_id}
+                onChange={(e) => setEditForm({ ...editForm, group_id: e.target.value })}
+                className={inputClass}
+              >
+                <option value="">Guruhsiz</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="mt-2 flex gap-2">
+              <button
+                disabled={saving}
+                className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+              >
+                Saqlash
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditMode(false)}
+                className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              >
+                Bekor qilish
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="flex flex-col gap-3">
+              <DetailRow label="F.I.Sh." value={`${detail.first_name} ${detail.last_name}`} />
+              <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
+              <DetailRow label="Tug'ilgan sana" value={detail.birth_date ?? "—"} />
+              <DetailRow label="Guruh" value={detail.group_name ?? "—"} />
+              <DetailRow label="Guvohnoma raqami" value={detail.birth_certificate_number ?? "—"} />
+              <DetailRow label="PINFIL" value={detail.pinfl ?? "—"} />
+              <DetailRow label="Holat" value={detail.is_active ? "Faol" : "Nofaol"} />
+            </div>
+
+            <div className="mt-6 border-t border-[var(--color-panel-border)] pt-4 dark:border-zinc-800">
+              <h3 className="text-sm font-medium text-black dark:text-white">Ota-onalar</h3>
+              <ul className="mt-3 flex flex-col gap-1">
+                {detail.parents.map((p) => (
+                  <li
+                    key={p.id}
+                    onClick={isAdmin ? () => router.push(`/staff/${p.id}`) : undefined}
+                    className={`flex justify-between rounded-lg px-2 py-1.5 text-sm ${
+                      isAdmin ? "cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900" : ""
+                    }`}
+                  >
+                    <span className="text-black dark:text-zinc-100">
+                      {p.first_name} {p.last_name}
+                      {p.relation && (
+                        <span className="ml-2 text-xs text-[var(--color-muted)]">
+                          ({p.relation === "father" ? "Otasi" : "Onasi"})
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[var(--color-muted)]">{p.phone ?? "—"}</span>
+                  </li>
+                ))}
+                {detail.parents.length === 0 && (
+                  <li className="px-2 py-1.5 text-sm text-[var(--color-muted)]">Bog&apos;langan ota-ona yo&apos;q</li>
+                )}
+              </ul>
+            </div>
+
+            <div className="mt-6 border-t border-[var(--color-panel-border)] pt-4 dark:border-zinc-800">
+              <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lov tarixi</h3>
+              <table className="mt-3 w-full text-left text-sm">
+                <thead>
+                  <tr className="text-[var(--color-muted)]">
+                    <th className="pb-2 font-normal">Davr</th>
+                    <th className="pb-2 font-normal">Summa</th>
+                    <th className="pb-2 font-normal">Holati</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailInvoices.map((inv) => (
+                    <tr key={inv.id} className="border-t border-[var(--color-panel-border)] dark:border-zinc-900">
+                      <td className="py-2 text-black dark:text-zinc-100">{inv.period}</td>
+                      <td className="py-2 text-black dark:text-zinc-100">
+                        {Number(inv.amount).toLocaleString("uz-UZ")} so&apos;m
+                      </td>
+                      <td className="py-2">
+                        <span
+                          className={
+                            inv.status === "paid"
+                              ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                              : inv.status === "cancelled"
+                                ? "rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+                                : inv.status === "pending_confirmation"
+                                  ? "rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-950 dark:text-sky-400"
+                                  : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
+                          }
+                        >
+                          {STATUS_LABELS[inv.status] ?? inv.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {detailInvoices.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="py-4 text-center text-[var(--color-muted)]">
+                        To&apos;lov tarixi yo&apos;q
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {isAdmin && (
+              <div className="mt-6 flex gap-2 border-t border-[var(--color-panel-border)] pt-6 dark:border-zinc-800">
+                <button
+                  onClick={startEdit}
+                  className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  Tahrirlash
+                </button>
+                <button
+                  onClick={() => toggleActive(detail.id, !detail.is_active)}
+                  className={`flex-1 rounded-lg border px-4 py-2 text-sm font-medium ${
+                    detail.is_active
+                      ? "border-[var(--color-danger)] bg-[rgba(232,39,40,0.15)] text-[var(--color-danger)]"
+                      : "border-[var(--color-success)] bg-[rgba(0,201,80,0.15)] text-[var(--color-success)]"
+                  }`}
+                >
+                  {detail.is_active ? "Nofaol qilish" : "Faol qilish"}
+                </button>
+                <button
+                  onClick={() => handleDelete(detail.id)}
+                  className="flex-1 rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+                >
+                  O&apos;chirish
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </SidePanel>
     </AppShell>
   );
 }
@@ -656,5 +936,14 @@ function Field({ label, required, children }: { label: string; required?: boolea
       </span>
       {children}
     </label>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-[var(--color-panel-border)] pb-3 dark:border-zinc-900">
+      <span className="text-sm text-[var(--color-muted)]">{label}</span>
+      <span className="text-sm font-semibold text-black dark:text-white">{value}</span>
+    </div>
   );
 }
