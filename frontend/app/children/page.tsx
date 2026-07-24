@@ -340,8 +340,7 @@ export default function ChildrenPage() {
               {filtered.map((c) => (
                 <tr
                   key={c.id}
-                  onClick={() => router.push(`/children/${c.id}`)}
-                  className="cursor-pointer border-b border-[var(--color-panel-border)] last:border-0 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                  className="border-b border-[var(--color-panel-border)] last:border-0 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
                   <td className="px-4 py-3">
                     <p className="text-black dark:text-zinc-100">
@@ -355,7 +354,7 @@ export default function ChildrenPage() {
                   <td className="px-4 py-3">
                     <StatusBadge active={c.is_active} />
                   </td>
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-4 py-3">
                     {isAdmin ? (
                       <RowActionsMenu
                         actions={[
@@ -367,7 +366,9 @@ export default function ChildrenPage() {
                           { label: "O'chirish", onClick: () => handleDelete(c.id), danger: true },
                         ]}
                       />
-                    ) : null}
+                    ) : (
+                      <RowActionsMenu actions={[{ label: "Ko'rish", onClick: () => router.push(`/children/${c.id}`) }]} />
+                    )}
                   </td>
                 </tr>
               ))}

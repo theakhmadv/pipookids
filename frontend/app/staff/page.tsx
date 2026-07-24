@@ -286,8 +286,7 @@ export default function StaffPage() {
               {filtered.map((t) => (
                 <tr
                   key={t.id}
-                  onClick={() => openDetail(t.id)}
-                  className="cursor-pointer border-b border-[var(--color-panel-border)] last:border-0 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                  className="border-b border-[var(--color-panel-border)] last:border-0 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
                   <td className="px-4 py-3">
                     <p className="text-black dark:text-zinc-100">{fullName(t)}</p>
@@ -298,7 +297,7 @@ export default function StaffPage() {
                   <td className="px-4 py-3">
                     <StatusBadge active={t.is_active} />
                   </td>
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-4 py-3">
                     <RowActionsMenu
                       actions={[
                         { label: "Ko'rish", onClick: () => openDetail(t.id) },
