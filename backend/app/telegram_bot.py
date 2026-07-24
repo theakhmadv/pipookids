@@ -48,6 +48,15 @@ CONTACT_KEYBOARD = ReplyKeyboardMarkup(
     one_time_keyboard=True,
 )
 
+BTN_INVOICES = "🧾 To'lov"
+BTN_ATTENDANCE = "📋 Davomat"
+BTN_ME = "👤 Men"
+
+PARENT_KEYBOARD = ReplyKeyboardMarkup(
+    keyboard=[[KeyboardButton(text=BTN_INVOICES), KeyboardButton(text=BTN_ATTENDANCE)], [KeyboardButton(text=BTN_ME)]],
+    resize_keyboard=True,
+)
+
 PARENT_COMMANDS = [
     BotCommand(command="tolov", description="To'lov holati"),
     BotCommand(command="davomat", description="Shu oygi davomat"),
@@ -121,13 +130,15 @@ async def handle_contact(message: Message, bot: Bot) -> None:
         ),
     )
 
+    reply_markup: ReplyKeyboardMarkup | ReplyKeyboardRemove = ReplyKeyboardRemove()
     if user.role == Role.PARENT.value:
         await bot.set_my_commands(PARENT_COMMANDS, scope=BotCommandScopeChat(chat_id=message.chat.id))
+        reply_markup = PARENT_KEYBOARD
 
     await message.answer(
         "Hisobingiz muvaffaqiyatli bog'landi! Endi pastdagi \"Ochish\" tugmasi orqali "
         "ilovaga to'g'ridan-to'g'ri kirishingiz mumkin.",
-        reply_markup=ReplyKeyboardRemove(),
+        reply_markup=reply_markup,
     )
 
 
@@ -265,6 +276,9 @@ async def main() -> None:
     dp.message.register(handle_invoices_command, Command("tolov"))
     dp.message.register(handle_attendance_command, Command("davomat"))
     dp.message.register(handle_me_command, Command("men"))
+    dp.message.register(handle_invoices_command, F.text == BTN_INVOICES)
+    dp.message.register(handle_attendance_command, F.text == BTN_ATTENDANCE)
+    dp.message.register(handle_me_command, F.text == BTN_ME)
 
     await bot.set_chat_menu_button(
         menu_button=MenuButtonWebApp(
