@@ -106,9 +106,11 @@ async def set_telegram_chat_id(db: AsyncSession, *, phone: str, chat_id: str) ->
 
 
 async def list_linked_parent_chat_ids(db: AsyncSession) -> list[str]:
+    return await list_linked_chat_ids(db, roles=[Role.PARENT.value])
+
+
+async def list_linked_chat_ids(db: AsyncSession, *, roles: list[str]) -> list[str]:
     result = await db.execute(
-        select(User.telegram_chat_id).where(
-            User.role == Role.PARENT.value, User.telegram_chat_id.is_not(None)
-        )
+        select(User.telegram_chat_id).where(User.role.in_(roles), User.telegram_chat_id.is_not(None))
     )
     return [row[0] for row in result.all()]

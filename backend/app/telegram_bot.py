@@ -32,6 +32,7 @@ from app.modules.invoices.payme_service import build_checkout_url
 from app.modules.invoices.repository import list_invoices
 from app.modules.users.repository import (
     get_by_telegram_chat_id,
+    list_linked_chat_ids,
     list_linked_parent_chat_ids,
     set_telegram_chat_id,
 )
@@ -125,7 +126,7 @@ async def handle_contact(message: Message, bot: Bot) -> None:
     await bot.set_chat_menu_button(
         chat_id=message.chat.id,
         menu_button=MenuButtonWebApp(
-            text="Ochish",
+            text="Open",
             web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
         ),
     )
@@ -136,7 +137,7 @@ async def handle_contact(message: Message, bot: Bot) -> None:
         reply_markup = PARENT_KEYBOARD
 
     await message.answer(
-        "Hisobingiz muvaffaqiyatli bog'landi! Endi pastdagi \"Ochish\" tugmasi orqali "
+        "Hisobingiz muvaffaqiyatli bog'landi! Endi pastdagi \"Open\" tugmasi orqali "
         "ilovaga to'g'ridan-to'g'ri kirishingiz mumkin.",
         reply_markup=reply_markup,
     )
@@ -247,6 +248,25 @@ async def _sync_parent_command_menus(bot: Bot) -> None:
             logger.exception("Ota-ona uchun buyruqlar menyusini o'rnatishda xatolik (chat_id=%s)", chat_id)
 
 
+async def _sync_menu_button_label(bot: Bot) -> None:
+    """Har bir bog'langan chat uchun "Open" tugmasi matnini yangilaydi — chunki
+    handle_contact uni chat-darajasida qayd etadi va bu global sozlamani ustidan bosadi."""
+    async with async_session_maker() as db:
+        chat_ids = await list_linked_chat_ids(db, roles=[Role.PARENT.value, Role.TEACHER.value])
+
+    for chat_id in chat_ids:
+        try:
+            await bot.set_chat_menu_button(
+                chat_id=chat_id,
+                menu_button=MenuButtonWebApp(
+                    text="Open",
+                    web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
+                ),
+            )
+        except Exception:
+            logger.exception("Menyu tugmasini yangilashda xatolik (chat_id=%s)", chat_id)
+
+
 def _seconds_until_next_reminder_run() -> float:
     now = datetime.now(TASHKENT_TZ)
     next_run = now.replace(hour=REMINDER_HOUR, minute=0, second=0, microsecond=0)
@@ -282,12 +302,13 @@ async def main() -> None:
 
     await bot.set_chat_menu_button(
         menu_button=MenuButtonWebApp(
-            text="Ochish",
+            text="Open",
             web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
         )
     )
 
     await _sync_parent_command_menus(bot)
+    await _sync_menu_button_label(bot)
     asyncio.create_task(_run_daily_reminders_loop())
 
     logger.info("PipooKids Telegram bot ishga tushdi (polling)")
