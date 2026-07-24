@@ -1,11 +1,17 @@
 import asyncio
 import logging
-from datetime import datetime, timedelta
+import uuid
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     KeyboardButton,
     MenuButtonWebApp,
     Message,
@@ -18,8 +24,13 @@ from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga olad
 from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.phone import normalize_phone
+from app.core.roles import Role
+from app.modules.attendance.repository import list_attendance
+from app.modules.children.repository import list_children_for_parent
 from app.modules.invoices.notifications import send_invoice_reminders
-from app.modules.users.repository import set_telegram_chat_id
+from app.modules.invoices.payme_service import build_checkout_url
+from app.modules.invoices.repository import list_invoices
+from app.modules.users.repository import get_by_telegram_chat_id, set_telegram_chat_id
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("pipookids.telegram_bot")
@@ -32,6 +43,45 @@ CONTACT_KEYBOARD = ReplyKeyboardMarkup(
     resize_keyboard=True,
     one_time_keyboard=True,
 )
+
+PARENT_COMMANDS = [
+    BotCommand(command="tolov", description="To'lov holati"),
+    BotCommand(command="davomat", description="Shu oygi davomat"),
+    BotCommand(command="men", description="Hisobim haqida"),
+]
+
+INVOICE_STATUS_LABELS = {
+    "pending": "To'lanmagan",
+    "pending_confirmation": "Tasdiqlanishi kutilmoqda",
+}
+
+ATTENDANCE_STATUS_LABELS = {
+    "present": "Bor ✅",
+    "absent": "Yo'q ❌",
+    "late": "Kech qoldi ⏱️",
+    "excused": "Sababli ℹ️",
+}
+
+
+def _format_som(amount: Decimal) -> str:
+    return f"{int(amount):,} so'm".replace(",", ",")
+
+
+async def _require_linked_parent(message: Message):
+    async with async_session_maker() as db:
+        user = await get_by_telegram_chat_id(db, str(message.chat.id))
+
+    if user is None:
+        await message.answer(
+            "Hisobingiz ulanmagan. /start bosing va telefon raqamingizni yuboring."
+        )
+        return None
+
+    if user.role != Role.PARENT.value:
+        await message.answer("Bu buyruq faqat ota-onalar uchun mavjud.")
+        return None
+
+    return user
 
 
 async def handle_start(message: Message) -> None:
@@ -67,10 +117,104 @@ async def handle_contact(message: Message, bot: Bot) -> None:
         ),
     )
 
+    if user.role == Role.PARENT.value:
+        await bot.set_my_commands(PARENT_COMMANDS, scope=BotCommandScopeChat(chat_id=message.chat.id))
+
     await message.answer(
         "Hisobingiz muvaffaqiyatli bog'landi! Endi pastdagi \"Ochish\" tugmasi orqali "
         "ilovaga to'g'ridan-to'g'ri kirishingiz mumkin.",
         reply_markup=ReplyKeyboardRemove(),
+    )
+
+
+async def handle_invoices_command(message: Message) -> None:
+    user = await _require_linked_parent(message)
+    if user is None:
+        return
+
+    async with async_session_maker() as db:
+        children = await list_children_for_parent(db, tenant_id=user.tenant_id, parent_id=user.id)
+        if not children:
+            await message.answer("Sizga bog'liq farzand topilmadi.")
+            return
+
+        children_by_id = {c.id: c for c in children}
+        invoices = await list_invoices(db, tenant_id=user.tenant_id, child_ids=list(children_by_id))
+
+    pending = [inv for inv in invoices if inv.status in INVOICE_STATUS_LABELS]
+    if not pending:
+        await message.answer("✅ Barcha to'lovlar amalga oshirilgan, qarzdorlik yo'q.")
+        return
+
+    for invoice in pending:
+        child = children_by_id.get(invoice.child_id)
+        child_name = f"{child.first_name} {child.last_name}" if child else ""
+        text = (
+            f"🧾 {child_name}\n"
+            f"📅 Davr: {invoice.period}\n"
+            f"💰 Summa: {_format_som(invoice.amount)}\n"
+            f"Holat: {INVOICE_STATUS_LABELS[invoice.status]}"
+        )
+
+        reply_markup = None
+        if invoice.status == "pending" and settings.payme_merchant_id:
+            url = build_checkout_url(invoice_id=invoice.id, amount=invoice.amount)
+            reply_markup = InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text="💳 To'lash", url=url)]]
+            )
+
+        await message.answer(text, reply_markup=reply_markup)
+
+
+async def handle_attendance_command(message: Message) -> None:
+    user = await _require_linked_parent(message)
+    if user is None:
+        return
+
+    today = date.today()
+    month_start = today.replace(day=1)
+
+    async with async_session_maker() as db:
+        children = await list_children_for_parent(db, tenant_id=user.tenant_id, parent_id=user.id)
+        if not children:
+            await message.answer("Sizga bog'liq farzand topilmadi.")
+            return
+
+        children_by_id = {c.id: c for c in children}
+        records = await list_attendance(
+            db, tenant_id=user.tenant_id, child_ids=list(children_by_id), date_from=month_start, date_to=today
+        )
+
+    if not records:
+        await message.answer("Bu oy uchun hali davomat belgilanmagan.")
+        return
+
+    by_child: dict[uuid.UUID, list] = {}
+    for record in records:
+        by_child.setdefault(record.child_id, []).append(record)
+
+    lines: list[str] = []
+    for child_id, child_records in by_child.items():
+        child = children_by_id.get(child_id)
+        child_name = f"{child.first_name} {child.last_name}" if child else ""
+        lines.append(f"👶 <b>{child_name}</b>")
+        for record in sorted(child_records, key=lambda r: r.date):
+            label = ATTENDANCE_STATUS_LABELS.get(record.status, record.status)
+            lines.append(f"{record.date.strftime('%d.%m')} — {label}")
+        lines.append("")
+
+    await message.answer("\n".join(lines).strip(), parse_mode="HTML")
+
+
+async def handle_me_command(message: Message) -> None:
+    user = await _require_linked_parent(message)
+    if user is None:
+        return
+
+    await message.answer(
+        f"👤 {user.first_name} {user.last_name}\n"
+        f"📱 +{user.phone}\n\n"
+        "Hisobingiz ota-ona sifatida ulangan."
     )
 
 
@@ -100,6 +244,9 @@ async def main() -> None:
     dp = Dispatcher()
     dp.message.register(handle_start, CommandStart())
     dp.message.register(handle_contact, F.contact)
+    dp.message.register(handle_invoices_command, Command("tolov"))
+    dp.message.register(handle_attendance_command, Command("davomat"))
+    dp.message.register(handle_me_command, Command("men"))
 
     await bot.set_chat_menu_button(
         menu_button=MenuButtonWebApp(
