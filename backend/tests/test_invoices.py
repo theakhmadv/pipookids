@@ -12,38 +12,62 @@ from app.modules.invoices.service import (
     reject_manual_payment,
     update_invoice_amount_by_id,
 )
+from app.modules.audit.repository import list_audit_logs
 from app.modules.invoices.repository import list_payments_for_invoice
 from tests.conftest import TODAY, amount
 
 
-async def _create_invoice(db, *, tenant, child, background_tasks, period="2026-01", value="100000"):
+async def _create_invoice(db, *, tenant, child, admin_user, background_tasks, period="2026-01", value="100000"):
     return await add_invoice(
         db,
         tenant_id=tenant.id,
         payload=InvoiceCreate(child_id=child.id, period=period, amount=amount(value)),
+        actor_user_id=admin_user.id,
         background_tasks=background_tasks,
     )
 
 
-async def test_new_invoice_is_pending(db, tenant, child, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+async def test_new_invoice_is_pending(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     assert invoice.status == "pending"
     assert invoice.amount == amount("100000")
 
 
-async def test_generate_monthly_invoices_creates_one_per_child_in_group(db, tenant, group, child):
+async def test_generate_monthly_invoices_creates_one_per_child_in_group(db, tenant, group, child, admin_user):
     created = await generate_monthly_invoices(
         db,
         tenant_id=tenant.id,
         payload=InvoiceBulkGenerateRequest(period="2026-02", amount=amount("50000"), group_id=group.id),
+        actor_user_id=admin_user.id,
     )
     assert len(created) == 1
     assert created[0].child_id == child.id
     assert created[0].status == "pending"
 
 
+async def test_add_invoice_creates_audit_log(db, tenant, child, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
+
+    logs = await list_audit_logs(db, tenant_id=tenant.id)
+    assert any(log.action == "invoice.create" and log.entity_id == invoice.id for log in logs)
+
+
+async def test_generate_monthly_invoices_creates_single_bulk_audit_log(db, tenant, group, child, admin_user):
+    await generate_monthly_invoices(
+        db,
+        tenant_id=tenant.id,
+        payload=InvoiceBulkGenerateRequest(period="2026-03", amount=amount("50000"), group_id=group.id),
+        actor_user_id=admin_user.id,
+    )
+
+    logs = await list_audit_logs(db, tenant_id=tenant.id)
+    bulk_logs = [log for log in logs if log.action == "invoice.generate_bulk"]
+    assert len(bulk_logs) == 1
+    assert bulk_logs[0].details["count"] == 1
+
+
 async def test_cancel_pending_invoice_succeeds(db, tenant, child, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     cancelled = await cancel_invoice_by_id(
         db, tenant_id=tenant.id, invoice_id=invoice.id, comment="sabab", actor_user_id=admin_user.id
     )
@@ -52,7 +76,7 @@ async def test_cancel_pending_invoice_succeeds(db, tenant, child, admin_user, ba
 
 
 async def test_cancel_already_cancelled_invoice_fails(db, tenant, child, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     await cancel_invoice_by_id(
         db, tenant_id=tenant.id, invoice_id=invoice.id, comment="birinchi", actor_user_id=admin_user.id
     )
@@ -63,7 +87,7 @@ async def test_cancel_already_cancelled_invoice_fails(db, tenant, child, admin_u
 
 
 async def test_cancel_paid_invoice_fails(db, tenant, child, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -82,7 +106,7 @@ async def test_cancel_paid_invoice_fails(db, tenant, child, admin_user, backgrou
 
 
 async def test_update_amount_only_allowed_while_pending(db, tenant, child, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     updated = await update_invoice_amount_by_id(
         db, tenant_id=tenant.id, invoice_id=invoice.id, amount=amount("150000"), actor_user_id=admin_user.id
     )
@@ -106,7 +130,7 @@ async def test_update_amount_only_allowed_while_pending(db, tenant, child, admin
 
 
 async def test_admin_manual_payment_is_paid_immediately(db, tenant, child, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     result = await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -126,8 +150,8 @@ async def test_admin_manual_payment_is_paid_immediately(db, tenant, child, admin
     assert payments[0].perform_time_ms is not None
 
 
-async def test_teacher_manual_payment_awaits_confirmation(db, tenant, child, teacher_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+async def test_teacher_manual_payment_awaits_confirmation(db, tenant, child, teacher_user, admin_user, background_tasks):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     result = await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -145,11 +169,11 @@ async def test_teacher_manual_payment_awaits_confirmation(db, tenant, child, tea
     assert payments[0].status == "pending_review"
 
 
-async def test_teacher_cannot_record_payment_for_child_outside_their_group(db, tenant, child, background_tasks):
+async def test_teacher_cannot_record_payment_for_child_outside_their_group(db, tenant, child, admin_user, background_tasks):
     from tests.conftest import make_user
 
     other_teacher = await make_user(db, tenant_id=tenant.id, role="teacher", phone="998901000001")
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
 
     with pytest.raises(InvoiceError):
         await record_manual_payment(
@@ -166,7 +190,7 @@ async def test_teacher_cannot_record_payment_for_child_outside_their_group(db, t
 
 
 async def test_confirm_manual_payment_transitions_to_paid(db, tenant, child, teacher_user, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -193,7 +217,7 @@ async def test_confirm_manual_payment_transitions_to_paid(db, tenant, child, tea
 
 
 async def test_confirm_manual_payment_fails_when_not_pending_confirmation(db, tenant, child, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     with pytest.raises(InvoiceError):
         await confirm_manual_payment(
             db,
@@ -205,7 +229,7 @@ async def test_confirm_manual_payment_fails_when_not_pending_confirmation(db, te
 
 
 async def test_reject_manual_payment_returns_invoice_to_pending(db, tenant, child, teacher_user, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     await record_manual_payment(
         db,
         tenant_id=tenant.id,
@@ -230,7 +254,7 @@ async def test_reject_manual_payment_returns_invoice_to_pending(db, tenant, chil
 
 async def test_invoices_list_respects_limit(db, tenant, child, admin_user, background_tasks):
     for period in ("2026-01", "2026-02", "2026-03"):
-        await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks, period=period)
+        await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks, period=period)
 
     limited = await get_invoices_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id, limit=1)
     assert len(limited) == 1
@@ -240,7 +264,7 @@ async def test_invoices_list_respects_limit(db, tenant, child, admin_user, backg
 
 
 async def test_record_manual_payment_fails_when_invoice_not_pending(db, tenant, child, admin_user, background_tasks):
-    invoice = await _create_invoice(db, tenant=tenant, child=child, background_tasks=background_tasks)
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
     await cancel_invoice_by_id(
         db, tenant_id=tenant.id, invoice_id=invoice.id, comment="bekor", actor_user_id=admin_user.id
     )

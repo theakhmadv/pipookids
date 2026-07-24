@@ -113,6 +113,7 @@ async def test_remove_child_fails_when_invoice_exists(db, tenant, child, admin_u
         db,
         tenant_id=tenant.id,
         payload=InvoiceCreate(child_id=child.id, period="2026-01", amount="10000"),
+        actor_user_id=admin_user.id,
         background_tasks=BackgroundTasks(),
     )
 

@@ -166,8 +166,10 @@ async def send_invoice_reminders() -> None:
                 )
                 if message_id is not None:
                     await upsert_reminder(db, invoice_id=invoice.id, chat_id=chat_id, message_id=message_id)
-
-        await db.commit()
+                    # Har bir xabar yuborilgach darhol commit qilinadi — shunda jarayon
+                    # o'rtada uzilib qolsa ham, allaqachon yuborilgan eslatmalar kuzatuvi
+                    # yo'qolib, ertaga takroriy (dublikat) xabarlarga olib kelmaydi.
+                    await db.commit()
 
 
 async def notify_invoices_created_bulk(db: AsyncSession, *, pairs: list[tuple[Invoice, Child]]) -> None:

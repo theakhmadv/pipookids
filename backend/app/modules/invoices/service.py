@@ -61,7 +61,12 @@ async def _teacher_child_ids(db: AsyncSession, *, tenant_id: uuid.UUID, teacher_
 
 
 async def add_invoice(
-    db: AsyncSession, *, tenant_id: uuid.UUID, payload: InvoiceCreate, background_tasks: BackgroundTasks
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    payload: InvoiceCreate,
+    actor_user_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
 ) -> Invoice:
     child = await get_child(db, tenant_id=tenant_id, child_id=payload.child_id)
     if child is None:
@@ -75,13 +80,22 @@ async def add_invoice(
         amount=payload.amount,
         comment=payload.comment,
     )
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="invoice.create",
+        entity_type="invoice",
+        entity_id=invoice.id,
+        details={"child_id": str(payload.child_id), "period": payload.period, "amount": str(payload.amount)},
+    )
     await db.commit()
     background_tasks.add_task(notify_invoice_created_background, invoice_id=invoice.id)
     return invoice
 
 
 async def generate_monthly_invoices(
-    db: AsyncSession, *, tenant_id: uuid.UUID, payload: InvoiceBulkGenerateRequest
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: InvoiceBulkGenerateRequest, actor_user_id: uuid.UUID
 ) -> list[Invoice]:
     children = await list_children(db, tenant_id=tenant_id, group_id=payload.group_id)
     created: list[Invoice] = []
@@ -95,6 +109,21 @@ async def generate_monthly_invoices(
             comment=payload.comment,
         )
         created.append(invoice)
+
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="invoice.generate_bulk",
+        entity_type="invoice",
+        entity_id=None,
+        details={
+            "period": payload.period,
+            "amount": str(payload.amount),
+            "count": len(created),
+            "group_id": str(payload.group_id) if payload.group_id else None,
+        },
+    )
     await db.commit()
 
     await notify_invoices_created_bulk(db, pairs=list(zip(created, children)))

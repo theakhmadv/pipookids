@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
+from app.core.deps import get_current_claims, require_roles
 from app.core.roles import Role
 from app.modules.invoices.payme_service import build_checkout_url
 from app.modules.invoices.schemas import (
@@ -50,12 +50,16 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 async def create_invoice_route(
     payload: InvoiceCreate,
     background_tasks: BackgroundTasks,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> InvoiceOut:
     try:
         return await add_invoice(
-            db, tenant_id=_require_tenant(tenant_id), payload=payload, background_tasks=background_tasks
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
+            background_tasks=background_tasks,
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -68,10 +72,15 @@ async def create_invoice_route(
 )
 async def generate_invoices_route(
     payload: InvoiceBulkGenerateRequest,
-    tenant_id: str | None = Depends(get_current_tenant_id),
+    claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> list[InvoiceOut]:
-    return await generate_monthly_invoices(db, tenant_id=_require_tenant(tenant_id), payload=payload)
+    return await generate_monthly_invoices(
+        db,
+        tenant_id=_require_tenant(claims.get("tenant_id")),
+        payload=payload,
+        actor_user_id=uuid.UUID(claims["sub"]),
+    )
 
 
 @router.get(
