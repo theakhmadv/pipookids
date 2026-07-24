@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PhoneInput } from "@/components/PhoneInput";
+import { StatusBadge } from "@/components/StatusBadge";
 import {
   ApiError,
   type GroupOut,
@@ -98,6 +99,17 @@ export default function StaffDetailPage() {
   const listPath = person?.role === "parent" ? "/parents" : "/staff";
   const listLabel = person?.role === "parent" ? "Ota-onalar" : "Xodimlar";
 
+  async function toggleActive() {
+    if (!token || !person) return;
+    setError(null);
+    try {
+      await updateUser(token, id, { is_active: !person.is_active });
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Holatni o'zgartirishda xatolik");
+    }
+  }
+
   async function handleDelete() {
     if (!token) return;
     if (!window.confirm("Foydalanuvchini o'chirishni tasdiqlaysizmi? Bu amalni orqaga qaytarib bo'lmaydi.")) return;
@@ -149,15 +161,24 @@ export default function StaffDetailPage() {
           <>
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
-                  {person.first_name} {person.last_name}
-                </h2>
+                <div className="flex items-center gap-3">
+                  <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
+                    {person.first_name} {person.last_name}
+                  </h2>
+                  <StatusBadge active={person.is_active} />
+                </div>
                 <div className="flex gap-3">
                   <button
                     onClick={startEdit}
                     className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
                   >
                     Tahrirlash
+                  </button>
+                  <button
+                    onClick={toggleActive}
+                    className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                  >
+                    {person.is_active ? "Nofaol qilish" : "Faol qilish"}
                   </button>
                   <button
                     onClick={handleDelete}
