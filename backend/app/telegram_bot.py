@@ -67,13 +67,9 @@ async def handle_contact(message: Message, bot: Bot) -> None:
         ),
     )
 
-    attach_link = f"https://t.me/{settings.telegram_bot_username.lstrip('@')}?startattach=menu"
-
     await message.answer(
         "Hisobingiz muvaffaqiyatli bog'landi! Endi pastdagi \"Ochish\" tugmasi orqali "
-        "ilovaga to'g'ridan-to'g'ri kirishingiz mumkin.\n\n"
-        "Yana bir qulaylik: quyidagi havolani bosib, ilovani istalgan boshqa chatdagi "
-        f"📎 (qog'ozcha) tugmasiga ham qo'shib qo'yishingiz mumkin:\n{attach_link}",
+        "ilovaga to'g'ridan-to'g'ri kirishingiz mumkin.",
         reply_markup=ReplyKeyboardRemove(),
     )
 
