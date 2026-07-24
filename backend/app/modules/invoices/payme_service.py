@@ -19,6 +19,7 @@ from app.modules.invoices.payme_schemas import (
 )
 from app.modules.invoices.repository import (
     create_payment,
+    delete_reminders_for_invoice,
     get_invoice_by_id_only,
     get_payment_by_idempotency_key,
     list_payments_for_invoice,
@@ -180,6 +181,7 @@ async def perform_transaction(db: AsyncSession, params: dict, *, background_task
     invoice = await get_invoice_by_id_only(db, invoice_id=payment.invoice_id, for_update=True)
     if invoice is not None:
         await update_invoice_status(db, invoice=invoice, status="paid")
+        await delete_reminders_for_invoice(db, invoice_id=invoice.id)
 
     await db.commit()
 

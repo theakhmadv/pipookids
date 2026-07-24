@@ -1,5 +1,7 @@
 import asyncio
 import logging
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
@@ -16,10 +18,14 @@ from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga olad
 from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.phone import normalize_phone
+from app.modules.invoices.notifications import send_invoice_reminders
 from app.modules.users.repository import set_telegram_chat_id
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("pipookids.telegram_bot")
+
+TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
+REMINDER_HOUR = 10
 
 CONTACT_KEYBOARD = ReplyKeyboardMarkup(
     keyboard=[[KeyboardButton(text="📱 Telefon raqamni yuborish", request_contact=True)]],
@@ -68,6 +74,24 @@ async def handle_contact(message: Message, bot: Bot) -> None:
     )
 
 
+def _seconds_until_next_reminder_run() -> float:
+    now = datetime.now(TASHKENT_TZ)
+    next_run = now.replace(hour=REMINDER_HOUR, minute=0, second=0, microsecond=0)
+    if next_run <= now:
+        next_run += timedelta(days=1)
+    return (next_run - now).total_seconds()
+
+
+async def _run_daily_reminders_loop() -> None:
+    while True:
+        await asyncio.sleep(_seconds_until_next_reminder_run())
+        try:
+            await send_invoice_reminders()
+            logger.info("Kunlik to'lov eslatmalari yuborildi")
+        except Exception:
+            logger.exception("Kunlik to'lov eslatmalarini yuborishda xatolik")
+
+
 async def main() -> None:
     if not settings.telegram_bot_token:
         raise RuntimeError("TELEGRAM_BOT_TOKEN sozlanmagan")
@@ -83,6 +107,8 @@ async def main() -> None:
             web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
         )
     )
+
+    asyncio.create_task(_run_daily_reminders_loop())
 
     logger.info("PipooKids Telegram bot ishga tushdi (polling)")
     await dp.start_polling(bot)

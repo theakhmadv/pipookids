@@ -24,6 +24,7 @@ from app.modules.invoices.repository import (
     cancel_invoice,
     create_invoice,
     create_payment,
+    delete_reminders_for_invoice,
     get_invoice,
     get_pending_review_payment,
     list_invoices,
@@ -113,6 +114,7 @@ async def cancel_invoice_by_id(
         raise InvoiceError("Invoys allaqachon bekor qilingan")
 
     await cancel_invoice(db, invoice=invoice, comment=comment)
+    await delete_reminders_for_invoice(db, invoice_id=invoice.id)
     await create_audit_log(
         db,
         tenant_id=tenant_id,
@@ -278,6 +280,7 @@ async def record_manual_payment(
     else:
         invoice.status = "pending_confirmation"
 
+    await delete_reminders_for_invoice(db, invoice_id=invoice.id)
     await create_audit_log(
         db,
         tenant_id=tenant_id,

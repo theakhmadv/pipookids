@@ -1,10 +1,13 @@
 import uuid
 from decimal import Decimal
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import func
 
-from app.modules.invoices.models import Invoice, Payment
+from app.modules.invoices.models import Invoice, InvoiceReminder, Payment
 
 
 async def create_invoice(
@@ -149,3 +152,29 @@ async def list_payments_in_range(
         .order_by(Payment.create_time_ms)
     )
     return [(row[0], row[1]) for row in result.all()]
+
+
+async def list_all_pending_invoices(db: AsyncSession) -> list[Invoice]:
+    """Tenant cheklovisiz — kunlik eslatma yuborish vazifasi barcha tenantlar bo'yicha ishlaydi."""
+    result = await db.execute(select(Invoice).where(Invoice.status == "pending"))
+    return list(result.scalars().all())
+
+
+async def get_reminder(db: AsyncSession, *, invoice_id: uuid.UUID, chat_id: str) -> InvoiceReminder | None:
+    result = await db.execute(
+        select(InvoiceReminder).where(InvoiceReminder.invoice_id == invoice_id, InvoiceReminder.chat_id == chat_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def upsert_reminder(db: AsyncSession, *, invoice_id: uuid.UUID, chat_id: str, message_id: int) -> None:
+    stmt = pg_insert(InvoiceReminder).values(invoice_id=invoice_id, chat_id=chat_id, message_id=message_id)
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_invoice_reminder_invoice_chat",
+        set_={"message_id": message_id, "sent_at": func.now()},
+    )
+    await db.execute(stmt)
+
+
+async def delete_reminders_for_invoice(db: AsyncSession, *, invoice_id: uuid.UUID) -> None:
+    await db.execute(sa_delete(InvoiceReminder).where(InvoiceReminder.invoice_id == invoice_id))

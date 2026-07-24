@@ -6,12 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import async_session_maker
-from app.core.telegram import send_telegram_message
+from app.core.telegram import delete_telegram_message, send_telegram_message
 from app.modules.children.models import Child
 from app.modules.children.repository import get_child, list_parents_for_child
 from app.modules.invoices.models import Invoice
 from app.modules.invoices.payme_service import build_checkout_url
-from app.modules.invoices.repository import get_invoice_by_id_only
+from app.modules.invoices.repository import (
+    get_invoice_by_id_only,
+    get_reminder,
+    list_all_pending_invoices,
+    upsert_reminder,
+)
 
 METHOD_LABELS = {
     "payme": "Onlayn (Payme)",
@@ -54,6 +59,23 @@ def _created_message(invoice: Invoice, child: Child) -> tuple[str, str | None, s
         f"📅 Davr: {invoice.period}\n"
         f"💰 Summa: {_format_som(invoice.amount)}\n\n"
         "Iltimos, belgilangan muddatda to'lovni amalga oshiring."
+    )
+
+    button_text = None
+    button_url = None
+    if settings.payme_merchant_id:
+        button_text = "💳 To'lash"
+        button_url = build_checkout_url(invoice_id=invoice.id, amount=invoice.amount)
+
+    return text, button_text, button_url
+
+
+def _reminder_message(invoice: Invoice, child: Child) -> tuple[str, str | None, str | None]:
+    text = (
+        f"⏰ <b>Eslatma:</b> {child.first_name} {child.last_name} uchun to'lov hali amalga oshirilmagan\n\n"
+        f"📅 Davr: {invoice.period}\n"
+        f"💰 Summa: {_format_som(invoice.amount)}\n\n"
+        "Iltimos, imkon qadar tezroq to'lovni amalga oshiring."
     )
 
     button_text = None
@@ -115,6 +137,37 @@ async def notify_invoice_paid_background(*, invoice_id: uuid.UUID, method: str) 
         if child is None:
             return
         await notify_invoice_paid(db, invoice=invoice, child=child, method=method)
+
+
+async def send_invoice_reminders() -> None:
+    """Har kuni chaqiriladi (telegram_bot.py'dagi rejalashtiruvchi orqali) — to'lanmagan
+    (status='pending') har bir invoys uchun ota-onalarga eslatma yuboradi. Oldingi kunning
+    eslatma xabari yangisi yuborilishidan oldin o'chiriladi, shunda chatda faqat bitta —
+    eng oxirgi — eslatma qoladi."""
+    async with async_session_maker() as db:
+        invoices = await list_all_pending_invoices(db)
+        for invoice in invoices:
+            child = await get_child(db, tenant_id=invoice.tenant_id, child_id=invoice.child_id)
+            if child is None:
+                continue
+
+            chat_ids = await _parent_chat_ids(db, child_id=child.id)
+            if not chat_ids:
+                continue
+
+            text, button_text, button_url = _reminder_message(invoice, child)
+            for chat_id in chat_ids:
+                existing = await get_reminder(db, invoice_id=invoice.id, chat_id=chat_id)
+                if existing is not None:
+                    await delete_telegram_message(chat_id, existing.message_id)
+
+                message_id = await send_telegram_message(
+                    chat_id, text, parse_mode="HTML", button_text=button_text, button_url=button_url
+                )
+                if message_id is not None:
+                    await upsert_reminder(db, invoice_id=invoice.id, chat_id=chat_id, message_id=message_id)
+
+        await db.commit()
 
 
 async def notify_invoices_created_bulk(db: AsyncSession, *, pairs: list[tuple[Invoice, Child]]) -> None:
