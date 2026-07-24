@@ -39,6 +39,10 @@ class AuthError(Exception):
     pass
 
 
+class RateLimitError(AuthError):
+    pass
+
+
 class UserCreateError(Exception):
     pass
 
@@ -49,7 +53,7 @@ VERIFY_LOCKOUT_SECONDS = 15 * 60
 
 async def _enforce_attempt_limit(scope: str, identifier: str) -> None:
     if await redis_client.get(f"lockout:{scope}:{identifier}"):
-        raise AuthError(
+        raise RateLimitError(
             "Juda ko'p noto'g'ri urinish qilindi. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring."
         )
 
@@ -65,6 +69,15 @@ async def _register_failed_attempt(scope: str, identifier: str) -> None:
 
 async def _clear_attempts(scope: str, identifier: str) -> None:
     await redis_client.delete(f"attempts:{scope}:{identifier}", f"lockout:{scope}:{identifier}")
+
+
+async def _enforce_request_throttle(scope: str, identifier: str, *, limit: int, window_seconds: int) -> None:
+    key = f"requests:{scope}:{identifier}"
+    count = await redis_client.incr(key)
+    if count == 1:
+        await redis_client.expire(key, window_seconds)
+    if count > limit:
+        raise RateLimitError("Juda ko'p so'rov yuborildi. Iltimos, birozdan so'ng qayta urinib ko'ring.")
 
 
 async def create_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest) -> User:
@@ -210,6 +223,8 @@ async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
 
 
 OTP_KEY_PREFIX = "otp:"
+OTP_REQUEST_LIMIT = 3
+OTP_REQUEST_WINDOW_SECONDS = 10 * 60
 
 
 PHONE_LOGIN_ROLES = {Role.PARENT.value, Role.TEACHER.value}
@@ -217,6 +232,10 @@ PHONE_LOGIN_ROLES = {Role.PARENT.value, Role.TEACHER.value}
 
 async def request_otp(db: AsyncSession, *, phone: str) -> None:
     normalized = normalize_phone(phone)
+    await _enforce_request_throttle(
+        "otp_request", normalized, limit=OTP_REQUEST_LIMIT, window_seconds=OTP_REQUEST_WINDOW_SECONDS
+    )
+
     user = await get_by_phone(db, normalized)
     if user is None or user.role not in PHONE_LOGIN_ROLES:
         raise AuthError("Bu raqam ro'yxatdan o'tmagan")

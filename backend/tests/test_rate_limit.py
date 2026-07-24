@@ -4,7 +4,14 @@ import pytest
 
 from app.core.redis import redis_client
 from app.core.security import hash_password
-from app.modules.users.service import MAX_VERIFY_ATTEMPTS, AuthError, authenticate
+from app.modules.users.service import (
+    MAX_VERIFY_ATTEMPTS,
+    OTP_REQUEST_LIMIT,
+    AuthError,
+    RateLimitError,
+    authenticate,
+    request_otp,
+)
 from tests.conftest import make_user
 
 
@@ -14,7 +21,11 @@ async def _clear_redis_after():
     # ishlashi uchun ulanish poolini majburan qayta ochamiz.
     await redis_client.connection_pool.disconnect()
     yield
-    keys = await redis_client.keys("attempts:*") + await redis_client.keys("lockout:*")
+    keys = (
+        await redis_client.keys("attempts:*")
+        + await redis_client.keys("lockout:*")
+        + await redis_client.keys("requests:*")
+    )
     if keys:
         await redis_client.delete(*keys)
     await redis_client.connection_pool.disconnect()
@@ -62,3 +73,14 @@ async def test_successful_login_clears_previous_failed_attempts(db, tenant):
     await authenticate(db, email, "CorrectPass123")
 
     assert await redis_client.get(f"attempts:password:{email}") is None
+
+
+async def test_otp_request_is_throttled_after_limit(db, tenant, teacher_user):
+    for _ in range(OTP_REQUEST_LIMIT):
+        with pytest.raises(AuthError):
+            # telegram_chat_id yo'q, shuning uchun har bir urinish shu xatoga tushadi,
+            # lekin so'rov hisoblagichi baribir oshib boradi
+            await request_otp(db, phone=teacher_user.phone)
+
+    with pytest.raises(RateLimitError, match="Juda ko'p so'rov"):
+        await request_otp(db, phone=teacher_user.phone)

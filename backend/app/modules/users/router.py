@@ -25,6 +25,7 @@ from app.modules.users.schemas import (
 )
 from app.modules.users.service import (
     AuthError,
+    RateLimitError,
     UserCreateError,
     UserDetailError,
     authenticate_telegram_webapp,
@@ -54,6 +55,8 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> LoginResponse:
     try:
         result = await login(db, payload.email, payload.password)
+    except RateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     return LoginResponse(**result)
@@ -63,6 +66,8 @@ async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db))
 async def login_verify_route(payload: LoginVerifyRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
     try:
         tokens = await verify_login_code(db, email=payload.email, code=payload.code)
+    except RateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     return TokenResponse(**tokens)
@@ -81,6 +86,8 @@ async def refresh_route(payload: RefreshRequest, db: AsyncSession = Depends(get_
 async def otp_request_route(payload: OtpRequestRequest, db: AsyncSession = Depends(get_db)) -> None:
     try:
         await request_otp(db, phone=payload.phone)
+    except RateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -89,6 +96,8 @@ async def otp_request_route(payload: OtpRequestRequest, db: AsyncSession = Depen
 async def otp_verify_route(payload: OtpVerifyRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
     try:
         tokens = await verify_otp(db, phone=payload.phone, code=payload.code)
+    except RateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     return TokenResponse(**tokens)
