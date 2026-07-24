@@ -11,6 +11,7 @@ declare global {
     Telegram?: {
       WebApp?: {
         ready: () => void;
+        expand: () => void;
         initData: string;
       };
     };
@@ -29,6 +30,7 @@ export default function TelegramAppPage() {
     }
 
     webApp.ready();
+    webApp.expand();
 
     try {
       const tokens = await telegramWebAppLogin(webApp.initData);
