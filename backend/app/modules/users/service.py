@@ -405,6 +405,7 @@ async def get_user_detail(db: AsyncSession, *, tenant_id: uuid.UUID, user_id: uu
         passport_series=user.passport_series,
         email=user.email,
         phone=user.phone,
+        is_active=user.is_active,
         group_id=group_id,
         group_name=group_name,
         children=children,

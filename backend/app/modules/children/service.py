@@ -80,6 +80,7 @@ async def get_children_for_claims(
     role: str,
     user_id: uuid.UUID,
     group_id: uuid.UUID | None,
+    is_active: bool | None = None,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[Child]:
@@ -89,8 +90,12 @@ async def get_children_for_claims(
         group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
         if group is None:
             return []
-        return await list_children(db, tenant_id=tenant_id, group_id=group.id, limit=limit, offset=offset)
-    return await list_children(db, tenant_id=tenant_id, group_id=group_id, limit=limit, offset=offset)
+        return await list_children(
+            db, tenant_id=tenant_id, group_id=group.id, is_active=is_active, limit=limit, offset=offset
+        )
+    return await list_children(
+        db, tenant_id=tenant_id, group_id=group_id, is_active=is_active, limit=limit, offset=offset
+    )
 
 
 async def get_child_detail(
@@ -125,6 +130,7 @@ async def get_child_detail(
         birth_date=child.birth_date,
         birth_certificate_number=child.birth_certificate_number,
         pinfl=child.pinfl,
+        is_active=child.is_active,
         parents=[
             ChildParentOut(id=p.id, first_name=p.first_name, last_name=p.last_name, phone=p.phone, relation=relation)
             for p, relation in parents

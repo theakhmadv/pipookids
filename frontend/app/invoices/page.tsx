@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import { Modal } from "@/components/Modal";
 import {
   ApiError,
@@ -408,10 +408,8 @@ export default function InvoicesPage() {
       : "Mening to'lovlarim";
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/invoices" role={user.role} />
-
-      <main className="mx-auto max-w-4xl px-6 py-10">
+    <AppShell active="/invoices" user={user}>
+      <div className="mx-auto max-w-4xl">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -592,7 +590,7 @@ export default function InvoicesPage() {
             </tbody>
           </table>
         </section>
-      </main>
+      </div>
 
       <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)}>
         <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Invoys yaratish</h3>
@@ -1039,6 +1037,6 @@ export default function InvoicesPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }

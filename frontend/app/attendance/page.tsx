@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import {
   ApiError,
   type AttendanceOut,
@@ -106,7 +106,7 @@ export default function AttendancePage() {
       const dateTo = toISODate(viewDates[viewDates.length - 1]);
       const [groupsData, childrenData, attendanceData, reportData] = await Promise.all([
         isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
-        listChildren(token, isAdmin ? groupId || undefined : undefined),
+        listChildren(token, { groupId: isAdmin ? groupId || undefined : undefined }),
         listAttendance(token, { dateFrom, dateTo }),
         isAdmin ? getAttendanceReport(token, period, groupId || undefined) : Promise.resolve(null),
       ]);
@@ -183,10 +183,8 @@ export default function AttendancePage() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/attendance" role={user.role} />
-
-      <main className="mx-auto max-w-5xl px-6 py-10">
+    <AppShell active="/attendance" user={user}>
+      <div className="mx-auto max-w-5xl">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -346,7 +344,7 @@ export default function AttendancePage() {
             </div>
           </section>
         )}
-      </main>
+      </div>
 
       {editTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
@@ -414,6 +412,6 @@ export default function AttendancePage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }

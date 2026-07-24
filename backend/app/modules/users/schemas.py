@@ -39,6 +39,7 @@ class UserUpdate(BaseModel):
     phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
     email: EmailStr | None = None
     group_id: uuid.UUID | None = None
+    is_active: bool | None = None
 
 
 class LoginRequest(BaseModel):
@@ -105,6 +106,7 @@ class UserOut(BaseModel):
     pinfl: str | None
     email: str | None
     phone: str | None
+    is_active: bool
 
     model_config = {"from_attributes": True}
 
@@ -129,6 +131,7 @@ class UserDetailOut(BaseModel):
     passport_series: str | None
     email: str | None
     phone: str | None
+    is_active: bool
     group_id: uuid.UUID | None = None
     group_name: str | None = None
     children: list[UserChildOut] = []

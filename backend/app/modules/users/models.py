@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, ForeignKey, String
+from sqlalchemy import Boolean, Date, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -35,5 +35,7 @@ class User(Base):
 
     # bot orqali /start + kontakt yuborilganda bog'lanadi, OTP shu chatga yuboriladi
     telegram_chat_id: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
+
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
 
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

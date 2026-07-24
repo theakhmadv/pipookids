@@ -80,12 +80,15 @@ async def list_children(
     *,
     tenant_id: uuid.UUID,
     group_id: uuid.UUID | None = None,
+    is_active: bool | None = None,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[Child]:
     query = select(Child).where(Child.tenant_id == tenant_id)
     if group_id is not None:
         query = query.where(Child.group_id == group_id)
+    if is_active is not None:
+        query = query.where(Child.is_active == is_active)
     query = query.order_by(Child.first_name, Child.last_name).offset(offset)
     if limit is not None:
         query = query.limit(limit)

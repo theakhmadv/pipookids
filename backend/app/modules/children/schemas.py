@@ -39,6 +39,7 @@ class ChildOut(BaseModel):
     birth_date: date | None
     birth_certificate_number: str | None
     pinfl: str | None
+    is_active: bool
 
     model_config = {"from_attributes": True}
 
@@ -50,6 +51,7 @@ class ChildUpdate(BaseModel):
     birth_certificate_number: str | None = Field(default=None, pattern=BIRTH_CERTIFICATE_PATTERN)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
     group_id: uuid.UUID | None = None
+    is_active: bool | None = None
 
 
 class LinkParentRequest(BaseModel):
@@ -76,4 +78,5 @@ class ChildDetailOut(BaseModel):
     birth_date: date | None
     birth_certificate_number: str | None
     pinfl: str | None
+    is_active: bool
     parents: list[ChildParentOut]

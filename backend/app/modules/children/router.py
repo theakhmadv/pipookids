@@ -87,6 +87,7 @@ async def create_child_route(
 @router.get("/children", response_model=list[ChildOut])
 async def list_children_route(
     group_id: uuid.UUID | None = None,
+    is_active: bool | None = None,
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),
     claims: dict = Depends(get_current_claims),
@@ -99,6 +100,7 @@ async def list_children_route(
         role=claims["role"],
         user_id=uuid.UUID(claims["sub"]),
         group_id=group_id,
+        is_active=is_active,
         limit=limit,
         offset=offset,
     )

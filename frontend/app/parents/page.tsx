@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import { ApiError, type UserOut, listUsers } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
@@ -15,7 +15,7 @@ export default function ParentsPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const usersData = await listUsers(token, "parent");
+      const usersData = await listUsers(token, { role: "parent" });
       setParents(usersData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
@@ -37,22 +37,15 @@ export default function ParentsPage() {
 
   if (user.role !== "tenant_admin") {
     return (
-      <div className="min-h-screen bg-zinc-50 dark:bg-black">
-        <AppHeader active="/parents" role={user.role} />
-        <main className="mx-auto max-w-2xl px-6 py-10">
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.
-          </p>
-        </main>
-      </div>
+      <AppShell active="/parents" user={user}>
+        <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.</p>
+      </AppShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/parents" role={user.role} />
-
-      <main className="mx-auto max-w-2xl px-6 py-10">
+    <AppShell active="/parents" user={user}>
+      <div className="mx-auto max-w-2xl">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -93,7 +86,7 @@ export default function ParentsPage() {
             </tbody>
           </table>
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

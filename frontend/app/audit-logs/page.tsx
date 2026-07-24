@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import { ApiError, type AuditLogOut, listAuditLogs } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
@@ -47,10 +47,8 @@ export default function AuditLogsPage() {
   if (loading || !user) return null;
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/audit-logs" role={user.role} />
-
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <AppShell active="/audit-logs" user={user}>
+      <div className="mx-auto max-w-4xl">
         <h1 className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">Amallar tarixi</h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
           Moliyaviy va boshqa muhim amallar bo&apos;yicha kim, qachon, nima qilgani.
@@ -92,7 +90,7 @@ export default function AuditLogsPage() {
             ))}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

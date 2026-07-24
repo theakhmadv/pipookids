@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
+import { StatusBadge } from "@/components/StatusBadge";
 import {
   ApiError,
   type ChildDetailOut,
@@ -97,6 +98,17 @@ export default function ChildDetailPage() {
     }
   }
 
+  async function toggleActive() {
+    if (!token || !child) return;
+    setError(null);
+    try {
+      await updateChild(token, id, { is_active: !child.is_active });
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Holatni o'zgartirishda xatolik");
+    }
+  }
+
   async function handleDelete() {
     if (!token) return;
     if (!window.confirm("Bolani o'chirishni tasdiqlaysizmi? Bu amalni orqaga qaytarib bo'lmaydi.")) return;
@@ -121,10 +133,8 @@ export default function ChildDetailPage() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/children" role={user.role} />
-
-      <main className="mx-auto max-w-2xl px-6 py-10">
+    <AppShell active="/children" user={user}>
+      <div className="mx-auto max-w-2xl">
         <button
           onClick={() => router.push("/children")}
           className="mb-4 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
@@ -142,9 +152,12 @@ export default function ChildDetailPage() {
           <>
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
-                  {child.first_name} {child.last_name}
-                </h2>
+                <div className="flex items-center gap-3">
+                  <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
+                    {child.first_name} {child.last_name}
+                  </h2>
+                  <StatusBadge active={child.is_active} />
+                </div>
                 {isAdmin && (
                   <div className="flex gap-3">
                     <button
@@ -152,6 +165,12 @@ export default function ChildDetailPage() {
                       className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
                     >
                       Tahrirlash
+                    </button>
+                    <button
+                      onClick={toggleActive}
+                      className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                    >
+                      {child.is_active ? "Nofaol qilish" : "Faol qilish"}
                     </button>
                     <button
                       onClick={handleDelete}
@@ -336,7 +355,7 @@ export default function ChildDetailPage() {
             </form>
           </section>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

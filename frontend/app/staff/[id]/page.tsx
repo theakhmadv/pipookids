@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import { PhoneInput } from "@/components/PhoneInput";
 import {
   ApiError,
@@ -123,22 +123,15 @@ export default function StaffDetailPage() {
 
   if (user.role !== "tenant_admin") {
     return (
-      <div className="min-h-screen bg-zinc-50 dark:bg-black">
-        <AppHeader active="/staff" role={user.role} />
-        <main className="mx-auto max-w-2xl px-6 py-10">
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.
-          </p>
-        </main>
-      </div>
+      <AppShell active="/staff" user={user}>
+        <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.</p>
+      </AppShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active={listPath} role={user.role} />
-
-      <main className="mx-auto max-w-2xl px-6 py-10">
+    <AppShell active={listPath} user={user}>
+      <div className="mx-auto max-w-2xl">
         <button
           onClick={() => router.push(listPath)}
           className="mb-4 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
@@ -294,7 +287,7 @@ export default function StaffDetailPage() {
             </form>
           </section>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

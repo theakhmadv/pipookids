@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, ForeignKey, String
+from sqlalchemy import Boolean, Date, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -39,6 +39,7 @@ class Child(Base):
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     birth_certificate_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     pinfl: Mapped[str | None] = mapped_column(String(14), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

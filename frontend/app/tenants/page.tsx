@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import { ApiError, type TenantOut, createTenant, listTenants } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
@@ -67,22 +67,15 @@ export default function TenantsPage() {
 
   if (user.role !== "super_admin") {
     return (
-      <div className="min-h-screen bg-zinc-50 dark:bg-black">
-        <AppHeader active="/tenants" role={user.role} />
-        <main className="mx-auto max-w-2xl px-6 py-10">
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Bu bo&apos;lim faqat super-admin uchun mavjud.
-          </p>
-        </main>
-      </div>
+      <AppShell active="/tenants" user={user}>
+        <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat super-admin uchun mavjud.</p>
+      </AppShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/tenants" role={user.role} />
-
-      <main className="mx-auto max-w-2xl px-6 py-10">
+    <AppShell active="/tenants" user={user}>
+      <div className="mx-auto max-w-2xl">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -169,7 +162,7 @@ export default function TenantsPage() {
             </tbody>
           </table>
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

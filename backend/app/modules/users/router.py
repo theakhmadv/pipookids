@@ -199,6 +199,7 @@ async def create_parent_route(
 )
 async def list_users_route(
     role: str | None = None,
+    is_active: bool | None = None,
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),
     tenant_id: str | None = Depends(get_current_tenant_id),
@@ -206,7 +207,9 @@ async def list_users_route(
 ) -> list[UserOut]:
     if tenant_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
-    return await list_by_tenant(db, tenant_id=uuid.UUID(tenant_id), role=role, limit=limit, offset=offset)
+    return await list_by_tenant(
+        db, tenant_id=uuid.UUID(tenant_id), role=role, is_active=is_active, limit=limit, offset=offset
+    )
 
 
 @users_router.get(

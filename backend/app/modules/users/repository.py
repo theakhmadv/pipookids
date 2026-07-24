@@ -71,12 +71,15 @@ async def list_by_tenant(
     *,
     tenant_id: uuid.UUID,
     role: str | None = None,
+    is_active: bool | None = None,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[User]:
     query = select(User).where(User.tenant_id == tenant_id)
     if role is not None:
         query = query.where(User.role == role)
+    if is_active is not None:
+        query = query.where(User.is_active == is_active)
     query = query.order_by(User.role, User.first_name).offset(offset)
     if limit is not None:
         query = query.limit(limit)

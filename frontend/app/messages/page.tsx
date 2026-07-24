@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import { PhoneInput } from "@/components/PhoneInput";
 import {
   ApiError,
@@ -86,10 +86,8 @@ export default function MessagesPage() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active="/messages" role={user.role} />
-
-      <main className="mx-auto max-w-2xl px-6 py-10">
+    <AppShell active="/messages" user={user}>
+      <div className="mx-auto max-w-2xl">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -171,7 +169,7 @@ export default function MessagesPage() {
             )}
           </ul>
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

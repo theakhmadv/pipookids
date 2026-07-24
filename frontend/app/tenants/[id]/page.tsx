@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { AppShell } from "@/components/AppShell";
 import { ApiError, type TenantDetailOut, createTenantAdmin, getTenant } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
@@ -69,10 +69,8 @@ export default function TenantDetailPage() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black">
-      <AppHeader active={isSuperAdmin ? "/tenants" : "/dashboard"} role={user.role} />
-
-      <main className="mx-auto max-w-2xl px-6 py-10">
+    <AppShell active={isSuperAdmin ? "/tenants" : "/dashboard"} user={user}>
+      <div className="mx-auto max-w-2xl">
         {isSuperAdmin && (
           <button
             onClick={() => router.push("/tenants")}
@@ -191,7 +189,7 @@ export default function TenantDetailPage() {
             )}
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

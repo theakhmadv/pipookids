@@ -82,6 +82,7 @@ export interface UserOut {
   pinfl: string | null;
   email: string | null;
   phone: string | null;
+  is_active: boolean;
 }
 
 export interface LoginResponse {
@@ -239,11 +240,19 @@ export interface ChildOut {
   birth_date: string | null;
   birth_certificate_number: string | null;
   pinfl: string | null;
+  is_active: boolean;
 }
 
-export function listChildren(token: string, groupId?: string): Promise<ChildOut[]> {
-  const query = groupId ? `?group_id=${groupId}` : "";
-  return request<ChildOut[]>(`/children${query}`, authed(token));
+export function listChildren(
+  token: string,
+  params?: { groupId?: string; isActive?: boolean; limit?: number }
+): Promise<ChildOut[]> {
+  const search = new URLSearchParams();
+  if (params?.groupId) search.set("group_id", params.groupId);
+  if (params?.isActive !== undefined) search.set("is_active", String(params.isActive));
+  if (params?.limit !== undefined) search.set("limit", String(params.limit));
+  const query = search.toString();
+  return request<ChildOut[]>(`/children${query ? `?${query}` : ""}`, authed(token));
 }
 
 export interface ChildParentOut {
@@ -273,6 +282,7 @@ export function updateChild(
     birth_certificate_number: string | null;
     pinfl: string | null;
     group_id: string | null;
+    is_active: boolean;
   }>
 ): Promise<ChildDetailOut> {
   return request<ChildDetailOut>(
@@ -339,9 +349,16 @@ export function createParent(
   return request<UserOut>("/users/parents", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
-export function listUsers(token: string, role?: string): Promise<UserOut[]> {
-  const query = role ? `?role=${role}` : "";
-  return request<UserOut[]>(`/users${query}`, authed(token));
+export function listUsers(
+  token: string,
+  params?: { role?: string; isActive?: boolean; limit?: number }
+): Promise<UserOut[]> {
+  const search = new URLSearchParams();
+  if (params?.role) search.set("role", params.role);
+  if (params?.isActive !== undefined) search.set("is_active", String(params.isActive));
+  if (params?.limit !== undefined) search.set("limit", String(params.limit));
+  const query = search.toString();
+  return request<UserOut[]>(`/users${query ? `?${query}` : ""}`, authed(token));
 }
 
 export interface UserDetailOut extends UserOut {
@@ -368,6 +385,7 @@ export function updateUser(
     phone: string | null;
     email: string | null;
     group_id: string | null;
+    is_active: boolean;
   }>
 ): Promise<UserDetailOut> {
   return request<UserDetailOut>(
