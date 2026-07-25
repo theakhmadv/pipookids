@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
@@ -23,7 +23,6 @@ import {
   updateTenantAdmin,
   updateTenantStatus,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 type Tab = "all" | "active" | "inactive";
 type PanelMode = "view" | "edit-tenant" | "edit-admin";
@@ -58,7 +57,7 @@ const EMPTY_ADMIN_EDIT_FORM = {
 };
 
 export default function TenantsPage() {
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [tenants, setTenants] = useState<TenantSummaryOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -322,11 +321,7 @@ export default function TenantsPage() {
   if (!user) return null;
 
   if (user.role !== "super_admin") {
-    return (
-      <AppShell active="/tenants" user={user}>
-        <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat super-admin uchun mavjud.</p>
-      </AppShell>
-    );
+    return <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat super-admin uchun mavjud.</p>;
   }
 
   const panelTitle =
@@ -337,7 +332,7 @@ export default function TenantsPage() {
         : (detail?.name ?? "Bog'cha ma'lumotlari");
 
   return (
-    <AppShell active="/tenants" user={user}>
+    <>
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
           {error}
@@ -755,7 +750,7 @@ export default function TenantsPage() {
         onConfirm={handleDeleteTenant}
         onCancel={() => setConfirmDeleteTenant(false)}
       />
-    </AppShell>
+    </>
   );
 }
 

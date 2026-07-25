@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { PhoneInput } from "@/components/PhoneInput";
 import {
   ApiError,
@@ -11,7 +11,6 @@ import {
   listGroups,
   listMessages,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const SCOPE_LABELS: Record<string, string> = {
   tenant: "Umumiy e'lon",
@@ -20,7 +19,7 @@ const SCOPE_LABELS: Record<string, string> = {
 };
 
 export default function MessagesPage() {
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -96,8 +95,7 @@ export default function MessagesPage() {
   if (!user) return null;
 
   return (
-    <AppShell active="/messages" user={user}>
-      <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-2xl">
         <div className="pb-4">
           <h1 className="text-2xl font-medium text-black dark:text-white">Xabarlar</h1>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
@@ -202,6 +200,5 @@ export default function MessagesPage() {
           </ul>
         </section>
       </div>
-    </AppShell>
   );
 }

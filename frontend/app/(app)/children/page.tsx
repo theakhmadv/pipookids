@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
 import { PhoneInput } from "@/components/PhoneInput";
@@ -27,7 +27,6 @@ import {
   listInvoices,
   updateChild,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 type Tab = "all" | "active" | "inactive";
 
@@ -49,7 +48,7 @@ const EMPTY_EDIT_FORM = {
 
 export default function ChildrenPage() {
   const router = useRouter();
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -350,7 +349,7 @@ export default function ChildrenPage() {
   if (!user) return null;
 
   return (
-    <AppShell active="/children" user={user}>
+    <>
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
           {error}
@@ -936,7 +935,7 @@ export default function ChildrenPage() {
         onConfirm={() => confirmDeleteId && handleDelete(confirmDeleteId)}
         onCancel={() => setConfirmDeleteId(null)}
       />
-    </AppShell>
+    </>
   );
 }
 

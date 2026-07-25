@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PhoneInput } from "@/components/PhoneInput";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -16,12 +16,11 @@ import {
   updateUser,
 } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/roles";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 export default function StaffDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [person, setPerson] = useState<UserDetailOut | null>(null);
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -137,15 +136,11 @@ export default function StaffDetailPage() {
   if (!user) return null;
 
   if (user.role !== "tenant_admin") {
-    return (
-      <AppShell active="/staff" user={user}>
-        <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.</p>
-      </AppShell>
-    );
+    return <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.</p>;
   }
 
   return (
-    <AppShell active={listPath} user={user}>
+    <>
       <div className="mx-auto max-w-2xl">
         <button
           onClick={() => router.push(listPath)}
@@ -321,6 +316,6 @@ export default function StaffDetailPage() {
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(false)}
       />
-    </AppShell>
+    </>
   );
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
@@ -17,7 +17,6 @@ import {
   listInvoices,
   updateChild,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
@@ -29,7 +28,7 @@ const STATUS_LABELS: Record<string, string> = {
 export default function ChildDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [child, setChild] = useState<ChildDetailOut | null>(null);
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [invoices, setInvoices] = useState<InvoiceOut[]>([]);
@@ -136,7 +135,7 @@ export default function ChildDetailPage() {
   if (!user) return null;
 
   return (
-    <AppShell active="/children" user={user}>
+    <>
       <div className="mx-auto max-w-2xl">
         <button
           onClick={() => router.push("/children")}
@@ -368,6 +367,6 @@ export default function ChildDetailPage() {
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(false)}
       />
-    </AppShell>
+    </>
   );
 }

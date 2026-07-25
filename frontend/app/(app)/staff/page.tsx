@@ -2,52 +2,71 @@
 
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
 import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
-import { ApiError, type UserDetailOut, type UserOut, deleteUser, getUser, listUsers, updateUser } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
+import {
+  ApiError,
+  type GroupOut,
+  type UserDetailOut,
+  type UserOut,
+  createTeacher,
+  deleteUser,
+  getUser,
+  listGroups,
+  listUsers,
+  updateUser,
+} from "@/lib/api";
 
 type Tab = "all" | "active" | "inactive";
 
-const EMPTY_EDIT_FORM = {
+const EMPTY_FORM = {
   first_name: "",
   last_name: "",
   birth_date: "",
   passport_series: "",
   pinfl: "",
   phone: "",
+  group_id: "",
 };
 
-function fullName(u: { first_name: string | null; last_name: string | null }): string {
-  return [u.first_name, u.last_name].filter(Boolean).join(" ") || "—";
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("uz-UZ", { day: "2-digit", month: "long", year: "numeric" });
 }
 
-export default function ParentsPage() {
-  const { user, token, loading } = useCurrentUser();
-  const [parents, setParents] = useState<UserOut[]>([]);
+export default function StaffPage() {
+  const { user, token, loading } = useAuth();
+  const [teachers, setTeachers] = useState<UserOut[]>([]);
+  const [groups, setGroups] = useState<GroupOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [search, setSearch] = useState("");
 
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<UserDetailOut | null>(null);
   const [editMode, setEditMode] = useState(false);
-  const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM);
-  const [saving, setSaving] = useState(false);
+  const [editForm, setEditForm] = useState(EMPTY_FORM);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const usersData = await listUsers(token, { role: "parent", limit: 500 });
-      setParents(usersData);
+      const [teachersData, groupsData] = await Promise.all([
+        listUsers(token, { role: "teacher", limit: 500 }),
+        listGroups(token),
+      ]);
+      setTeachers(teachersData);
+      setGroups(groupsData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
@@ -59,49 +78,28 @@ export default function ParentsPage() {
 
   const counts = useMemo(
     () => ({
-      all: parents.length,
-      active: parents.filter((p) => p.is_active).length,
-      inactive: parents.filter((p) => !p.is_active).length,
+      all: teachers.length,
+      active: teachers.filter((t) => t.is_active).length,
+      inactive: teachers.filter((t) => !t.is_active).length,
     }),
-    [parents]
+    [teachers]
   );
 
   const filtered = useMemo(() => {
-    let list = parents;
-    if (tab === "active") list = list.filter((p) => p.is_active);
-    if (tab === "inactive") list = list.filter((p) => !p.is_active);
+    let list = teachers;
+    if (tab === "active") list = list.filter((t) => t.is_active);
+    if (tab === "inactive") list = list.filter((t) => !t.is_active);
     const q = search.trim();
-    if (q) list = list.filter((p) => (p.pinfl ?? "").includes(q));
+    if (q) list = list.filter((t) => (t.pinfl ?? "").includes(q));
     return list;
-  }, [parents, tab, search]);
+  }, [teachers, tab, search]);
 
-  async function toggleActive(id: string, nextActive: boolean) {
-    if (!token) return;
-    setError(null);
-    try {
-      const updated = await updateUser(token, id, { is_active: nextActive });
-      if (detailId === id) setDetail(updated);
-      await reload();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Holatni o'zgartirishda xatolik");
-    }
+  function groupNameFor(teacherId: string): string {
+    return groups.find((g) => g.teacher_id === teacherId)?.name ?? "—";
   }
 
-  async function handleDelete(id: string) {
-    if (!token) return;
-    setError(null);
-    setDeleting(true);
-    try {
-      await deleteUser(token, id);
-      setNotice("Ota-ona o'chirildi");
-      if (detailId === id) closeDetail();
-      await reload();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
-    } finally {
-      setDeleting(false);
-      setConfirmDeleteId(null);
-    }
+  function fullName(u: { first_name: string | null; last_name: string | null }): string {
+    return [u.first_name, u.last_name].filter(Boolean).join(" ") || "—";
   }
 
   async function openDetail(id: string) {
@@ -133,8 +131,35 @@ export default function ParentsPage() {
       passport_series: detail.passport_series ?? "",
       pinfl: detail.pinfl ?? "",
       phone: detail.phone ?? "",
+      group_id: detail.group_id ?? "",
     });
     setEditMode(true);
+  }
+
+  async function handleCreateSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await createTeacher(token, {
+        first_name: createForm.first_name,
+        last_name: createForm.last_name,
+        birth_date: createForm.birth_date || undefined,
+        passport_series: createForm.passport_series || undefined,
+        pinfl: createForm.pinfl || undefined,
+        phone: createForm.phone,
+        group_id: createForm.group_id || undefined,
+      });
+      setCreateForm(EMPTY_FORM);
+      setShowCreate(false);
+      setNotice("Xodim yaratildi");
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Xodim yaratishda xatolik");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleEditSubmit(e: React.FormEvent) {
@@ -150,6 +175,7 @@ export default function ParentsPage() {
         passport_series: editForm.passport_series || null,
         pinfl: editForm.pinfl || null,
         phone: editForm.phone || null,
+        group_id: editForm.group_id || null,
       });
       setDetail(updated);
       setEditMode(false);
@@ -162,19 +188,44 @@ export default function ParentsPage() {
     }
   }
 
+  async function toggleActive(id: string, nextActive: boolean) {
+    if (!token) return;
+    setError(null);
+    try {
+      const updated = await updateUser(token, id, { is_active: nextActive });
+      if (detailId === id) setDetail(updated);
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Holatni o'zgartirishda xatolik");
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!token) return;
+    setError(null);
+    setDeleting(true);
+    try {
+      await deleteUser(token, id);
+      setNotice("Xodim o'chirildi");
+      if (detailId === id) closeDetail();
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteId(null);
+    }
+  }
+
   if (loading) return null;
   if (!user) return null;
 
   if (user.role !== "tenant_admin") {
-    return (
-      <AppShell active="/parents" user={user}>
-        <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.</p>
-      </AppShell>
-    );
+    return <p className="text-sm text-[var(--color-muted)]">Bu bo&apos;lim faqat bog&apos;cha admin uchun mavjud.</p>;
   }
 
   return (
-    <AppShell active="/parents" user={user}>
+    <>
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
           {error}
@@ -187,7 +238,13 @@ export default function ParentsPage() {
       )}
 
       <div className="flex items-center justify-between pb-4">
-        <h1 className="text-2xl font-medium text-black dark:text-white">Ota-onalar</h1>
+        <h1 className="text-2xl font-medium text-black dark:text-white">Xodimlar</h1>
+        <button
+          onClick={() => setShowCreate(true)}
+          className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+        >
+          Xodim qo&apos;shish
+        </button>
       </div>
 
       <CountTabs
@@ -215,39 +272,41 @@ export default function ParentsPage() {
         </div>
 
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <th className="px-4 py-2 font-normal">F.I.Sh.</th>
+                <th className="px-4 py-2 font-normal">Ism familya</th>
                 <th className="px-4 py-2 font-normal">Telefon</th>
-                <th className="px-4 py-2 font-normal">PINFIL</th>
+                <th className="px-4 py-2 font-normal">Hujjat seriyasi</th>
+                <th className="px-4 py-2 font-normal">Guruh</th>
                 <th className="px-4 py-2 font-normal">Holat</th>
                 <th className="px-4 py-2 font-normal">Amal</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((p) => (
+              {filtered.map((t) => (
                 <tr
-                  key={p.id}
+                  key={t.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">
-                    {[p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ") || "—"}
-                  </td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{p.phone ?? "—"}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{p.pinfl ?? "—"}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge active={p.is_active} />
+                    <p className="text-black dark:text-zinc-100">{fullName(t)}</p>
+                  </td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">{t.phone ?? "—"}</td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">—</td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">{groupNameFor(t.id)}</td>
+                  <td className="px-4 py-3">
+                    <StatusBadge active={t.is_active} />
                   </td>
                   <td className="px-4 py-3">
                     <RowActionsMenu
                       actions={[
-                        { label: "Ko'rish", onClick: () => openDetail(p.id) },
+                        { label: "Ko'rish", onClick: () => openDetail(t.id) },
                         {
-                          label: p.is_active ? "Nofaol qilish" : "Faol qilish",
-                          onClick: () => toggleActive(p.id, !p.is_active),
+                          label: t.is_active ? "Nofaol qilish" : "Faol qilish",
+                          onClick: () => toggleActive(t.id, !t.is_active),
                         },
-                        { label: "O'chirish", onClick: () => setConfirmDeleteId(p.id), danger: true },
+                        { label: "O'chirish", onClick: () => setConfirmDeleteId(t.id), danger: true },
                       ]}
                     />
                   </td>
@@ -255,8 +314,8 @@ export default function ParentsPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-[var(--color-muted)]">
-                    Hozircha ota-ona yo&apos;q
+                  <td colSpan={6} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                    Hozircha xodim yo&apos;q
                   </td>
                 </tr>
               )}
@@ -265,8 +324,87 @@ export default function ParentsPage() {
         </div>
       </div>
 
+      {/* Create panel */}
+      <SidePanel open={showCreate} onClose={() => setShowCreate(false)} title="Yangi xodim qo'shish">
+        <form onSubmit={handleCreateSubmit} className="flex flex-col gap-4">
+          <Field label="Ismi" required>
+            <input
+              required
+              value={createForm.first_name}
+              onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Familyasi" required>
+            <input
+              required
+              value={createForm.last_name}
+              onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Tug'ilgan sana">
+            <input
+              type="date"
+              value={createForm.birth_date}
+              onChange={(e) => setCreateForm({ ...createForm, birth_date: e.target.value })}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Telefon" required>
+            <PhoneInput required value={createForm.phone} onChange={(v) => setCreateForm({ ...createForm, phone: v })} />
+          </Field>
+          <Field label="Pasport seriya raqami">
+            <input
+              value={createForm.passport_series}
+              onChange={(e) => setCreateForm({ ...createForm, passport_series: e.target.value })}
+              placeholder="AD1234567"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="PINFIL">
+            <input
+              value={createForm.pinfl}
+              onChange={(e) => setCreateForm({ ...createForm, pinfl: e.target.value })}
+              maxLength={14}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Guruh">
+            <select
+              value={createForm.group_id}
+              onChange={(e) => setCreateForm({ ...createForm, group_id: e.target.value })}
+              className={inputClass}
+            >
+              <option value="">Guruh tayinlanmagan</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <div className="mt-2 flex gap-2">
+            <button
+              disabled={saving}
+              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              Yaratish
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor qilish
+            </button>
+          </div>
+        </form>
+      </SidePanel>
+
       {/* Detail / edit panel */}
-      <SidePanel open={detailId !== null} onClose={closeDetail} title={editMode ? "Ota-onani tahrirlash" : "Ota-ona ma'lumotlari"}>
+      <SidePanel open={detailId !== null} onClose={closeDetail} title={editMode ? "Xodimni tahrirlash" : "Xodim ma'lumotlari"}>
         {!detail ? (
           <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
         ) : editMode ? (
@@ -295,24 +433,37 @@ export default function ParentsPage() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Telefon">
-              <PhoneInput value={editForm.phone} onChange={(v) => setEditForm({ ...editForm, phone: v })} />
+            <Field label="Telefon" required>
+              <PhoneInput required value={editForm.phone} onChange={(v) => setEditForm({ ...editForm, phone: v })} />
             </Field>
             <Field label="Pasport seriya raqami">
               <input
                 value={editForm.passport_series}
-                onChange={(e) => setEditForm({ ...editForm, passport_series: e.target.value.toUpperCase() })}
-                placeholder="AD1234567"
+                onChange={(e) => setEditForm({ ...editForm, passport_series: e.target.value })}
                 className={inputClass}
               />
             </Field>
             <Field label="PINFIL">
               <input
                 value={editForm.pinfl}
-                onChange={(e) => setEditForm({ ...editForm, pinfl: e.target.value.replace(/\D/g, "") })}
+                onChange={(e) => setEditForm({ ...editForm, pinfl: e.target.value })}
                 maxLength={14}
                 className={inputClass}
               />
+            </Field>
+            <Field label="Guruh">
+              <select
+                value={editForm.group_id}
+                onChange={(e) => setEditForm({ ...editForm, group_id: e.target.value })}
+                className={inputClass}
+              >
+                <option value="">Guruh tayinlanmagan</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
             </Field>
             <div className="mt-2 flex gap-2">
               <button
@@ -334,29 +485,15 @@ export default function ParentsPage() {
           <>
             <div className="flex flex-col gap-3">
               <DetailRow label="Ism familya" value={fullName(detail)} />
-              <DetailRow label="Tug'ilgan sana" value={detail.birth_date ?? "—"} />
-              <DetailRow label="Email" value={detail.email ?? "—"} />
-              <DetailRow label="Telefon" value={detail.phone ?? "—"} />
-              <DetailRow label="Pasport seriya raqami" value={detail.passport_series ?? "—"} />
+              <DetailRow label="Tug'ilgan sana" value={detail.birth_date ? formatDate(detail.birth_date) : "—"} />
               <DetailRow label="PINFIL" value={detail.pinfl ?? "—"} />
+              <DetailRow label="Pasport seriya raqami" value={detail.passport_series ?? "—"} />
+              <DetailRow label="Telefon" value={detail.phone ?? "—"} />
+              <DetailRow label="Guruh" value={detail.group_name ?? "—"} />
               <DetailRow label="Holat" value={detail.is_active ? "Faol" : "Nofaol"} />
             </div>
 
-            <div className="mt-6 border-t border-[var(--color-panel-border)] pt-4 dark:border-zinc-800">
-              <h3 className="text-sm font-medium text-black dark:text-white">Farzandlari</h3>
-              <ul className="mt-3 flex flex-col gap-1">
-                {detail.children.map((c) => (
-                  <li key={c.id} className="px-2 py-1.5 text-sm text-black dark:text-zinc-100">
-                    {c.first_name} {c.last_name}
-                  </li>
-                ))}
-                {detail.children.length === 0 && (
-                  <li className="px-2 py-1.5 text-sm text-[var(--color-muted)]">Bog&apos;langan farzand yo&apos;q</li>
-                )}
-              </ul>
-            </div>
-
-            <div className="mt-6 flex gap-2 border-t border-[var(--color-panel-border)] pt-6 dark:border-zinc-800">
+            <div className="flex gap-2 border-t border-[var(--color-panel-border)] pt-6 dark:border-zinc-800">
               <button
                 onClick={startEdit}
                 className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
@@ -386,13 +523,13 @@ export default function ParentsPage() {
 
       <ConfirmDialog
         open={confirmDeleteId !== null}
-        title="Ota-onani o'chirish"
-        description="Bu amalni ortga qaytarib bo'lmaydi — ota-ona va uning farzandlar bilan bog'liqligi butunlay o'chib ketadi. Rostan ham o'chirmoqchimisiz?"
+        title="Xodimni o'chirish"
+        description="Bu amalni ortga qaytarib bo'lmaydi — xodim va u bilan bog'liq yozuvlar butunlay o'chib ketadi. Rostan ham o'chirmoqchimisiz?"
         loading={deleting}
         onConfirm={() => confirmDeleteId && handleDelete(confirmDeleteId)}
         onCancel={() => setConfirmDeleteId(null)}
       />
-    </AppShell>
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { Modal } from "@/components/Modal";
 import {
   ApiError,
@@ -15,7 +15,6 @@ import {
   listGroups,
   markAttendance,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const WEEKDAY_LABELS = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
 const MONTH_LABELS = [
@@ -57,7 +56,7 @@ function currentPeriod(): string {
 }
 
 export default function AttendancePage() {
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [records, setRecords] = useState<AttendanceOut[]>([]);
@@ -190,7 +189,7 @@ export default function AttendancePage() {
       : "Bu jadval faqat ko'rish uchun — o'zgartirish tarbiyachi yoki admin tomonidan amalga oshiriladi.";
 
   return (
-    <AppShell active="/attendance" user={user}>
+    <>
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-[var(--color-danger)] dark:bg-red-950">
           {error}
@@ -408,6 +407,6 @@ export default function AttendancePage() {
           </div>
         </div>
       </Modal>
-    </AppShell>
+    </>
   );
 }

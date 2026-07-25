@@ -3,7 +3,7 @@
 import { Baby, Building2, IdCard, Landmark, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import {
   ApiError,
   type PlatformSummaryOut,
@@ -12,7 +12,6 @@ import {
   getTelegramBotUsername,
   getTodaySummary,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const MONTH_LABELS = [
   "yanvar",
@@ -44,7 +43,7 @@ function formatMonth(value: string): string {
 }
 
 export default function DashboardPage() {
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [botLink, setBotLink] = useState<string | null>(null);
   const [summary, setSummary] = useState<TodaySummaryOut | null>(null);
   const [platformSummary, setPlatformSummary] = useState<PlatformSummaryOut | null>(null);
@@ -100,7 +99,7 @@ export default function DashboardPage() {
 
   if (isTenantAdmin) {
     return (
-      <AppShell active="/dashboard" user={user}>
+      <>
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -170,13 +169,13 @@ export default function DashboardPage() {
             </table>
           </div>
         </div>
-      </AppShell>
+      </>
     );
   }
 
   if (isSuperAdmin) {
     return (
-      <AppShell active="/dashboard" user={user}>
+      <>
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
@@ -264,13 +263,12 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
-      </AppShell>
+      </>
     );
   }
 
   return (
-    <AppShell active="/dashboard" user={user}>
-      <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-2xl">
         {showTelegramInfo && (
           <div className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
             <h2 className="text-base font-medium text-black dark:text-white">Telegram bot</h2>
@@ -293,6 +291,5 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
-    </AppShell>
   );
 }

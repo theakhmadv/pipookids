@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { Modal } from "@/components/Modal";
 import { RowActionsMenu, type RowAction } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
@@ -24,7 +24,6 @@ import {
   recordManualPayment,
   updateInvoiceAmount,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 type StatusTab = "pending" | "pending_confirmation" | "paid" | "cancelled";
 
@@ -81,7 +80,7 @@ function formatDateTime(value: string): string {
 }
 
 export default function InvoicesPage() {
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [invoices, setInvoices] = useState<InvoiceOut[]>([]);
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [groups, setGroups] = useState<GroupOut[]>([]);
@@ -441,7 +440,7 @@ export default function InvoicesPage() {
       : "Mening to'lovlarim";
 
   return (
-    <AppShell active="/invoices" user={user}>
+    <>
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
           {error}
@@ -960,7 +959,7 @@ export default function InvoicesPage() {
           </div>
         </form>
       </Modal>
-    </AppShell>
+    </>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
@@ -18,7 +18,6 @@ import {
   updateTenantAdmin,
   updateTenantStatus,
 } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const PLAN_LABELS: Record<string, string> = {
   trial: "Sinov",
@@ -32,7 +31,7 @@ const inputClass =
 export default function TenantDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [tenant, setTenant] = useState<TenantDetailOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -210,7 +209,7 @@ export default function TenantDetailPage() {
   if (!user) return null;
 
   return (
-    <AppShell active={isSuperAdmin ? "/tenants" : "/dashboard"} user={user}>
+    <>
       <div className="mx-auto max-w-2xl">
         {isSuperAdmin && (
           <button
@@ -518,6 +517,6 @@ export default function TenantDetailPage() {
         onConfirm={() => confirmDeleteAdminId && handleDeleteAdmin(confirmDeleteAdminId)}
         onCancel={() => setConfirmDeleteAdminId(null)}
       />
-    </AppShell>
+    </>
   );
 }

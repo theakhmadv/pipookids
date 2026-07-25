@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ApiError, type AuditLogOut, listAuditLogs } from "@/lib/api";
-import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const ACTION_LABELS: Record<string, string> = {
   "invoice.cancel": "Invoys bekor qilindi",
@@ -31,7 +30,7 @@ function formatDateTime(value: string): string {
 }
 
 export default function AuditLogsPage() {
-  const { user, token, loading } = useCurrentUser();
+  const { user, token, loading } = useAuth();
   const [logs, setLogs] = useState<AuditLogOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(true);
@@ -47,7 +46,7 @@ export default function AuditLogsPage() {
   if (loading || !user) return null;
 
   return (
-    <AppShell active="/audit-logs" user={user}>
+    <>
       <div className="pb-4">
         <h1 className="text-2xl font-medium text-black dark:text-white">Amallar tarixi</h1>
         <p className="mt-1 text-sm text-[var(--color-muted)]">
@@ -95,6 +94,6 @@ export default function AuditLogsPage() {
           ))}
         </div>
       )}
-    </AppShell>
+    </>
   );
 }

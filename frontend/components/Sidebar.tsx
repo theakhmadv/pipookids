@@ -53,7 +53,7 @@ function SidebarContent({ active, role, onNavigate }: { active?: string; role?: 
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-6">
         {links.map((link) => {
           const Icon = link.icon;
-          const isActive = active === link.href;
+          const isActive = active === link.href || active?.startsWith(`${link.href}/`);
           return (
             <Link
               key={link.href}
