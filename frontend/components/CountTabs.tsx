@@ -22,10 +22,10 @@ export function CountTabs<T extends string>({
         <button
           key={tab.key}
           onClick={() => onChange(tab.key)}
-          className={`flex flex-col items-start gap-4 pb-4 ${
+          className={`flex flex-col items-start gap-4 border-b-2 pb-4 transition-colors duration-200 ${
             active === tab.key
-              ? "border-b-2 border-[var(--color-brand)] text-black dark:text-white"
-              : "text-black/80 dark:text-zinc-300"
+              ? "border-[var(--color-brand)] text-black dark:text-white"
+              : "border-transparent text-black/80 hover:text-black dark:text-zinc-300 dark:hover:text-white"
           }`}
         >
           <span className="flex items-center gap-1 text-base">

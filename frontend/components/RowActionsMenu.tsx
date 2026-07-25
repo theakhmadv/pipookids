@@ -52,7 +52,7 @@ export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
         ref={buttonRef}
         onClick={toggleOpen}
         aria-label="Amallar"
-        className="flex size-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+        className="flex size-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
       >
         <MoreVertical className="size-4" />
       </button>
@@ -60,8 +60,8 @@ export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
         createPortal(
           <div
             ref={menuRef}
-            style={{ top: position.top, left: position.left }}
-            className="fixed z-50 w-40 rounded-lg border border-[var(--color-panel-border)] bg-white py-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+            style={{ top: position.top, left: position.left, transformOrigin: "top right" }}
+            className="animate-dropdown-in fixed z-50 w-40 rounded-lg border border-[var(--color-panel-border)] bg-white py-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
           >
             {actions.map((action) => (
               <button
@@ -70,7 +70,7 @@ export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
                   setOpen(false);
                   action.onClick();
                 }}
-                className={`block w-full px-4 py-2 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800 ${
+                className={`block w-full px-4 py-2 text-left text-sm transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800 ${
                   action.danger ? "text-[var(--color-danger)]" : "text-zinc-700 dark:text-zinc-200"
                 }`}
               >

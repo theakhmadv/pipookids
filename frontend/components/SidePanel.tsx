@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useEffect, useState } from "react";
 
 export function SidePanel({
   open,
@@ -13,12 +14,35 @@ export function SidePanel({
   title: string;
   children: React.ReactNode;
 }) {
-  if (!open) return null;
+  const [rendered, setRendered] = useState(open);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      const id = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(id);
+    }
+    setVisible(false);
+    const timeout = setTimeout(() => setRendered(false), 250);
+    return () => clearTimeout(timeout);
+  }, [open]);
+
+  if (!rendered) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div onClick={onClose} className="absolute inset-0 bg-black/40" />
-      <div className="relative flex h-full w-full max-w-[600px] flex-col overflow-y-auto bg-white shadow-xl dark:bg-zinc-950">
+      <div
+        onClick={onClose}
+        className={`absolute inset-0 bg-black/40 transition-opacity duration-[250ms] ${
+          visible ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      <div
+        className={`relative flex h-full w-full max-w-[600px] flex-col overflow-y-auto bg-white shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
+          visible ? "translate-x-0" : "translate-x-full"
+        }`}
+      >
         <div className="flex items-center justify-between border-b border-[var(--color-panel-border)] p-6 dark:border-zinc-800">
           <p className="text-2xl font-medium text-black dark:text-white">{title}</p>
           <button

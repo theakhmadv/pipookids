@@ -429,7 +429,7 @@ export default function ChildrenPage() {
               {filtered.map((c) => (
                 <tr
                   key={c.id}
-                  className="border-b border-[var(--color-panel-border)] last:border-0 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                  className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
                   <td className="px-4 py-3">
                     <p className="text-black dark:text-zinc-100">
@@ -825,7 +825,7 @@ export default function ChildrenPage() {
                   <li
                     key={p.id}
                     onClick={isAdmin ? () => router.push(`/staff/${p.id}`) : undefined}
-                    className={`flex justify-between rounded-lg px-2 py-1.5 text-sm ${
+                    className={`flex justify-between rounded-lg px-2 py-1.5 text-sm transition-colors ${
                       isAdmin ? "cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900" : ""
                     }`}
                   >

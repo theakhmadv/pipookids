@@ -144,7 +144,7 @@ export default function TenantsPage() {
                 <tr
                   key={t.id}
                   onClick={() => router.push(`/tenants/${t.id}`)}
-                  className="cursor-pointer border-t border-zinc-100 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                  className="cursor-pointer border-t border-zinc-100 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">{t.name}</td>
                   <td className="py-2 text-zinc-900 dark:text-zinc-100">{t.inn ?? "—"}</td>

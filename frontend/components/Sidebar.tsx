@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { clearTokens } from "@/lib/auth";
 
 const LINKS = [
@@ -87,6 +87,19 @@ function SidebarContent({ active, role, onNavigate }: { active?: string; role?: 
 
 export function Sidebar({ active, role }: { active?: string; role?: string }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileRendered, setMobileRendered] = useState(false);
+  const [mobileVisible, setMobileVisible] = useState(false);
+
+  useEffect(() => {
+    if (mobileOpen) {
+      setMobileRendered(true);
+      const id = requestAnimationFrame(() => setMobileVisible(true));
+      return () => cancelAnimationFrame(id);
+    }
+    setMobileVisible(false);
+    const timeout = setTimeout(() => setMobileRendered(false), 250);
+    return () => clearTimeout(timeout);
+  }, [mobileOpen]);
 
   return (
     <>
@@ -111,10 +124,19 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
       </div>
 
       {/* Mobile drawer */}
-      {mobileOpen && (
+      {mobileRendered && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <div className="absolute inset-y-0 left-0 w-[280px] bg-[var(--color-panel)] shadow-xl dark:bg-zinc-950">
+          <div
+            className={`absolute inset-0 bg-black/40 transition-opacity duration-[250ms] ${
+              mobileVisible ? "opacity-100" : "opacity-0"
+            }`}
+            onClick={() => setMobileOpen(false)}
+          />
+          <div
+            className={`absolute inset-y-0 left-0 w-[280px] bg-[var(--color-panel)] shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
+              mobileVisible ? "translate-x-0" : "-translate-x-full"
+            }`}
+          >
             <div className="flex justify-end p-4">
               <button
                 onClick={() => setMobileOpen(false)}

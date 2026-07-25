@@ -223,7 +223,7 @@ export default function ParentsPage() {
               {filtered.map((p) => (
                 <tr
                   key={p.id}
-                  className="border-b border-[var(--color-panel-border)] last:border-0 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                  className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
                   <td className="px-4 py-3 text-black dark:text-zinc-100">
                     {[p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ") || "—"}

@@ -18,7 +18,7 @@ export function AppShell({
       <Sidebar active={active} role={user.role} />
       <div className="lg:pl-[280px]">
         <Topbar user={user} />
-        <main className="px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="animate-page-in px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
   );
