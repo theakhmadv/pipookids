@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 export function Modal({
   open,
   onClose,
@@ -9,12 +11,34 @@ export function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
-  if (!open) return null;
+  const [rendered, setRendered] = useState(open);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      const id = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(id);
+    }
+    setVisible(false);
+    const timeout = setTimeout(() => setRendered(false), 200);
+    return () => clearTimeout(timeout);
+  }, [open]);
+
+  if (!rendered) return null;
+
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+    <div
+      onClick={onClose}
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 transition-opacity duration-200 ${
+        visible ? "opacity-100" : "opacity-0"
+      }`}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
+        className={`w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl transition-all duration-200 dark:bg-zinc-950 ${
+          visible ? "scale-100 opacity-100" : "scale-95 opacity-0"
+        }`}
       >
         {children}
       </div>

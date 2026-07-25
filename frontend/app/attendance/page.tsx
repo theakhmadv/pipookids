@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { Modal } from "@/components/Modal";
 import {
   ApiError,
   type AttendanceOut,
@@ -186,7 +187,7 @@ export default function AttendancePage() {
     <AppShell active="/attendance" user={user}>
       <div className="mx-auto max-w-5xl">
         {error && (
-          <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+          <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-[var(--color-danger)] dark:bg-red-950">
             {error}
           </p>
         )}
@@ -296,7 +297,7 @@ export default function AttendancePage() {
                                 toggleAttendance(c.id, iso, present);
                               }
                             }}
-                            className={`h-4 w-4 accent-zinc-950 dark:accent-zinc-50 ${
+                            className={`h-4 w-4 accent-[var(--color-brand)] ${
                               clickable ? "cursor-pointer" : "cursor-default opacity-50"
                             }`}
                           />
@@ -346,72 +347,70 @@ export default function AttendancePage() {
         )}
       </div>
 
-      {editTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-lg dark:bg-zinc-950">
-            <h3 className="text-base font-medium text-black dark:text-white">Davomatni o&apos;zgartirish</h3>
-            <p className="mt-1 text-sm text-[var(--color-muted)]">
-              {editTarget.childName} · {editTarget.date}
-            </p>
+      <Modal open={editTarget !== null} onClose={() => setEditTarget(null)}>
+        <h3 className="text-base font-medium text-black dark:text-white">Davomatni o&apos;zgartirish</h3>
+        {editTarget && (
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            {editTarget.childName} · {editTarget.date}
+          </p>
+        )}
 
-            <div className="mt-4 flex flex-col gap-3">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditStatus("present")}
-                  className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
-                    editStatus === "present"
-                      ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white dark:border-[var(--color-brand-border)] dark:bg-[var(--color-brand)] dark:text-white"
-                      : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
-                  }`}
-                >
-                  Keldi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditStatus("absent")}
-                  className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
-                    editStatus === "absent"
-                      ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white dark:border-[var(--color-brand-border)] dark:bg-[var(--color-brand)] dark:text-white"
-                      : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
-                  }`}
-                >
-                  Kelmadi
-                </button>
-              </div>
+        <div className="mt-4 flex flex-col gap-3">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setEditStatus("present")}
+              className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
+                editStatus === "present"
+                  ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white"
+                  : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+              }`}
+            >
+              Keldi
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditStatus("absent")}
+              className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
+                editStatus === "absent"
+                  ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white"
+                  : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+              }`}
+            >
+              Kelmadi
+            </button>
+          </div>
 
-              <textarea
-                required
-                value={editComment}
-                onChange={(e) => setEditComment(e.target.value)}
-                placeholder="Izoh (nima uchun o'zgartirilyapti)"
-                rows={3}
-                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-              />
+          <textarea
+            required
+            value={editComment}
+            onChange={(e) => setEditComment(e.target.value)}
+            placeholder="Izoh (nima uchun o'zgartirilyapti)"
+            rows={3}
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
 
-              {editError && <p className="text-sm text-red-600 dark:text-red-400">{editError}</p>}
+          {editError && <p className="text-sm text-[var(--color-danger)]">{editError}</p>}
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditTarget(null)}
-                  className="flex-1 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                >
-                  Bekor qilish
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleSaveEdit}
-                  className="flex-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
-                >
-                  {saving ? "Saqlanmoqda..." : "Saqlash"}
-                </button>
-              </div>
-            </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setEditTarget(null)}
+              className="flex-1 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor qilish
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSaveEdit}
+              className="flex-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {saving ? "Saqlanmoqda..." : "Saqlash"}
+            </button>
           </div>
         </div>
-      )}
+      </Modal>
     </AppShell>
   );
 }

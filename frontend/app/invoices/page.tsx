@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Modal } from "@/components/Modal";
+import { RowActionsMenu, type RowAction } from "@/components/RowActionsMenu";
+import { SidePanel } from "@/components/SidePanel";
 import {
   ApiError,
   type ChildOut,
@@ -100,11 +102,11 @@ export default function InvoicesPage() {
   const [genGroupId, setGenGroupId] = useState("");
   const [genComment, setGenComment] = useState("");
 
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const [showCreatePanel, setShowCreatePanel] = useState(false);
+  const [showGeneratePanel, setShowGeneratePanel] = useState(false);
 
-  const [receipt, setReceipt] = useState<InvoiceDetailOut | null>(null);
-  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<InvoiceDetailOut | null>(null);
 
   const [payLoadingId, setPayLoadingId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<InvoiceOut | null>(null);
@@ -200,22 +202,25 @@ export default function InvoicesPage() {
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [periodInvoices, activeTab]);
 
-  async function openReceipt(e: React.MouseEvent, invoiceId: string) {
-    e.stopPropagation();
+  async function openDetail(invoiceId: string) {
     if (!token) return;
-    setReceiptLoading(true);
+    setDetailId(invoiceId);
+    setDetail(null);
     try {
-      const detail = await getInvoice(token, invoiceId);
-      setReceipt(detail);
+      const d = await getInvoice(token, invoiceId);
+      setDetail(d);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Chekni yuklashda xatolik");
-    } finally {
-      setReceiptLoading(false);
+      setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
+      setDetailId(null);
     }
   }
 
-  async function handlePay(e: React.MouseEvent, invoiceId: string) {
-    e.stopPropagation();
+  function closeDetail() {
+    setDetailId(null);
+    setDetail(null);
+  }
+
+  async function handlePay(invoiceId: string) {
     if (!token) return;
     setError(null);
     setPayLoadingId(invoiceId);
@@ -229,8 +234,7 @@ export default function InvoicesPage() {
     }
   }
 
-  function openCancel(e: React.MouseEvent, inv: InvoiceOut) {
-    e.stopPropagation();
+  function openCancel(inv: InvoiceOut) {
     setCancelTarget(inv);
     setCancelComment("");
     setCancelError(null);
@@ -245,6 +249,7 @@ export default function InvoicesPage() {
       await cancelInvoice(token, cancelTarget.id, cancelComment);
       setCancelTarget(null);
       setCancelComment("");
+      if (detailId === cancelTarget.id) closeDetail();
       await reload();
     } catch (err) {
       setCancelError(err instanceof ApiError ? err.message : "Bekor qilishda xatolik");
@@ -253,8 +258,7 @@ export default function InvoicesPage() {
     }
   }
 
-  function openEdit(e: React.MouseEvent, inv: InvoiceOut) {
-    e.stopPropagation();
+  function openEdit(inv: InvoiceOut) {
     setEditTarget(inv);
     setEditAmount(inv.amount);
     setEditError(null);
@@ -269,6 +273,7 @@ export default function InvoicesPage() {
       await updateInvoiceAmount(token, editTarget.id, editAmount);
       setEditTarget(null);
       setEditAmount("");
+      if (detailId === editTarget.id) await openDetail(editTarget.id);
       await reload();
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : "Summani o'zgartirishda xatolik");
@@ -277,8 +282,7 @@ export default function InvoicesPage() {
     }
   }
 
-  function openRecord(e: React.MouseEvent, inv: InvoiceOut) {
-    e.stopPropagation();
+  function openRecord(inv: InvoiceOut) {
     setRecordTarget(inv);
     setRecordMethod("cash");
     setRecordNote("");
@@ -299,6 +303,7 @@ export default function InvoicesPage() {
       });
       setRecordTarget(null);
       setRecordNote("");
+      if (detailId === recordTarget.id) await openDetail(recordTarget.id);
       await reload();
     } catch (err) {
       setRecordError(err instanceof ApiError ? err.message : "Qayd etishda xatolik");
@@ -307,13 +312,13 @@ export default function InvoicesPage() {
     }
   }
 
-  async function handleConfirm(e: React.MouseEvent, invoiceId: string) {
-    e.stopPropagation();
+  async function handleConfirm(invoiceId: string) {
     if (!token) return;
     setError(null);
     setConfirmLoadingId(invoiceId);
     try {
       await confirmManualPayment(token, invoiceId);
+      if (detailId === invoiceId) await openDetail(invoiceId);
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tasdiqlashda xatolik");
@@ -322,8 +327,7 @@ export default function InvoicesPage() {
     }
   }
 
-  function openReject(e: React.MouseEvent, inv: InvoiceOut) {
-    e.stopPropagation();
+  function openReject(inv: InvoiceOut) {
     setRejectTarget(inv);
     setRejectComment("");
     setRejectError(null);
@@ -338,6 +342,7 @@ export default function InvoicesPage() {
       await rejectManualPayment(token, rejectTarget.id, rejectComment);
       setRejectTarget(null);
       setRejectComment("");
+      if (detailId === rejectTarget.id) await openDetail(rejectTarget.id);
       await reload();
     } catch (err) {
       setRejectError(err instanceof ApiError ? err.message : "Rad etishda xatolik");
@@ -361,7 +366,7 @@ export default function InvoicesPage() {
       setInvPeriod("");
       setInvAmount("");
       setInvComment("");
-      setShowCreateModal(false);
+      setShowCreatePanel(false);
       setNotice("Invoys yaratildi");
       await reload();
     } catch (err) {
@@ -384,12 +389,35 @@ export default function InvoicesPage() {
       setGenAmount("");
       setGenGroupId("");
       setGenComment("");
-      setShowGenerateModal(false);
+      setShowGeneratePanel(false);
       setNotice(`${created.length} ta invoys yaratildi`);
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invoyslarni generatsiya qilishda xatolik");
     }
+  }
+
+  function getActions(inv: InvoiceOut): RowAction[] {
+    const actions: RowAction[] = [{ label: "Ko'rish", onClick: () => openDetail(inv.id) }];
+
+    if (isParent && inv.status === "pending") {
+      actions.push({ label: payLoadingId === inv.id ? "..." : "To'lash", onClick: () => handlePay(inv.id) });
+    }
+    if ((isAdmin || isTeacher) && inv.status === "pending") {
+      actions.push({ label: "Naqd/bank qayd etish", onClick: () => openRecord(inv) });
+    }
+    if (isAdmin && inv.status === "pending_confirmation") {
+      actions.push({
+        label: confirmLoadingId === inv.id ? "..." : "Tasdiqlash",
+        onClick: () => handleConfirm(inv.id),
+      });
+      actions.push({ label: "Rad etish", onClick: () => openReject(inv), danger: true });
+    }
+    if (isAdmin && inv.status === "pending") {
+      actions.push({ label: "Tahrirlash", onClick: () => openEdit(inv) });
+      actions.push({ label: "Bekor qilish", onClick: () => openCancel(inv), danger: true });
+    }
+    return actions;
   }
 
   if (loading) {
@@ -409,271 +437,52 @@ export default function InvoicesPage() {
 
   return (
     <AppShell active="/invoices" user={user}>
-      <div className="mx-auto max-w-4xl">
-        {error && (
-          <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
-            {notice}
-          </p>
-        )}
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+          {notice}
+        </p>
+      )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+        <div>
+          <h1 className="text-2xl font-medium text-black dark:text-white">To&apos;lovlar</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">{subtitle}</p>
+        </div>
         {isAdmin && (
-          <div className="mb-8 flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => setShowCreatePanel(true)}
               className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
             >
               + Invoys yaratish
             </button>
             <button
-              onClick={() => setShowGenerateModal(true)}
+              onClick={() => setShowGeneratePanel(true)}
               className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               + Oylik generatsiya
             </button>
           </div>
         )}
-
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-xl font-semibold text-black dark:text-white">To&apos;lovlar</h1>
-            <p className="mt-1 text-sm text-[var(--color-muted)]">{subtitle}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="month"
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            {isAdmin && (
-              <select
-                value={groupId}
-                onChange={(e) => setGroupId(e.target.value)}
-                className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-              >
-                <option value="">Barcha guruhlar</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {TAB_ORDER.map((tab) => {
-            const style = TAB_STYLES[tab];
-            const totals = tabTotals[tab];
-            const active = activeTab === tab;
-            return (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`rounded-2xl border p-4 text-left transition-colors ${
-                  active
-                    ? style.active + " border-2"
-                    : "border-[var(--color-panel-border)] bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className={`h-2 w-2 rounded-full ${style.dot}`} />
-                  <p className="text-xs text-[var(--color-muted)]">{STATUS_LABELS[tab]}</p>
-                </div>
-                <p className="mt-2 text-base font-semibold text-black dark:text-white">
-                  {formatSom(String(totals.amount))}
-                </p>
-                <p className="mt-0.5 text-xs text-zinc-400">{totals.count} ta invoys</p>
-              </button>
-            );
-          })}
-        </div>
-
-        <section className="mt-4 overflow-x-auto rounded-2xl border border-[var(--color-panel-border)] bg-white dark:border-zinc-800 dark:bg-zinc-950">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead>
-              <tr className="text-[var(--color-muted)]">
-                <th className="px-4 pb-2 pt-4 font-medium">Bola</th>
-                <th className="px-4 pb-2 pt-4 font-medium">Davr</th>
-                <th className="px-4 pb-2 pt-4 font-medium">Summa</th>
-                <th className="px-4 pb-2 pt-4 font-medium">Yaratilgan</th>
-                <th className="px-4 pb-2 pt-4 font-medium"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {detailInvoices.map((inv) => (
-                <tr key={inv.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                  <td className="px-4 py-2.5 text-black dark:text-zinc-100">{childName(inv.child_id)}</td>
-                  <td className="px-4 py-2.5 text-black dark:text-zinc-100">{inv.period}</td>
-                  <td className="px-4 py-2.5 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
-                  <td className="px-4 py-2.5 text-[var(--color-muted)]">{formatDate(inv.created_at)}</td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center justify-end gap-2">
-                      {isParent && inv.status === "pending" && (
-                        <button
-                          onClick={(e) => handlePay(e, inv.id)}
-                          disabled={payLoadingId === inv.id}
-                          className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1 text-xs font-medium text-white hover:brightness-110 disabled:opacity-50"
-                        >
-                          {payLoadingId === inv.id ? "..." : "To'lash"}
-                        </button>
-                      )}
-                      {(isAdmin || isTeacher) && inv.status === "pending" && (
-                        <button
-                          onClick={(e) => openRecord(e, inv)}
-                          className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                        >
-                          Naqd/bank qayd etish
-                        </button>
-                      )}
-                      {isAdmin && inv.status === "pending_confirmation" && (
-                        <>
-                          <button
-                            onClick={(e) => handleConfirm(e, inv.id)}
-                            disabled={confirmLoadingId === inv.id}
-                            className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            {confirmLoadingId === inv.id ? "..." : "Tasdiqlash"}
-                          </button>
-                          <button
-                            onClick={(e) => openReject(e, inv)}
-                            className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
-                          >
-                            Rad etish
-                          </button>
-                        </>
-                      )}
-                      {isAdmin && inv.status === "pending" && (
-                        <button
-                          onClick={(e) => openEdit(e, inv)}
-                          className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                        >
-                          Tahrirlash
-                        </button>
-                      )}
-                      {isAdmin && inv.status === "pending" && (
-                        <button
-                          onClick={(e) => openCancel(e, inv)}
-                          className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
-                        >
-                          Bekor qilish
-                        </button>
-                      )}
-                      <button
-                        onClick={(e) => openReceipt(e, inv.id)}
-                        disabled={receiptLoading}
-                        title="Chekni ko'rish"
-                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                      >
-                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z" strokeLinecap="round" strokeLinejoin="round" />
-                          <circle cx="12" cy="12" r="3" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {detailInvoices.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-zinc-400">
-                    Bu holatda invoys yo&apos;q
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </section>
       </div>
 
-      <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)}>
-        <h3 className="text-sm font-medium text-black dark:text-white">Invoys yaratish</h3>
-        <form onSubmit={handleCreateInvoice} className="mt-4 flex flex-col gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          type="month"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value)}
+          className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+        />
+        {isAdmin && (
           <select
-            required
-            value={invChildId}
-            onChange={(e) => setInvChildId(e.target.value)}
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          >
-            <option value="">Bolani tanlang</option>
-            {children.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.first_name} {c.last_name}
-              </option>
-            ))}
-          </select>
-          <input
-            required
-            type="month"
-            value={invPeriod}
-            onChange={(e) => setInvPeriod(e.target.value)}
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-          <input
-            required
-            type="number"
-            min="1"
-            step="0.01"
-            value={invAmount}
-            onChange={(e) => setInvAmount(e.target.value)}
-            placeholder="Summa (so'm)"
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-          <textarea
-            value={invComment}
-            onChange={(e) => setInvComment(e.target.value)}
-            placeholder="Izoh (ixtiyoriy)"
-            rows={2}
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-          <div className="mt-2 flex gap-2">
-            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
-              Yaratish
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(false)}
-              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-            >
-              Bekor
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal open={showGenerateModal} onClose={() => setShowGenerateModal(false)}>
-        <h3 className="text-sm font-medium text-black dark:text-white">Oylik generatsiya</h3>
-        <p className="mt-1 text-xs text-[var(--color-muted)]">
-          Guruh tanlansa faqat o&apos;sha guruh, aks holda barcha bolalar uchun invoys yaratiladi.
-        </p>
-        <form onSubmit={handleGenerate} className="mt-4 flex flex-col gap-2">
-          <input
-            required
-            type="month"
-            value={genPeriod}
-            onChange={(e) => setGenPeriod(e.target.value)}
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-          <input
-            required
-            type="number"
-            min="1"
-            step="0.01"
-            value={genAmount}
-            onChange={(e) => setGenAmount(e.target.value)}
-            placeholder="Summa (so'm)"
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-          <select
-            value={genGroupId}
-            onChange={(e) => setGenGroupId(e.target.value)}
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            value={groupId}
+            onChange={(e) => setGroupId(e.target.value)}
+            className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           >
             <option value="">Barcha guruhlar</option>
             {groups.map((g) => (
@@ -682,20 +491,313 @@ export default function InvoicesPage() {
               </option>
             ))}
           </select>
-          <textarea
-            value={genComment}
-            onChange={(e) => setGenComment(e.target.value)}
-            placeholder="Izoh (ixtiyoriy)"
-            rows={2}
-            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {TAB_ORDER.map((tab) => {
+          const style = TAB_STYLES[tab];
+          const totals = tabTotals[tab];
+          const active = activeTab === tab;
+          return (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`rounded-2xl border p-4 text-left transition-colors ${
+                active
+                  ? style.active + " border-2"
+                  : "border-[var(--color-panel-border)] bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${style.dot}`} />
+                <p className="text-xs text-[var(--color-muted)]">{STATUS_LABELS[tab]}</p>
+              </div>
+              <p className="mt-2 text-base font-semibold text-black dark:text-white">
+                {formatSom(String(totals.amount))}
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--color-muted)]">{totals.count} ta invoys</p>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
+                <th className="px-4 py-2 font-normal">Bola</th>
+                <th className="px-4 py-2 font-normal">Davr</th>
+                <th className="px-4 py-2 font-normal">Summa</th>
+                <th className="px-4 py-2 font-normal">Yaratilgan</th>
+                <th className="px-4 py-2 font-normal">Amal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detailInvoices.map((inv) => (
+                <tr
+                  key={inv.id}
+                  className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                >
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">{childName(inv.child_id)}</td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">{inv.period}</td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
+                  <td className="px-4 py-3 text-[var(--color-muted)]">{formatDate(inv.created_at)}</td>
+                  <td className="px-4 py-3">
+                    <RowActionsMenu actions={getActions(inv)} />
+                  </td>
+                </tr>
+              ))}
+              {detailInvoices.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                    Bu holatda invoys yo&apos;q
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Create panel */}
+      <SidePanel open={showCreatePanel} onClose={() => setShowCreatePanel(false)} title="Invoys yaratish">
+        <form onSubmit={handleCreateInvoice} className="flex flex-col gap-4">
+          <Field label="Bola" required>
+            <select
+              required
+              value={invChildId}
+              onChange={(e) => setInvChildId(e.target.value)}
+              className={inputClass}
+            >
+              <option value="">Bolani tanlang</option>
+              {children.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.first_name} {c.last_name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Davr" required>
+            <input
+              required
+              type="month"
+              value={invPeriod}
+              onChange={(e) => setInvPeriod(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Summa (so'm)" required>
+            <input
+              required
+              type="number"
+              min="1"
+              step="0.01"
+              value={invAmount}
+              onChange={(e) => setInvAmount(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Izoh">
+            <textarea
+              value={invComment}
+              onChange={(e) => setInvComment(e.target.value)}
+              placeholder="Izoh (ixtiyoriy)"
+              rows={2}
+              className={inputClass}
+            />
+          </Field>
           <div className="mt-2 flex gap-2">
-            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
+            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110">
+              Yaratish
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreatePanel(false)}
+              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor qilish
+            </button>
+          </div>
+        </form>
+      </SidePanel>
+
+      {/* Generate panel */}
+      <SidePanel open={showGeneratePanel} onClose={() => setShowGeneratePanel(false)} title="Oylik generatsiya">
+        <p className="text-xs text-[var(--color-muted)]">
+          Guruh tanlansa faqat o&apos;sha guruh, aks holda barcha bolalar uchun invoys yaratiladi.
+        </p>
+        <form onSubmit={handleGenerate} className="flex flex-col gap-4">
+          <Field label="Davr" required>
+            <input
+              required
+              type="month"
+              value={genPeriod}
+              onChange={(e) => setGenPeriod(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Summa (so'm)" required>
+            <input
+              required
+              type="number"
+              min="1"
+              step="0.01"
+              value={genAmount}
+              onChange={(e) => setGenAmount(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Guruh">
+            <select value={genGroupId} onChange={(e) => setGenGroupId(e.target.value)} className={inputClass}>
+              <option value="">Barcha guruhlar</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Izoh">
+            <textarea
+              value={genComment}
+              onChange={(e) => setGenComment(e.target.value)}
+              placeholder="Izoh (ixtiyoriy)"
+              rows={2}
+              className={inputClass}
+            />
+          </Field>
+          <div className="mt-2 flex gap-2">
+            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110">
               Generatsiya qilish
             </button>
             <button
               type="button"
-              onClick={() => setShowGenerateModal(false)}
+              onClick={() => setShowGeneratePanel(false)}
+              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor qilish
+            </button>
+          </div>
+        </form>
+      </SidePanel>
+
+      {/* Detail panel */}
+      <SidePanel open={detailId !== null} onClose={closeDetail} title="Invoys ma'lumotlari">
+        {!detail ? (
+          <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
+        ) : (
+          <>
+            <div id="receipt-printable" className="flex flex-col gap-3">
+              <DetailRow label="Farzand" value={`${detail.child_first_name} ${detail.child_last_name}`} />
+              <DetailRow label="Davr" value={detail.period} />
+              <DetailRow label="Summa" value={formatSom(detail.amount)} />
+              <DetailRow label="Holat" value={STATUS_LABELS[detail.status] ?? detail.status} />
+              <DetailRow label="Yaratilgan" value={formatDateTime(detail.created_at)} />
+              {detail.paid_at && <DetailRow label="To'langan" value={formatDateTime(detail.paid_at)} />}
+              {detail.comment && <DetailRow label="Izoh" value={detail.comment} />}
+              {detail.cancel_comment && <DetailRow label="Bekor qilish sababi" value={detail.cancel_comment} />}
+              {(() => {
+                const p = detail.payments.find((x) => x.status === "paid" || x.status === "pending_review");
+                if (!p) return null;
+                return (
+                  <>
+                    <DetailRow label="To'lov usuli" value={METHOD_LABELS[p.gateway] ?? p.gateway} />
+                    {p.recorded_by_name && <DetailRow label="Kim kiritdi" value={p.recorded_by_name} />}
+                    {p.note && <DetailRow label="To'lov izohi" value={p.note} />}
+                  </>
+                );
+              })()}
+              <DetailRow label="№" value={detail.id.slice(0, 8).toUpperCase()} />
+            </div>
+
+            <div className="flex flex-wrap gap-2 border-t border-[var(--color-panel-border)] pt-6 dark:border-zinc-800">
+              {isParent && detail.status === "pending" && (
+                <button
+                  onClick={() => handlePay(detail.id)}
+                  disabled={payLoadingId === detail.id}
+                  className="flex-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  {payLoadingId === detail.id ? "..." : "To'lash"}
+                </button>
+              )}
+              {(isAdmin || isTeacher) && detail.status === "pending" && (
+                <button
+                  onClick={() => openRecord(detail)}
+                  className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  Naqd/bank qayd etish
+                </button>
+              )}
+              {isAdmin && detail.status === "pending_confirmation" && (
+                <>
+                  <button
+                    onClick={() => handleConfirm(detail.id)}
+                    disabled={confirmLoadingId === detail.id}
+                    className="flex-1 rounded-lg border border-[var(--color-success)] bg-[rgba(0,201,80,0.15)] px-4 py-2 text-sm font-medium text-[var(--color-success)] disabled:opacity-50"
+                  >
+                    {confirmLoadingId === detail.id ? "..." : "Tasdiqlash"}
+                  </button>
+                  <button
+                    onClick={() => openReject(detail)}
+                    className="flex-1 rounded-lg border border-[var(--color-danger)] bg-[rgba(232,39,40,0.15)] px-4 py-2 text-sm font-medium text-[var(--color-danger)]"
+                  >
+                    Rad etish
+                  </button>
+                </>
+              )}
+              {isAdmin && detail.status === "pending" && (
+                <button
+                  onClick={() => openEdit(detail)}
+                  className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  Tahrirlash
+                </button>
+              )}
+              {isAdmin && detail.status === "pending" && (
+                <button
+                  onClick={() => openCancel(detail)}
+                  className="flex-1 rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+                >
+                  Bekor qilish
+                </button>
+              )}
+              <button
+                onClick={() => window.print()}
+                className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                Yuklab olish
+              </button>
+            </div>
+          </>
+        )}
+      </SidePanel>
+
+      <Modal open={cancelTarget !== null} onClose={() => setCancelTarget(null)}>
+        <h3 className="text-sm font-medium text-black dark:text-white">Invoysni bekor qilish</h3>
+        <form onSubmit={submitCancel} className="mt-4 flex flex-col gap-2">
+          <label className="text-sm font-medium text-black dark:text-zinc-200">Bekor qilish sababi</label>
+          <textarea
+            required
+            value={cancelComment}
+            onChange={(e) => setCancelComment(e.target.value)}
+            placeholder="Nima uchun bekor qilinmoqda?"
+            rows={2}
+            className={inputClass}
+          />
+          {cancelError && <p className="text-sm text-[var(--color-danger)]">{cancelError}</p>}
+          <div className="mt-2 flex gap-2">
+            <button
+              type="submit"
+              disabled={cancelSaving}
+              className="rounded-lg bg-[var(--color-danger)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {cancelSaving ? "Saqlanmoqda..." : "Tasdiqlash"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCancelTarget(null)}
               className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               Bekor
@@ -704,339 +806,168 @@ export default function InvoicesPage() {
         </form>
       </Modal>
 
-      {receipt && (
-        <div
-          onClick={() => setReceipt(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-        >
-          <div
-            id="receipt-printable"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 font-mono shadow-xl dark:bg-zinc-950"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold tracking-wide text-black dark:text-white">
-                TO&apos;LOV CHEKI
-              </h3>
-              <div className="flex items-center gap-2 print:hidden">
-                <button
-                  onClick={() => window.print()}
-                  title="Yuklab olish"
-                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                >
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path
-                      d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => setReceipt(null)}
-                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-4 border-t border-dashed border-[var(--color-panel-border)] pt-4 dark:border-zinc-700" />
-
-            <dl className="flex flex-col gap-2 text-sm">
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--color-muted)]">Farzand</dt>
-                <dd className="text-right text-black dark:text-zinc-100">
-                  {receipt.child_first_name} {receipt.child_last_name}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--color-muted)]">Davr</dt>
-                <dd className="text-right text-black dark:text-zinc-100">{receipt.period}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--color-muted)]">Summa</dt>
-                <dd className="text-right text-black dark:text-zinc-100">{formatSom(receipt.amount)}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--color-muted)]">Holati</dt>
-                <dd className="text-right text-black dark:text-zinc-100">
-                  {STATUS_LABELS[receipt.status] ?? receipt.status}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--color-muted)]">Yaratilgan</dt>
-                <dd className="text-right text-black dark:text-zinc-100">
-                  {formatDateTime(receipt.created_at)}
-                </dd>
-              </div>
-              {receipt.paid_at && (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-[var(--color-muted)]">To&apos;langan</dt>
-                  <dd className="text-right text-black dark:text-zinc-100">
-                    {formatDateTime(receipt.paid_at)}
-                  </dd>
-                </div>
-              )}
-              {receipt.comment && (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-[var(--color-muted)]">Izoh</dt>
-                  <dd className="text-right text-black dark:text-zinc-100">{receipt.comment}</dd>
-                </div>
-              )}
-              {receipt.cancel_comment && (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-[var(--color-muted)]">Bekor qilish sababi</dt>
-                  <dd className="text-right text-black dark:text-zinc-100">{receipt.cancel_comment}</dd>
-                </div>
-              )}
-              {(() => {
-                const p = receipt.payments.find((x) => x.status === "paid" || x.status === "pending_review");
-                if (!p) return null;
-                return (
-                  <>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-muted)]">To&apos;lov usuli</dt>
-                      <dd className="text-right text-black dark:text-zinc-100">
-                        {METHOD_LABELS[p.gateway] ?? p.gateway}
-                      </dd>
-                    </div>
-                    {p.recorded_by_name && (
-                      <div className="flex justify-between gap-4">
-                        <dt className="text-[var(--color-muted)]">Kim kiritdi</dt>
-                        <dd className="text-right text-black dark:text-zinc-100">{p.recorded_by_name}</dd>
-                      </div>
-                    )}
-                    {p.note && (
-                      <div className="flex justify-between gap-4">
-                        <dt className="text-[var(--color-muted)]">To&apos;lov izohi</dt>
-                        <dd className="text-right text-black dark:text-zinc-100">{p.note}</dd>
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-            </dl>
-
-            <div className="mt-4 border-t border-dashed border-[var(--color-panel-border)] pt-3 dark:border-zinc-700">
-              <p className="text-center text-xs text-zinc-400">№ {receipt.id.slice(0, 8).toUpperCase()}</p>
-            </div>
+      <Modal open={editTarget !== null} onClose={() => setEditTarget(null)}>
+        <h3 className="text-sm font-medium text-black dark:text-white">Summani tahrirlash</h3>
+        <form onSubmit={submitEdit} className="mt-4 flex flex-col gap-2">
+          <label className="text-sm font-medium text-black dark:text-zinc-200">Yangi summa (so&apos;m)</label>
+          <input
+            required
+            type="number"
+            min="1"
+            step="0.01"
+            value={editAmount}
+            onChange={(e) => setEditAmount(e.target.value)}
+            className={inputClass}
+          />
+          {editError && <p className="text-sm text-[var(--color-danger)]">{editError}</p>}
+          <div className="mt-2 flex gap-2">
+            <button
+              type="submit"
+              disabled={editSaving}
+              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {editSaving ? "Saqlanmoqda..." : "Saqlash"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditTarget(null)}
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor
+            </button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
-      {cancelTarget && (
-        <div
-          onClick={() => setCancelTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
-          >
-            <h3 className="text-sm font-medium text-black dark:text-white">Invoysni bekor qilish</h3>
-            <form onSubmit={submitCancel} className="mt-4 flex flex-col gap-2">
-              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                Bekor qilish sababi
+      <Modal open={recordTarget !== null} onClose={() => setRecordTarget(null)}>
+        <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovni qayd etish</h3>
+        <p className="mt-1 text-xs text-[var(--color-muted)]">
+          {isAdmin
+            ? "Tasdiqlagach invoys darhol \"to'landi\" holatiga o'tadi."
+            : "Admin tasdiqlagach invoys \"to'landi\" holatiga o'tadi."}
+        </p>
+        <form onSubmit={submitRecord} className="mt-4 flex flex-col gap-2">
+          <label className="text-sm font-medium text-black dark:text-zinc-200">To&apos;lov usuli</label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setRecordMethod("cash")}
+              className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
+                recordMethod === "cash"
+                  ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white"
+                  : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+              }`}
+            >
+              Naqd
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecordMethod("bank_transfer")}
+              className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
+                recordMethod === "bank_transfer"
+                  ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white"
+                  : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+              }`}
+            >
+              Bank o&apos;tkazmasi
+            </button>
+          </div>
+          {recordMethod === "bank_transfer" && (
+            <>
+              <label className="text-sm font-medium text-black dark:text-zinc-200">
+                Kvitansiyadagi to&apos;langan sana
               </label>
-              <textarea
-                required
-                value={cancelComment}
-                onChange={(e) => setCancelComment(e.target.value)}
-                placeholder="Nima uchun bekor qilinmoqda?"
-                rows={2}
-                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-              />
-              {cancelError && <p className="text-sm text-red-600 dark:text-red-400">{cancelError}</p>}
-              <div className="mt-2 flex gap-2">
-                <button
-                  type="submit"
-                  disabled={cancelSaving}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                >
-                  {cancelSaving ? "Saqlanmoqda..." : "Tasdiqlash"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCancelTarget(null)}
-                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                >
-                  Bekor
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {editTarget && (
-        <div
-          onClick={() => setEditTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
-          >
-            <h3 className="text-sm font-medium text-black dark:text-white">Summani tahrirlash</h3>
-            <form onSubmit={submitEdit} className="mt-4 flex flex-col gap-2">
-              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Yangi summa (so&apos;m)</label>
               <input
+                type="date"
                 required
-                type="number"
-                min="1"
-                step="0.01"
-                value={editAmount}
-                onChange={(e) => setEditAmount(e.target.value)}
-                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                value={recordPaidDate}
+                onChange={(e) => setRecordPaidDate(e.target.value)}
+                className={inputClass}
               />
-              {editError && <p className="text-sm text-red-600 dark:text-red-400">{editError}</p>}
-              <div className="mt-2 flex gap-2">
-                <button
-                  type="submit"
-                  disabled={editSaving}
-                  className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
-                >
-                  {editSaving ? "Saqlanmoqda..." : "Saqlash"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditTarget(null)}
-                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                >
-                  Bekor
-                </button>
-              </div>
-            </form>
+            </>
+          )}
+          <textarea
+            value={recordNote}
+            onChange={(e) => setRecordNote(e.target.value)}
+            placeholder="Izoh (ixtiyoriy)"
+            rows={2}
+            className={inputClass}
+          />
+          {recordError && <p className="text-sm text-[var(--color-danger)]">{recordError}</p>}
+          <div className="mt-2 flex gap-2">
+            <button
+              type="submit"
+              disabled={recordSaving}
+              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {recordSaving ? "Saqlanmoqda..." : "Qayd etish"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecordTarget(null)}
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor
+            </button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
-      {recordTarget && (
-        <div
-          onClick={() => setRecordTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
-          >
-            <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovni qayd etish</h3>
-            <p className="mt-1 text-xs text-[var(--color-muted)]">
-              {isAdmin
-                ? "Tasdiqlagach invoys darhol \"to'landi\" holatiga o'tadi."
-                : "Admin tasdiqlagach invoys \"to'landi\" holatiga o'tadi."}
-            </p>
-            <form onSubmit={submitRecord} className="mt-4 flex flex-col gap-2">
-              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">To&apos;lov usuli</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRecordMethod("cash")}
-                  className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
-                    recordMethod === "cash"
-                      ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white dark:border-[var(--color-brand-border)] dark:bg-[var(--color-brand)] dark:text-white"
-                      : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
-                  }`}
-                >
-                  Naqd
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRecordMethod("bank_transfer")}
-                  className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
-                    recordMethod === "bank_transfer"
-                      ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white dark:border-[var(--color-brand-border)] dark:bg-[var(--color-brand)] dark:text-white"
-                      : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
-                  }`}
-                >
-                  Bank o&apos;tkazmasi
-                </button>
-              </div>
-              {recordMethod === "bank_transfer" && (
-                <>
-                  <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                    Kvitansiyadagi to&apos;langan sana
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={recordPaidDate}
-                    onChange={(e) => setRecordPaidDate(e.target.value)}
-                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                  />
-                </>
-              )}
-              <textarea
-                value={recordNote}
-                onChange={(e) => setRecordNote(e.target.value)}
-                placeholder="Izoh (ixtiyoriy)"
-                rows={2}
-                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-              />
-              {recordError && <p className="text-sm text-red-600 dark:text-red-400">{recordError}</p>}
-              <div className="mt-2 flex gap-2">
-                <button
-                  type="submit"
-                  disabled={recordSaving}
-                  className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
-                >
-                  {recordSaving ? "Saqlanmoqda..." : "Qayd etish"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRecordTarget(null)}
-                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                >
-                  Bekor
-                </button>
-              </div>
-            </form>
+      <Modal open={rejectTarget !== null} onClose={() => setRejectTarget(null)}>
+        <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovni rad etish</h3>
+        <form onSubmit={submitReject} className="mt-4 flex flex-col gap-2">
+          <label className="text-sm font-medium text-black dark:text-zinc-200">Rad etish sababi</label>
+          <textarea
+            required
+            value={rejectComment}
+            onChange={(e) => setRejectComment(e.target.value)}
+            placeholder="Nima uchun rad etilmoqda?"
+            rows={2}
+            className={inputClass}
+          />
+          {rejectError && <p className="text-sm text-[var(--color-danger)]">{rejectError}</p>}
+          <div className="mt-2 flex gap-2">
+            <button
+              type="submit"
+              disabled={rejectSaving}
+              className="rounded-lg bg-[var(--color-danger)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {rejectSaving ? "Saqlanmoqda..." : "Tasdiqlash"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRejectTarget(null)}
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Bekor
+            </button>
           </div>
-        </div>
-      )}
-
-      {rejectTarget && (
-        <div
-          onClick={() => setRejectTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
-          >
-            <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovni rad etish</h3>
-            <form onSubmit={submitReject} className="mt-4 flex flex-col gap-2">
-              <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Rad etish sababi</label>
-              <textarea
-                required
-                value={rejectComment}
-                onChange={(e) => setRejectComment(e.target.value)}
-                placeholder="Nima uchun rad etilmoqda?"
-                rows={2}
-                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-              />
-              {rejectError && <p className="text-sm text-red-600 dark:text-red-400">{rejectError}</p>}
-              <div className="mt-2 flex gap-2">
-                <button
-                  type="submit"
-                  disabled={rejectSaving}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                >
-                  {rejectSaving ? "Saqlanmoqda..." : "Tasdiqlash"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRejectTarget(null)}
-                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                >
-                  Bekor
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </AppShell>
+  );
+}
+
+const inputClass =
+  "rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50";
+
+function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-sm text-black dark:text-zinc-200">
+        {label}
+        {required && <span className="text-[var(--color-danger)]"> *</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-[var(--color-panel-border)] pb-3 dark:border-zinc-900">
+      <span className="text-sm text-[var(--color-muted)]">{label}</span>
+      <span className="text-sm font-semibold text-black dark:text-white">{value}</span>
+    </div>
   );
 }
