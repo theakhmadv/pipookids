@@ -90,6 +90,7 @@ export default function InvoicesPage() {
 
   const [period, setPeriod] = useState(currentPeriod());
   const [groupId, setGroupId] = useState("");
+  const [childQuery, setChildQuery] = useState("");
   const [activeTab, setActiveTab] = useState<StatusTab>("pending");
 
   const [invChildId, setInvChildId] = useState("");
@@ -170,15 +171,19 @@ export default function InvoicesPage() {
   }
 
   const periodInvoices = useMemo(() => {
+    const q = childQuery.trim().toLowerCase();
     return invoices.filter((inv) => {
       if (inv.period !== period) return false;
-      if (isAdmin && groupId) {
-        const child = childMap.get(inv.child_id);
-        return child?.group_id === groupId;
+      const child = childMap.get(inv.child_id);
+      if (isAdmin && groupId && child?.group_id !== groupId) return false;
+      if (q) {
+        const fullName = child ? `${child.first_name} ${child.last_name}`.toLowerCase() : "";
+        const pinfl = child?.pinfl ?? "";
+        if (!fullName.includes(q) && !pinfl.includes(q)) return false;
       }
       return true;
     });
-  }, [invoices, period, groupId, isAdmin, childMap]);
+  }, [invoices, period, groupId, childQuery, isAdmin, childMap]);
 
   const tabTotals = useMemo(() => {
     const totals: Record<StatusTab, { amount: number; count: number }> = {
@@ -492,6 +497,13 @@ export default function InvoicesPage() {
             ))}
           </select>
         )}
+        <input
+          type="text"
+          value={childQuery}
+          onChange={(e) => setChildQuery(e.target.value)}
+          placeholder="Bola ismi yoki PINFIL bo'yicha qidirish"
+          className="min-w-0 flex-1 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
