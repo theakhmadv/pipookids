@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
 from app.core.database import Base
+from app.core.redis import redis_client
 from app.core.security import hash_password
 from app.modules.children.models import Child, Group
 from app.modules.tenants.models import Tenant
@@ -47,6 +48,26 @@ def _reset_schema() -> None:
 # Modul import qilinganda bir marta bajariladi — sinxron, event loop'ga bog'liq emas.
 _ensure_test_database_exists()
 _reset_schema()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _reset_redis_connection():
+    # redis_client global singleton bo'lgani uchun, har bir test o'z event loop'ida
+    # ishlashi uchun ulanish poolini majburan qayta ochamiz (aks holda "attached to a
+    # different loop" xatosi chiqadi), va testlar orasida limit/OTP holati sizib
+    # o'tmasligi uchun ma'lum bo'lgan barcha prefikslarni tozalaymiz.
+    prefixes = ["attempts:", "lockout:", "requests:", "otp:", "login_otp:", "password_reset:", "message_send:"]
+
+    async def _sweep() -> None:
+        for prefix in prefixes:
+            keys = await redis_client.keys(f"{prefix}*")
+            if keys:
+                await redis_client.delete(*keys)
+
+    await redis_client.connection_pool.disconnect()
+    yield
+    await _sweep()
+    await redis_client.connection_pool.disconnect()
 
 
 @pytest_asyncio.fixture

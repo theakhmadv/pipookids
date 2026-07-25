@@ -1,7 +1,12 @@
 import pytest
 
 from app.modules.messages.schemas import MessageCreate
-from app.modules.messages.service import MessageError, get_messages_for_claims, send_message
+from app.modules.messages.service import (
+    MESSAGE_SEND_LIMIT,
+    MessageError,
+    get_messages_for_claims,
+    send_message,
+)
 
 
 async def _make_group(db, tenant, name="Boshqa guruh"):
@@ -167,3 +172,23 @@ async def test_messages_list_respects_limit(db, tenant, admin_user):
 
     all_messages = await get_messages_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id)
     assert len(all_messages) == 3
+
+
+async def test_sending_too_many_messages_is_throttled(db, tenant, admin_user):
+    for i in range(MESSAGE_SEND_LIMIT):
+        await send_message(
+            db,
+            tenant_id=tenant.id,
+            sender_id=admin_user.id,
+            sender_role="tenant_admin",
+            payload=MessageCreate(scope="tenant", content=f"Xabar {i}"),
+        )
+
+    with pytest.raises(MessageError, match="Juda ko'p xabar"):
+        await send_message(
+            db,
+            tenant_id=tenant.id,
+            sender_id=admin_user.id,
+            sender_role="tenant_admin",
+            payload=MessageCreate(scope="tenant", content="Ortiqcha xabar"),
+        )

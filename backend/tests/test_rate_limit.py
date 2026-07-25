@@ -18,21 +18,9 @@ from app.modules.users.service import (
 )
 from tests.conftest import make_user
 
-
-@pytest.fixture(autouse=True)
-async def _clear_redis_after():
-    # redis_client global singleton bo'lgani uchun, har bir test o'z event loop'ida
-    # ishlashi uchun ulanish poolini majburan qayta ochamiz.
-    await redis_client.connection_pool.disconnect()
-    yield
-    keys = (
-        await redis_client.keys("attempts:*")
-        + await redis_client.keys("lockout:*")
-        + await redis_client.keys("requests:*")
-    )
-    if keys:
-        await redis_client.delete(*keys)
-    await redis_client.connection_pool.disconnect()
+# Redis ulanish poolini har bir test uchun qayta ochish va urinish/limit
+# holatini tozalash endi conftest.py'dagi autouse `_reset_redis_connection`
+# fixturasi orqali global bajariladi.
 
 
 async def _fresh_admin(db, tenant):

@@ -1,6 +1,7 @@
 import asyncio
 import uuid
 from decimal import Decimal
+from html import escape as _html_escape
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +30,13 @@ def _format_som(amount: Decimal) -> str:
     return f"{int(amount):,} so'm".replace(",", " ")
 
 
+def _child_name(child: Child) -> str:
+    """HTML rejimida yuboriladigan xabarlarga qo'yishdan oldin bola ismini
+    qochiradi — aks holda ism maydoniga kiritilgan `<`/`>`/`&` Telegram
+    xabar formatini buzishi yoki soxta havola/matn kiritishga imkon berishi mumkin."""
+    return _html_escape(f"{child.first_name} {child.last_name}")
+
+
 async def _parent_chat_ids(db: AsyncSession, *, child_id: uuid.UUID) -> list[str]:
     parents = await list_parents_for_child(db, child_id=child_id)
     return [p.telegram_chat_id for p, _ in parents if p.telegram_chat_id]
@@ -55,7 +63,7 @@ async def _send_to_chats(
 
 def _created_message(invoice: Invoice, child: Child) -> tuple[str, str | None, str | None]:
     text = (
-        f"🧾 <b>{child.first_name} {child.last_name}</b> uchun yangi to'lov\n\n"
+        f"🧾 <b>{_child_name(child)}</b> uchun yangi to'lov\n\n"
         f"📅 Davr: {invoice.period}\n"
         f"💰 Summa: {_format_som(invoice.amount)}\n\n"
         "Iltimos, belgilangan muddatda to'lovni amalga oshiring."
@@ -72,7 +80,7 @@ def _created_message(invoice: Invoice, child: Child) -> tuple[str, str | None, s
 
 def _reminder_message(invoice: Invoice, child: Child) -> tuple[str, str | None, str | None]:
     text = (
-        f"⏰ <b>Eslatma:</b> {child.first_name} {child.last_name} uchun to'lov hali amalga oshirilmagan\n\n"
+        f"⏰ <b>Eslatma:</b> {_child_name(child)} uchun to'lov hali amalga oshirilmagan\n\n"
         f"📅 Davr: {invoice.period}\n"
         f"💰 Summa: {_format_som(invoice.amount)}\n\n"
         "Iltimos, imkon qadar tezroq to'lovni amalga oshiring."
@@ -90,7 +98,7 @@ def _reminder_message(invoice: Invoice, child: Child) -> tuple[str, str | None, 
 def _paid_message(invoice: Invoice, child: Child, method: str) -> str:
     return (
         "✅ <b>To'lov qabul qilindi</b>\n\n"
-        f"👶 Farzand: {child.first_name} {child.last_name}\n"
+        f"👶 Farzand: {_child_name(child)}\n"
         f"📅 Davr: {invoice.period}\n"
         f"💰 Summa: {_format_som(invoice.amount)}\n"
         f"💳 Usul: {METHOD_LABELS.get(method, method)}\n\n"

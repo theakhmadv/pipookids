@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.modules.children.models import Child
 from app.modules.children.repository import link_parent
 from app.modules.invoices import notifications as notifications_module
 from app.modules.invoices.models import Invoice
@@ -112,6 +113,30 @@ async def test_invoice_with_no_linked_parent_is_skipped(db, tenant, child, fake_
     await send_invoice_reminders()
 
     assert fake_telegram.sent == []
+
+
+async def test_reminder_escapes_html_special_characters_in_child_name(
+    db, tenant, group, fake_telegram, patched_notifications_db
+):
+    malicious_child = Child(
+        tenant_id=tenant.id,
+        group_id=group.id,
+        first_name="<b>Hack</b>",
+        last_name='<a href="https://evil.example">er</a>',
+    )
+    db.add(malicious_child)
+    await db.commit()
+
+    await _linked_parent(db, tenant=tenant, child=malicious_child, chat_id="555")
+    await _make_invoice(db, tenant=tenant, child=malicious_child)
+
+    await send_invoice_reminders()
+
+    assert len(fake_telegram.sent) == 1
+    text = fake_telegram.sent[0][1]
+    assert "<a href" not in text
+    assert "<b>Hack" not in text
+    assert "&lt;b&gt;Hack&lt;/b&gt;" in text
 
 
 async def test_cancelling_invoice_removes_reminder_tracking(

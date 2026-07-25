@@ -42,7 +42,11 @@ async def create_message_route(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-@router.get("/messages", response_model=list[MessageOut])
+@router.get(
+    "/messages",
+    response_model=list[MessageOut],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
+)
 async def list_messages_route(
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),

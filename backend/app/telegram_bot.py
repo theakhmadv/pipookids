@@ -3,6 +3,7 @@ import logging
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from html import escape as html_escape
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
@@ -212,7 +213,7 @@ async def handle_attendance_command(message: Message) -> None:
     lines: list[str] = []
     for child_id, child_records in by_child.items():
         child = children_by_id.get(child_id)
-        child_name = f"{child.first_name} {child.last_name}" if child else ""
+        child_name = html_escape(f"{child.first_name} {child.last_name}") if child else ""
         lines.append(f"👶 <b>{child_name}</b>")
         for record in sorted(child_records, key=lambda r: r.date):
             label = ATTENDANCE_STATUS_LABELS.get(record.status, record.status)

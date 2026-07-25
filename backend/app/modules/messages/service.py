@@ -3,6 +3,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.phone import normalize_phone
+from app.core.redis import redis_client
 from app.core.roles import Role
 from app.core.telegram import broadcast_telegram_message
 from app.modules.children.repository import get_group, get_group_for_teacher
@@ -24,9 +25,26 @@ class MessageError(Exception):
     pass
 
 
+MESSAGE_SEND_LIMIT = 30
+MESSAGE_SEND_WINDOW_SECONDS = 10 * 60
+
+
+async def _enforce_message_send_limit(sender_id: uuid.UUID) -> None:
+    """Bitta yuboruvchi qisqa vaqt ichida cheksiz xabar (va shu orqali Telegram
+    orqali spam) yubormasligi uchun cheklov qo'yadi."""
+    key = f"message_send:{sender_id}"
+    count = await redis_client.incr(key)
+    if count == 1:
+        await redis_client.expire(key, MESSAGE_SEND_WINDOW_SECONDS)
+    if count > MESSAGE_SEND_LIMIT:
+        raise MessageError("Juda ko'p xabar yuborildi. Iltimos, birozdan so'ng qayta urinib ko'ring.")
+
+
 async def send_message(
     db: AsyncSession, *, tenant_id: uuid.UUID, sender_id: uuid.UUID, sender_role: str, payload: MessageCreate
 ) -> Message:
+    await _enforce_message_send_limit(sender_id)
+
     if sender_role == Role.TEACHER.value and payload.scope == "tenant":
         raise MessageError("Tarbiyachi faqat o'z guruhiga yoki guruhidagi ota-onalarga xabar yubora oladi")
 
