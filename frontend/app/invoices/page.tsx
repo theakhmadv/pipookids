@@ -527,6 +527,7 @@ export default function InvoicesPage() {
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
+                <th className="px-4 py-2 font-normal">№</th>
                 <th className="px-4 py-2 font-normal">Bola</th>
                 <th className="px-4 py-2 font-normal">Davr</th>
                 <th className="px-4 py-2 font-normal">Summa</th>
@@ -540,6 +541,9 @@ export default function InvoicesPage() {
                   key={inv.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
+                  <td className="px-4 py-3 font-mono text-xs text-[var(--color-muted)]">
+                    {inv.id.slice(0, 8).toUpperCase()}
+                  </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{childName(inv.child_id)}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{inv.period}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
@@ -551,7 +555,7 @@ export default function InvoicesPage() {
               ))}
               {detailInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                  <td colSpan={6} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Bu holatda invoys yo&apos;q
                   </td>
                 </tr>
