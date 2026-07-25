@@ -133,11 +133,11 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
             onClick={() => setMobileOpen(false)}
           />
           <div
-            className={`absolute inset-y-0 left-0 w-[280px] bg-[var(--color-panel)] shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
+            className={`absolute inset-y-0 left-0 flex w-[280px] flex-col bg-[var(--color-panel)] shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
               mobileVisible ? "translate-x-0" : "-translate-x-full"
             }`}
           >
-            <div className="flex justify-end p-4">
+            <div className="flex shrink-0 justify-end p-4">
               <button
                 onClick={() => setMobileOpen(false)}
                 aria-label="Yopish"
@@ -146,7 +146,9 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
                 <X className="size-5" />
               </button>
             </div>
-            <SidebarContent active={active} role={role} onNavigate={() => setMobileOpen(false)} />
+            <div className="min-h-0 flex-1">
+              <SidebarContent active={active} role={role} onNavigate={() => setMobileOpen(false)} />
+            </div>
           </div>
         </div>
       )}
