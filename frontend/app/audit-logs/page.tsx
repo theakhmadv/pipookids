@@ -48,49 +48,53 @@ export default function AuditLogsPage() {
 
   return (
     <AppShell active="/audit-logs" user={user}>
-      <div className="mx-auto max-w-4xl">
-        <h1 className="text-xl font-semibold text-black dark:text-white">Amallar tarixi</h1>
+      <div className="pb-4">
+        <h1 className="text-2xl font-medium text-black dark:text-white">Amallar tarixi</h1>
         <p className="mt-1 text-sm text-[var(--color-muted)]">
           Moliyaviy va boshqa muhim amallar bo&apos;yicha kim, qachon, nima qilgani.
         </p>
-
-        {error && <p className="mt-4 text-sm text-red-600 dark:text-red-400">{error}</p>}
-
-        {fetching ? (
-          <p className="mt-6 text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
-        ) : logs.length === 0 ? (
-          <p className="mt-6 text-sm text-[var(--color-muted)]">Hozircha yozuvlar yo&apos;q.</p>
-        ) : (
-          <div className="mt-6 flex flex-col gap-2">
-            {logs.map((log) => (
-              <div
-                key={log.id}
-                className="rounded-xl border border-[var(--color-panel-border)] bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-950"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <span className="font-medium text-black dark:text-white">
-                    {ACTION_LABELS[log.action] ?? log.action}
-                  </span>
-                  <span className="whitespace-nowrap text-xs text-[var(--color-muted)]">
-                    {formatDateTime(log.created_at)}
-                  </span>
-                </div>
-                <p className="mt-1 text-[var(--color-muted)]">
-                  {log.actor_name ?? "Noma'lum foydalanuvchi"}
-                </p>
-                {log.details && (
-                  <p className="mt-2 break-words text-xs text-zinc-400 dark:text-zinc-500">
-                    {Object.entries(log.details)
-                      .filter(([, v]) => v !== null && v !== undefined && v !== "")
-                      .map(([k, v]) => `${k}: ${v}`)
-                      .join(" · ")}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
+
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+          {error}
+        </p>
+      )}
+
+      {fetching ? (
+        <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
+      ) : logs.length === 0 ? (
+        <p className="text-sm text-[var(--color-muted)]">Hozircha yozuvlar yo&apos;q.</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {logs.map((log) => (
+            <div
+              key={log.id}
+              className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <span className="font-medium text-black dark:text-white">
+                  {ACTION_LABELS[log.action] ?? log.action}
+                </span>
+                <span className="whitespace-nowrap text-xs text-[var(--color-muted)]">
+                  {formatDateTime(log.created_at)}
+                </span>
+              </div>
+              <p className="mt-1 text-[var(--color-muted)]">
+                {log.actor_name ?? "Noma'lum foydalanuvchi"}
+              </p>
+              {log.details && (
+                <p className="mt-2 break-words text-xs text-[var(--color-muted)]">
+                  {Object.entries(log.details)
+                    .filter(([, v]) => v !== null && v !== undefined && v !== "")
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(" · ")}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </AppShell>
   );
 }

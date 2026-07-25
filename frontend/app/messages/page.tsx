@@ -88,6 +88,13 @@ export default function MessagesPage() {
   return (
     <AppShell active="/messages" user={user}>
       <div className="mx-auto max-w-2xl">
+        <div className="pb-4">
+          <h1 className="text-2xl font-medium text-black dark:text-white">Xabarlar</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            {canSend ? "Guruhlarga yoki ota-onalarga xabar yuboring" : "Sizga yuborilgan xabarlar"}
+          </p>
+        </div>
+
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
             {error}
