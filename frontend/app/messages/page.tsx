@@ -78,8 +78,8 @@ export default function MessagesPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Yuklanmoqda...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-panel)] dark:bg-black">
+        <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
       </div>
     );
   }
@@ -100,13 +100,13 @@ export default function MessagesPage() {
         )}
 
         {canSend && (
-          <section className="mb-8 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-            <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Xabar yuborish</h2>
+          <section className="mb-8 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+            <h2 className="text-sm font-medium text-black dark:text-white">Xabar yuborish</h2>
             <form onSubmit={handleSend} className="mt-3 flex flex-col gap-2">
               <select
                 value={scope}
                 onChange={(e) => setScope(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               >
                 <option value="group">Guruhga</option>
                 <option value="individual">Bitta ota-onaga</option>
@@ -118,7 +118,7 @@ export default function MessagesPage() {
                   required
                   value={groupId}
                   onChange={(e) => setGroupId(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 >
                   <option value="">Guruhni tanlang</option>
                   {groups.map((g) => (
@@ -139,33 +139,36 @@ export default function MessagesPage() {
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="Xabar matni"
                 rows={3}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
 
-              <button className="mt-1 self-start rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+              <button className="mt-1 self-start rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
                 Yuborish
               </button>
             </form>
           </section>
         )}
 
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Xabarlar</h2>
+        <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="text-sm font-medium text-black dark:text-white">Xabarlar</h2>
           <ul className="mt-3 flex flex-col gap-3">
             {messages.map((m) => (
-              <li key={m.id} className="rounded-lg border border-zinc-100 p-3 dark:border-zinc-900">
-                <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+              <li
+                key={m.id}
+                className="rounded-lg border border-[var(--color-panel-border)] p-3 dark:border-zinc-900"
+              >
+                <div className="flex items-center justify-between text-xs text-[var(--color-muted)]">
                   <span>
                     {SCOPE_LABELS[m.scope] ?? m.scope}
                     {m.scope === "group" && m.target_group_id ? ` · ${groupName(m.target_group_id)}` : ""}
                   </span>
                   <span>{new Date(m.sent_at).toLocaleString("uz-UZ")}</span>
                 </div>
-                <p className="mt-1 text-sm text-zinc-900 dark:text-zinc-100">{m.content}</p>
+                <p className="mt-1 text-sm text-black dark:text-zinc-100">{m.content}</p>
               </li>
             ))}
             {messages.length === 0 && (
-              <li className="py-4 text-center text-sm text-zinc-400">Hozircha xabarlar yo&apos;q</li>
+              <li className="py-4 text-center text-sm text-[var(--color-muted)]">Hozircha xabarlar yo&apos;q</li>
             )}
           </ul>
         </section>

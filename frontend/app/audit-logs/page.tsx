@@ -49,33 +49,33 @@ export default function AuditLogsPage() {
   return (
     <AppShell active="/audit-logs" user={user}>
       <div className="mx-auto max-w-4xl">
-        <h1 className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">Amallar tarixi</h1>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+        <h1 className="text-xl font-semibold text-black dark:text-white">Amallar tarixi</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">
           Moliyaviy va boshqa muhim amallar bo&apos;yicha kim, qachon, nima qilgani.
         </p>
 
         {error && <p className="mt-4 text-sm text-red-600 dark:text-red-400">{error}</p>}
 
         {fetching ? (
-          <p className="mt-6 text-sm text-zinc-500 dark:text-zinc-400">Yuklanmoqda...</p>
+          <p className="mt-6 text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
         ) : logs.length === 0 ? (
-          <p className="mt-6 text-sm text-zinc-500 dark:text-zinc-400">Hozircha yozuvlar yo&apos;q.</p>
+          <p className="mt-6 text-sm text-[var(--color-muted)]">Hozircha yozuvlar yo&apos;q.</p>
         ) : (
           <div className="mt-6 flex flex-col gap-2">
             {logs.map((log) => (
               <div
                 key={log.id}
-                className="rounded-xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-950"
+                className="rounded-xl border border-[var(--color-panel-border)] bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-950"
               >
                 <div className="flex items-center justify-between gap-4">
-                  <span className="font-medium text-zinc-950 dark:text-zinc-50">
+                  <span className="font-medium text-black dark:text-white">
                     {ACTION_LABELS[log.action] ?? log.action}
                   </span>
-                  <span className="whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400">
+                  <span className="whitespace-nowrap text-xs text-[var(--color-muted)]">
                     {formatDateTime(log.created_at)}
                   </span>
                 </div>
-                <p className="mt-1 text-zinc-500 dark:text-zinc-400">
+                <p className="mt-1 text-[var(--color-muted)]">
                   {log.actor_name ?? "Noma'lum foydalanuvchi"}
                 </p>
                 {log.details && (

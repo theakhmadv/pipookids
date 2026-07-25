@@ -61,8 +61,8 @@ export default function TenantDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Yuklanmoqda...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-panel)] dark:bg-black">
+        <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
       </div>
     );
   }
@@ -74,7 +74,7 @@ export default function TenantDetailPage() {
         {isSuperAdmin && (
           <button
             onClick={() => router.push("/tenants")}
-            className="mb-4 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+            className="mb-4 text-sm text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
           >
             ← Bog&apos;chalar ro&apos;yxatiga qaytish
           </button>
@@ -93,44 +93,44 @@ export default function TenantDetailPage() {
 
         {tenant && (
           <>
-            <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">{tenant.name}</h2>
+            <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+              <h2 className="text-base font-medium text-black dark:text-white">{tenant.name}</h2>
               <dl className="mt-4 grid grid-cols-2 gap-y-3 text-sm">
-                <dt className="text-zinc-500 dark:text-zinc-400">Holat</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.status}</dd>
+                <dt className="text-[var(--color-muted)]">Holat</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.status}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Tarif</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.plan}</dd>
+                <dt className="text-[var(--color-muted)]">Tarif</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.plan}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Obuna holati</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.subscription_status}</dd>
+                <dt className="text-[var(--color-muted)]">Obuna holati</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.subscription_status}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">INN</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.inn ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">INN</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.inn ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Litsenziya raqami</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.license_number ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Litsenziya raqami</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.license_number ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Manzil</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.address ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Manzil</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.address ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Telefon</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.phone ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Telefon</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.phone ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Ro&apos;yxatdan o&apos;tgan sana</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{tenant.created_at.slice(0, 10)}</dd>
+                <dt className="text-[var(--color-muted)]">Ro&apos;yxatdan o&apos;tgan sana</dt>
+                <dd className="text-black dark:text-zinc-100">{tenant.created_at.slice(0, 10)}</dd>
               </dl>
             </section>
 
-            <section className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">Adminlar</h2>
+            <section className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+              <h2 className="text-base font-medium text-black dark:text-white">Adminlar</h2>
               <ul className="mt-3 flex flex-col gap-2">
                 {tenant.admins.map((a) => (
                   <li key={a.id} className="flex justify-between text-sm">
-                    <span className="text-zinc-900 dark:text-zinc-100">
+                    <span className="text-black dark:text-zinc-100">
                       {a.first_name} {a.last_name}
                     </span>
-                    <span className="text-zinc-500 dark:text-zinc-400">{a.email}</span>
+                    <span className="text-[var(--color-muted)]">{a.email}</span>
                   </li>
                 ))}
                 {tenant.admins.length === 0 && (
@@ -140,22 +140,22 @@ export default function TenantDetailPage() {
             </section>
 
             {isSuperAdmin && (
-              <section className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-                <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">Admin biriktirish</h2>
+              <section className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+                <h2 className="text-base font-medium text-black dark:text-white">Admin biriktirish</h2>
                 <form onSubmit={handleCreateAdmin} className="mt-3 flex flex-col gap-2">
                   <input
                     required
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
                     placeholder="Ismi"
-                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   />
                   <input
                     required
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
                     placeholder="Familyasi"
-                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   />
                   <input
                     type="email"
@@ -163,7 +163,7 @@ export default function TenantDetailPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Login email"
-                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   />
                   <input
                     type="password"
@@ -172,16 +172,16 @@ export default function TenantDetailPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Parol"
-                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   />
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="Telefon raqami (ixtiyoriy)"
-                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   />
-                  <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+                  <button className="mt-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
                     Yaratish
                   </button>
                 </form>

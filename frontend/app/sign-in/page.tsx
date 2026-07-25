@@ -1,5 +1,6 @@
 "use client";
 
+import { GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -105,19 +106,27 @@ export default function SignInPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-black">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">PipooKids</h1>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Tizimga kirish</p>
+    <div className="flex min-h-screen items-center justify-center bg-[var(--color-panel)] px-4 dark:bg-black">
+      <div className="animate-page-in w-full max-w-sm rounded-2xl border border-[var(--color-panel-border)] bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex items-center gap-3">
+          <GraduationCap className="size-8 shrink-0 text-black dark:text-white" strokeWidth={1.75} />
+          <h1 className="text-2xl font-bold text-black dark:text-white">PipooKids</h1>
+        </div>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">Tizimga kirish</p>
 
         {mode === "phone" ? (
           <>
             {!otpSent ? (
               <>
                 {botLink && (
-                  <p className="mt-4 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
+                  <p className="mt-4 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900 dark:text-zinc-400">
                     Birinchi marta kirayotgan bo&apos;lsangiz, avval{" "}
-                    <a href={botLink} target="_blank" rel="noopener noreferrer" className="underline">
+                    <a
+                      href={botLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--color-brand)] underline"
+                    >
                       Telegram botga
                     </a>{" "}
                     o&apos;ting, /start bosing va telefon raqamingizni ulashing — kirish kodlari shu yerga keladi.
@@ -125,7 +134,7 @@ export default function SignInPage() {
                 )}
                 <form onSubmit={handleRequestOtp} className="mt-4 flex flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="phone" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    <label htmlFor="phone" className="text-sm font-medium text-black dark:text-zinc-200">
                       Telefon raqam
                     </label>
                     <PhoneInput
@@ -133,16 +142,16 @@ export default function SignInPage() {
                       required
                       value={phone}
                       onChange={setPhone}
-                      className="flex items-center rounded-lg border border-zinc-300 px-3 py-2 text-sm focus-within:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900"
+                      className="flex items-center rounded-lg border border-[var(--color-panel-border)] px-3 py-2 text-sm focus-within:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900"
                     />
                   </div>
 
-                  {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+                  {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
 
                   <button
                     type="submit"
                     disabled={loading}
-                    className="mt-2 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                    className="mt-2 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
                   >
                     {loading ? "Yuborilmoqda..." : "Kod olish (Telegram orqali)"}
                   </button>
@@ -154,7 +163,7 @@ export default function SignInPage() {
                   {phone} raqamiga Telegram orqali yuborilgan kodni kiriting
                 </p>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="code" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  <label htmlFor="code" className="text-sm font-medium text-black dark:text-zinc-200">
                     Tasdiqlash kodi
                   </label>
                   <input
@@ -163,17 +172,17 @@ export default function SignInPage() {
                     required
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
-                    className="rounded-lg border border-zinc-300 px-3 py-2 text-sm tracking-widest outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-2 text-sm tracking-widest outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                     placeholder="123456"
                   />
                 </div>
 
-                {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+                {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="mt-2 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                  className="mt-2 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {loading ? "Tekshirilmoqda..." : "Tasdiqlash"}
                 </button>
@@ -181,7 +190,7 @@ export default function SignInPage() {
                 <button
                   type="button"
                   onClick={() => setOtpSent(false)}
-                  className="text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                  className="text-sm text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
                 >
                   Raqamni o&apos;zgartirish
                 </button>
@@ -192,7 +201,7 @@ export default function SignInPage() {
               <button
                 type="button"
                 onClick={() => switchMode("admin")}
-                className="font-medium text-zinc-900 underline dark:text-zinc-100"
+                className="font-medium text-[var(--color-brand)] underline"
               >
                 Email va parol bilan kirish (admin)
               </button>
@@ -202,7 +211,7 @@ export default function SignInPage() {
           <>
             <form onSubmit={handleAdminLogin} className="mt-6 flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="email" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                <label htmlFor="email" className="text-sm font-medium text-black dark:text-zinc-200">
                   Email
                 </label>
                 <input
@@ -211,13 +220,13 @@ export default function SignInPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-2 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   placeholder="admin@bogcha.uz"
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="password" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                <label htmlFor="password" className="text-sm font-medium text-black dark:text-zinc-200">
                   Parol
                 </label>
                 <input
@@ -226,24 +235,24 @@ export default function SignInPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-2 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   placeholder="••••••••"
                 />
               </div>
 
-              {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+              {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
 
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-2 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                className="mt-2 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
               >
                 {loading ? "Kirilmoqda..." : "Kirish"}
               </button>
             </form>
 
             <p className="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              <Link href="/forgot-password" className="underline">
+              <Link href="/forgot-password" className="text-[var(--color-brand)] underline">
                 Parolni unutdingizmi?
               </Link>
             </p>
@@ -252,7 +261,7 @@ export default function SignInPage() {
               <button
                 type="button"
                 onClick={() => switchMode("phone")}
-                className="font-medium text-zinc-900 underline dark:text-zinc-100"
+                className="font-medium text-[var(--color-brand)] underline"
               >
                 Telefon raqam bilan kirish
               </button>
@@ -264,7 +273,7 @@ export default function SignInPage() {
               {email} manziliga yuborilgan tasdiqlash kodini kiriting
             </p>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="adminCode" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              <label htmlFor="adminCode" className="text-sm font-medium text-black dark:text-zinc-200">
                 Tasdiqlash kodi
               </label>
               <input
@@ -273,17 +282,17 @@ export default function SignInPage() {
                 required
                 value={adminCode}
                 onChange={(e) => setAdminCode(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-3 py-2 text-sm tracking-widest outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-2 text-sm tracking-widest outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 placeholder="123456"
               />
             </div>
 
-            {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+            {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
 
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+              className="mt-2 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
             >
               {loading ? "Tekshirilmoqda..." : "Tasdiqlash"}
             </button>
@@ -291,7 +300,7 @@ export default function SignInPage() {
             <button
               type="button"
               onClick={() => setAdminVerificationRequired(false)}
-              className="text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+              className="text-sm text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
             >
               Orqaga qaytish
             </button>

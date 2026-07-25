@@ -394,8 +394,8 @@ export default function InvoicesPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Yuklanmoqda...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-panel)] dark:bg-black">
+        <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
       </div>
     );
   }
@@ -425,13 +425,13 @@ export default function InvoicesPage() {
           <div className="mb-8 flex flex-wrap gap-3">
             <button
               onClick={() => setShowCreateModal(true)}
-              className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
             >
               + Invoys yaratish
             </button>
             <button
               onClick={() => setShowGenerateModal(true)}
-              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               + Oylik generatsiya
             </button>
@@ -440,21 +440,21 @@ export default function InvoicesPage() {
 
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">To&apos;lovlar</h1>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</p>
+            <h1 className="text-xl font-semibold text-black dark:text-white">To&apos;lovlar</h1>
+            <p className="mt-1 text-sm text-[var(--color-muted)]">{subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="month"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
-              className="min-w-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
             {isAdmin && (
               <select
                 value={groupId}
                 onChange={(e) => setGroupId(e.target.value)}
-                className="min-w-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               >
                 <option value="">Barcha guruhlar</option>
                 {groups.map((g) => (
@@ -479,14 +479,14 @@ export default function InvoicesPage() {
                 className={`rounded-2xl border p-4 text-left transition-colors ${
                   active
                     ? style.active + " border-2"
-                    : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
+                    : "border-[var(--color-panel-border)] bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
                 }`}
               >
                 <div className="flex items-center gap-1.5">
                   <span className={`h-2 w-2 rounded-full ${style.dot}`} />
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{STATUS_LABELS[tab]}</p>
+                  <p className="text-xs text-[var(--color-muted)]">{STATUS_LABELS[tab]}</p>
                 </div>
-                <p className="mt-2 text-base font-semibold text-zinc-950 dark:text-zinc-50">
+                <p className="mt-2 text-base font-semibold text-black dark:text-white">
                   {formatSom(String(totals.amount))}
                 </p>
                 <p className="mt-0.5 text-xs text-zinc-400">{totals.count} ta invoys</p>
@@ -495,10 +495,10 @@ export default function InvoicesPage() {
           })}
         </div>
 
-        <section className="mt-4 overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+        <section className="mt-4 overflow-x-auto rounded-2xl border border-[var(--color-panel-border)] bg-white dark:border-zinc-800 dark:bg-zinc-950">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
-              <tr className="text-zinc-500 dark:text-zinc-400">
+              <tr className="text-[var(--color-muted)]">
                 <th className="px-4 pb-2 pt-4 font-medium">Bola</th>
                 <th className="px-4 pb-2 pt-4 font-medium">Davr</th>
                 <th className="px-4 pb-2 pt-4 font-medium">Summa</th>
@@ -509,17 +509,17 @@ export default function InvoicesPage() {
             <tbody>
               {detailInvoices.map((inv) => (
                 <tr key={inv.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                  <td className="px-4 py-2.5 text-zinc-900 dark:text-zinc-100">{childName(inv.child_id)}</td>
-                  <td className="px-4 py-2.5 text-zinc-900 dark:text-zinc-100">{inv.period}</td>
-                  <td className="px-4 py-2.5 text-zinc-900 dark:text-zinc-100">{formatSom(inv.amount)}</td>
-                  <td className="px-4 py-2.5 text-zinc-500 dark:text-zinc-400">{formatDate(inv.created_at)}</td>
+                  <td className="px-4 py-2.5 text-black dark:text-zinc-100">{childName(inv.child_id)}</td>
+                  <td className="px-4 py-2.5 text-black dark:text-zinc-100">{inv.period}</td>
+                  <td className="px-4 py-2.5 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
+                  <td className="px-4 py-2.5 text-[var(--color-muted)]">{formatDate(inv.created_at)}</td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center justify-end gap-2">
                       {isParent && inv.status === "pending" && (
                         <button
                           onClick={(e) => handlePay(e, inv.id)}
                           disabled={payLoadingId === inv.id}
-                          className="rounded-lg bg-zinc-950 px-3 py-1 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                          className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1 text-xs font-medium text-white hover:brightness-110 disabled:opacity-50"
                         >
                           {payLoadingId === inv.id ? "..." : "To'lash"}
                         </button>
@@ -527,7 +527,7 @@ export default function InvoicesPage() {
                       {(isAdmin || isTeacher) && inv.status === "pending" && (
                         <button
                           onClick={(e) => openRecord(e, inv)}
-                          className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                          className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                         >
                           Naqd/bank qayd etish
                         </button>
@@ -552,7 +552,7 @@ export default function InvoicesPage() {
                       {isAdmin && inv.status === "pending" && (
                         <button
                           onClick={(e) => openEdit(e, inv)}
-                          className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                          className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                         >
                           Tahrirlash
                         </button>
@@ -593,13 +593,13 @@ export default function InvoicesPage() {
       </div>
 
       <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)}>
-        <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Invoys yaratish</h3>
+        <h3 className="text-sm font-medium text-black dark:text-white">Invoys yaratish</h3>
         <form onSubmit={handleCreateInvoice} className="mt-4 flex flex-col gap-2">
           <select
             required
             value={invChildId}
             onChange={(e) => setInvChildId(e.target.value)}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           >
             <option value="">Bolani tanlang</option>
             {children.map((c) => (
@@ -613,7 +613,7 @@ export default function InvoicesPage() {
             type="month"
             value={invPeriod}
             onChange={(e) => setInvPeriod(e.target.value)}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
           <input
             required
@@ -623,23 +623,23 @@ export default function InvoicesPage() {
             value={invAmount}
             onChange={(e) => setInvAmount(e.target.value)}
             placeholder="Summa (so'm)"
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
           <textarea
             value={invComment}
             onChange={(e) => setInvComment(e.target.value)}
             placeholder="Izoh (ixtiyoriy)"
             rows={2}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
           <div className="mt-2 flex gap-2">
-            <button className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
               Yaratish
             </button>
             <button
               type="button"
               onClick={() => setShowCreateModal(false)}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               Bekor
             </button>
@@ -648,8 +648,8 @@ export default function InvoicesPage() {
       </Modal>
 
       <Modal open={showGenerateModal} onClose={() => setShowGenerateModal(false)}>
-        <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Oylik generatsiya</h3>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+        <h3 className="text-sm font-medium text-black dark:text-white">Oylik generatsiya</h3>
+        <p className="mt-1 text-xs text-[var(--color-muted)]">
           Guruh tanlansa faqat o&apos;sha guruh, aks holda barcha bolalar uchun invoys yaratiladi.
         </p>
         <form onSubmit={handleGenerate} className="mt-4 flex flex-col gap-2">
@@ -658,7 +658,7 @@ export default function InvoicesPage() {
             type="month"
             value={genPeriod}
             onChange={(e) => setGenPeriod(e.target.value)}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
           <input
             required
@@ -668,12 +668,12 @@ export default function InvoicesPage() {
             value={genAmount}
             onChange={(e) => setGenAmount(e.target.value)}
             placeholder="Summa (so'm)"
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
           <select
             value={genGroupId}
             onChange={(e) => setGenGroupId(e.target.value)}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           >
             <option value="">Barcha guruhlar</option>
             {groups.map((g) => (
@@ -687,16 +687,16 @@ export default function InvoicesPage() {
             onChange={(e) => setGenComment(e.target.value)}
             placeholder="Izoh (ixtiyoriy)"
             rows={2}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           />
           <div className="mt-2 flex gap-2">
-            <button className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
               Generatsiya qilish
             </button>
             <button
               type="button"
               onClick={() => setShowGenerateModal(false)}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               Bekor
             </button>
@@ -715,7 +715,7 @@ export default function InvoicesPage() {
             className="w-full max-w-sm rounded-2xl bg-white p-6 font-mono shadow-xl dark:bg-zinc-950"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold tracking-wide text-zinc-950 dark:text-zinc-50">
+              <h3 className="text-sm font-semibold tracking-wide text-black dark:text-white">
                 TO&apos;LOV CHEKI
               </h3>
               <div className="flex items-center gap-2 print:hidden">
@@ -741,53 +741,53 @@ export default function InvoicesPage() {
               </div>
             </div>
 
-            <div className="mt-4 border-t border-dashed border-zinc-300 pt-4 dark:border-zinc-700" />
+            <div className="mt-4 border-t border-dashed border-[var(--color-panel-border)] pt-4 dark:border-zinc-700" />
 
             <dl className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between gap-4">
-                <dt className="text-zinc-500 dark:text-zinc-400">Farzand</dt>
-                <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                <dt className="text-[var(--color-muted)]">Farzand</dt>
+                <dd className="text-right text-black dark:text-zinc-100">
                   {receipt.child_first_name} {receipt.child_last_name}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-zinc-500 dark:text-zinc-400">Davr</dt>
-                <dd className="text-right text-zinc-900 dark:text-zinc-100">{receipt.period}</dd>
+                <dt className="text-[var(--color-muted)]">Davr</dt>
+                <dd className="text-right text-black dark:text-zinc-100">{receipt.period}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-zinc-500 dark:text-zinc-400">Summa</dt>
-                <dd className="text-right text-zinc-900 dark:text-zinc-100">{formatSom(receipt.amount)}</dd>
+                <dt className="text-[var(--color-muted)]">Summa</dt>
+                <dd className="text-right text-black dark:text-zinc-100">{formatSom(receipt.amount)}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-zinc-500 dark:text-zinc-400">Holati</dt>
-                <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                <dt className="text-[var(--color-muted)]">Holati</dt>
+                <dd className="text-right text-black dark:text-zinc-100">
                   {STATUS_LABELS[receipt.status] ?? receipt.status}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-zinc-500 dark:text-zinc-400">Yaratilgan</dt>
-                <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                <dt className="text-[var(--color-muted)]">Yaratilgan</dt>
+                <dd className="text-right text-black dark:text-zinc-100">
                   {formatDateTime(receipt.created_at)}
                 </dd>
               </div>
               {receipt.paid_at && (
                 <div className="flex justify-between gap-4">
-                  <dt className="text-zinc-500 dark:text-zinc-400">To&apos;langan</dt>
-                  <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                  <dt className="text-[var(--color-muted)]">To&apos;langan</dt>
+                  <dd className="text-right text-black dark:text-zinc-100">
                     {formatDateTime(receipt.paid_at)}
                   </dd>
                 </div>
               )}
               {receipt.comment && (
                 <div className="flex justify-between gap-4">
-                  <dt className="text-zinc-500 dark:text-zinc-400">Izoh</dt>
-                  <dd className="text-right text-zinc-900 dark:text-zinc-100">{receipt.comment}</dd>
+                  <dt className="text-[var(--color-muted)]">Izoh</dt>
+                  <dd className="text-right text-black dark:text-zinc-100">{receipt.comment}</dd>
                 </div>
               )}
               {receipt.cancel_comment && (
                 <div className="flex justify-between gap-4">
-                  <dt className="text-zinc-500 dark:text-zinc-400">Bekor qilish sababi</dt>
-                  <dd className="text-right text-zinc-900 dark:text-zinc-100">{receipt.cancel_comment}</dd>
+                  <dt className="text-[var(--color-muted)]">Bekor qilish sababi</dt>
+                  <dd className="text-right text-black dark:text-zinc-100">{receipt.cancel_comment}</dd>
                 </div>
               )}
               {(() => {
@@ -796,21 +796,21 @@ export default function InvoicesPage() {
                 return (
                   <>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-zinc-500 dark:text-zinc-400">To&apos;lov usuli</dt>
-                      <dd className="text-right text-zinc-900 dark:text-zinc-100">
+                      <dt className="text-[var(--color-muted)]">To&apos;lov usuli</dt>
+                      <dd className="text-right text-black dark:text-zinc-100">
                         {METHOD_LABELS[p.gateway] ?? p.gateway}
                       </dd>
                     </div>
                     {p.recorded_by_name && (
                       <div className="flex justify-between gap-4">
-                        <dt className="text-zinc-500 dark:text-zinc-400">Kim kiritdi</dt>
-                        <dd className="text-right text-zinc-900 dark:text-zinc-100">{p.recorded_by_name}</dd>
+                        <dt className="text-[var(--color-muted)]">Kim kiritdi</dt>
+                        <dd className="text-right text-black dark:text-zinc-100">{p.recorded_by_name}</dd>
                       </div>
                     )}
                     {p.note && (
                       <div className="flex justify-between gap-4">
-                        <dt className="text-zinc-500 dark:text-zinc-400">To&apos;lov izohi</dt>
-                        <dd className="text-right text-zinc-900 dark:text-zinc-100">{p.note}</dd>
+                        <dt className="text-[var(--color-muted)]">To&apos;lov izohi</dt>
+                        <dd className="text-right text-black dark:text-zinc-100">{p.note}</dd>
                       </div>
                     )}
                   </>
@@ -818,7 +818,7 @@ export default function InvoicesPage() {
               })()}
             </dl>
 
-            <div className="mt-4 border-t border-dashed border-zinc-300 pt-3 dark:border-zinc-700">
+            <div className="mt-4 border-t border-dashed border-[var(--color-panel-border)] pt-3 dark:border-zinc-700">
               <p className="text-center text-xs text-zinc-400">№ {receipt.id.slice(0, 8).toUpperCase()}</p>
             </div>
           </div>
@@ -834,7 +834,7 @@ export default function InvoicesPage() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
           >
-            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Invoysni bekor qilish</h3>
+            <h3 className="text-sm font-medium text-black dark:text-white">Invoysni bekor qilish</h3>
             <form onSubmit={submitCancel} className="mt-4 flex flex-col gap-2">
               <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                 Bekor qilish sababi
@@ -845,7 +845,7 @@ export default function InvoicesPage() {
                 onChange={(e) => setCancelComment(e.target.value)}
                 placeholder="Nima uchun bekor qilinmoqda?"
                 rows={2}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               {cancelError && <p className="text-sm text-red-600 dark:text-red-400">{cancelError}</p>}
               <div className="mt-2 flex gap-2">
@@ -859,7 +859,7 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => setCancelTarget(null)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor
                 </button>
@@ -878,7 +878,7 @@ export default function InvoicesPage() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
           >
-            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Summani tahrirlash</h3>
+            <h3 className="text-sm font-medium text-black dark:text-white">Summani tahrirlash</h3>
             <form onSubmit={submitEdit} className="mt-4 flex flex-col gap-2">
               <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Yangi summa (so&apos;m)</label>
               <input
@@ -888,21 +888,21 @@ export default function InvoicesPage() {
                 step="0.01"
                 value={editAmount}
                 onChange={(e) => setEditAmount(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               {editError && <p className="text-sm text-red-600 dark:text-red-400">{editError}</p>}
               <div className="mt-2 flex gap-2">
                 <button
                   type="submit"
                   disabled={editSaving}
-                  className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                  className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {editSaving ? "Saqlanmoqda..." : "Saqlash"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditTarget(null)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor
                 </button>
@@ -921,8 +921,8 @@ export default function InvoicesPage() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
           >
-            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">To&apos;lovni qayd etish</h3>
-            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovni qayd etish</h3>
+            <p className="mt-1 text-xs text-[var(--color-muted)]">
               {isAdmin
                 ? "Tasdiqlagach invoys darhol \"to'landi\" holatiga o'tadi."
                 : "Admin tasdiqlagach invoys \"to'landi\" holatiga o'tadi."}
@@ -935,8 +935,8 @@ export default function InvoicesPage() {
                   onClick={() => setRecordMethod("cash")}
                   className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
                     recordMethod === "cash"
-                      ? "border-zinc-950 bg-zinc-950 text-white dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-950"
-                      : "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+                      ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white dark:border-[var(--color-brand-border)] dark:bg-[var(--color-brand)] dark:text-white"
+                      : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
                   }`}
                 >
                   Naqd
@@ -946,8 +946,8 @@ export default function InvoicesPage() {
                   onClick={() => setRecordMethod("bank_transfer")}
                   className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${
                     recordMethod === "bank_transfer"
-                      ? "border-zinc-950 bg-zinc-950 text-white dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-950"
-                      : "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+                      ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white dark:border-[var(--color-brand-border)] dark:bg-[var(--color-brand)] dark:text-white"
+                      : "border-[var(--color-panel-border)] text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
                   }`}
                 >
                   Bank o&apos;tkazmasi
@@ -963,7 +963,7 @@ export default function InvoicesPage() {
                     required
                     value={recordPaidDate}
                     onChange={(e) => setRecordPaidDate(e.target.value)}
-                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                   />
                 </>
               )}
@@ -972,21 +972,21 @@ export default function InvoicesPage() {
                 onChange={(e) => setRecordNote(e.target.value)}
                 placeholder="Izoh (ixtiyoriy)"
                 rows={2}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               {recordError && <p className="text-sm text-red-600 dark:text-red-400">{recordError}</p>}
               <div className="mt-2 flex gap-2">
                 <button
                   type="submit"
                   disabled={recordSaving}
-                  className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                  className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {recordSaving ? "Saqlanmoqda..." : "Qayd etish"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRecordTarget(null)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor
                 </button>
@@ -1005,7 +1005,7 @@ export default function InvoicesPage() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-950"
           >
-            <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">To&apos;lovni rad etish</h3>
+            <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovni rad etish</h3>
             <form onSubmit={submitReject} className="mt-4 flex flex-col gap-2">
               <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Rad etish sababi</label>
               <textarea
@@ -1014,7 +1014,7 @@ export default function InvoicesPage() {
                 onChange={(e) => setRejectComment(e.target.value)}
                 placeholder="Nima uchun rad etilmoqda?"
                 rows={2}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               {rejectError && <p className="text-sm text-red-600 dark:text-red-400">{rejectError}</p>}
               <div className="mt-2 flex gap-2">
@@ -1028,7 +1028,7 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => setRejectTarget(null)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor
                 </button>

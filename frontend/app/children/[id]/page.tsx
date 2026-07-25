@@ -125,8 +125,8 @@ export default function ChildDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Yuklanmoqda...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-panel)] dark:bg-black">
+        <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
       </div>
     );
   }
@@ -137,7 +137,7 @@ export default function ChildDetailPage() {
       <div className="mx-auto max-w-2xl">
         <button
           onClick={() => router.push("/children")}
-          className="mb-4 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+          className="mb-4 text-sm text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
         >
           ← Bolalar ro&apos;yxatiga qaytish
         </button>
@@ -150,10 +150,10 @@ export default function ChildDetailPage() {
 
         {child && !editing && (
           <>
-            <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
+                  <h2 className="text-base font-medium text-black dark:text-white">
                     {child.first_name} {child.last_name}
                   </h2>
                   <StatusBadge active={child.is_active} />
@@ -162,13 +162,13 @@ export default function ChildDetailPage() {
                   <div className="flex gap-3">
                     <button
                       onClick={startEdit}
-                      className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                      className="text-sm font-medium text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
                     >
                       Tahrirlash
                     </button>
                     <button
                       onClick={toggleActive}
-                      className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                      className="text-sm font-medium text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
                     >
                       {child.is_active ? "Nofaol qilish" : "Faol qilish"}
                     </button>
@@ -183,25 +183,25 @@ export default function ChildDetailPage() {
                 )}
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-y-3 text-sm">
-                <dt className="text-zinc-500 dark:text-zinc-400">Otasining ismi</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{child.middle_name ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Otasining ismi</dt>
+                <dd className="text-black dark:text-zinc-100">{child.middle_name ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Tug&apos;ilgan sana</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{child.birth_date ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Tug&apos;ilgan sana</dt>
+                <dd className="text-black dark:text-zinc-100">{child.birth_date ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Guruh</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{child.group_name ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Guruh</dt>
+                <dd className="text-black dark:text-zinc-100">{child.group_name ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Guvohnoma raqami</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{child.birth_certificate_number ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Guvohnoma raqami</dt>
+                <dd className="text-black dark:text-zinc-100">{child.birth_certificate_number ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">PINFL</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{child.pinfl ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">PINFL</dt>
+                <dd className="text-black dark:text-zinc-100">{child.pinfl ?? "—"}</dd>
               </dl>
             </section>
 
-            <section className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">Ota-onalar</h2>
+            <section className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+              <h2 className="text-base font-medium text-black dark:text-white">Ota-onalar</h2>
               <ul className="mt-3 flex flex-col gap-2">
                 {child.parents.map((p) => (
                   <li
@@ -213,15 +213,15 @@ export default function ChildDetailPage() {
                         : ""
                     }`}
                   >
-                    <span className="text-zinc-900 dark:text-zinc-100">
+                    <span className="text-black dark:text-zinc-100">
                       {p.first_name} {p.last_name}
                       {p.relation && (
-                        <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span className="ml-2 text-xs text-[var(--color-muted)]">
                           ({p.relation === "father" ? "Otasi" : "Onasi"})
                         </span>
                       )}
                     </span>
-                    <span className="text-zinc-500 dark:text-zinc-400">{p.phone ?? "—"}</span>
+                    <span className="text-[var(--color-muted)]">{p.phone ?? "—"}</span>
                   </li>
                 ))}
                 {child.parents.length === 0 && (
@@ -230,11 +230,11 @@ export default function ChildDetailPage() {
               </ul>
             </section>
 
-            <section className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-              <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">To&apos;lov tarixi</h2>
+            <section className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+              <h2 className="text-base font-medium text-black dark:text-white">To&apos;lov tarixi</h2>
               <table className="mt-3 w-full text-left text-sm">
                 <thead>
-                  <tr className="text-zinc-500 dark:text-zinc-400">
+                  <tr className="text-[var(--color-muted)]">
                     <th className="pb-2 font-medium">Davr</th>
                     <th className="pb-2 font-medium">Summa</th>
                     <th className="pb-2 font-medium">Holati</th>
@@ -243,8 +243,8 @@ export default function ChildDetailPage() {
                 <tbody>
                   {invoices.map((inv) => (
                     <tr key={inv.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                      <td className="py-2 text-zinc-900 dark:text-zinc-100">{inv.period}</td>
-                      <td className="py-2 text-zinc-900 dark:text-zinc-100">
+                      <td className="py-2 text-black dark:text-zinc-100">{inv.period}</td>
+                      <td className="py-2 text-black dark:text-zinc-100">
                         {Number(inv.amount).toLocaleString("uz-UZ")} so&apos;m
                       </td>
                       <td className="py-2">
@@ -276,7 +276,7 @@ export default function ChildDetailPage() {
             </section>
 
             {user.role === "tenant_admin" && (
-              <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
+              <p className="mt-4 text-sm text-[var(--color-muted)]">
                 Ota-onani bog&apos;lash uchun{" "}
                 <Link href="/children" className="underline">
                   Bolalar
@@ -288,46 +288,46 @@ export default function ChildDetailPage() {
         )}
 
         {child && editing && (
-          <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-            <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">Bolani tahrirlash</h2>
+          <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <h2 className="text-base font-medium text-black dark:text-white">Bolani tahrirlash</h2>
             <form onSubmit={handleSave} className="mt-4 flex flex-col gap-2">
               <input
                 required
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder="Ismi"
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
                 required
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder="Familyasi"
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
                 value={certificate}
                 onChange={(e) => setCertificate(e.target.value.toUpperCase())}
                 placeholder="Guvohnoma raqami (masalan I-SR1234567)"
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
                 value={pinfl}
                 onChange={(e) => setPinfl(e.target.value)}
                 placeholder="PINFL (14 ta raqam)"
                 maxLength={14}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <select
                 value={groupId}
                 onChange={(e) => setGroupId(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               >
                 <option value="">Guruhsiz</option>
                 {groups.map((g) => (
@@ -340,14 +340,14 @@ export default function ChildDetailPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                  className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-60"
                 >
                   {saving ? "Saqlanmoqda..." : "Saqlash"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor qilish
                 </button>

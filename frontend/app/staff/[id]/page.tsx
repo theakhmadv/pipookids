@@ -126,8 +126,8 @@ export default function StaffDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Yuklanmoqda...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-panel)] dark:bg-black">
+        <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
       </div>
     );
   }
@@ -146,7 +146,7 @@ export default function StaffDetailPage() {
       <div className="mx-auto max-w-2xl">
         <button
           onClick={() => router.push(listPath)}
-          className="mb-4 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+          className="mb-4 text-sm text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
         >
           {`← ${listLabel} ro'yxatiga qaytish`}
         </button>
@@ -159,10 +159,10 @@ export default function StaffDetailPage() {
 
         {person && !editing && (
           <>
-            <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
+                  <h2 className="text-base font-medium text-black dark:text-white">
                     {person.first_name} {person.last_name}
                   </h2>
                   <StatusBadge active={person.is_active} />
@@ -170,13 +170,13 @@ export default function StaffDetailPage() {
                 <div className="flex gap-3">
                   <button
                     onClick={startEdit}
-                    className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                    className="text-sm font-medium text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
                   >
                     Tahrirlash
                   </button>
                   <button
                     onClick={toggleActive}
-                    className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                    className="text-sm font-medium text-[var(--color-muted)] hover:text-black dark:hover:text-zinc-50"
                   >
                     {person.is_active ? "Nofaol qilish" : "Faol qilish"}
                   </button>
@@ -190,39 +190,39 @@ export default function StaffDetailPage() {
                 </div>
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-y-3 text-sm">
-                <dt className="text-zinc-500 dark:text-zinc-400">Rol</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{ROLE_LABELS[person.role] ?? person.role}</dd>
+                <dt className="text-[var(--color-muted)]">Rol</dt>
+                <dd className="text-black dark:text-zinc-100">{ROLE_LABELS[person.role] ?? person.role}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Tug&apos;ilgan sana</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{person.birth_date ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Tug&apos;ilgan sana</dt>
+                <dd className="text-black dark:text-zinc-100">{person.birth_date ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Email</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{person.email ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Email</dt>
+                <dd className="text-black dark:text-zinc-100">{person.email ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Telefon</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{person.phone ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Telefon</dt>
+                <dd className="text-black dark:text-zinc-100">{person.phone ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">Pasport seriya raqami</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{person.passport_series ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">Pasport seriya raqami</dt>
+                <dd className="text-black dark:text-zinc-100">{person.passport_series ?? "—"}</dd>
 
-                <dt className="text-zinc-500 dark:text-zinc-400">PINFL</dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">{person.pinfl ?? "—"}</dd>
+                <dt className="text-[var(--color-muted)]">PINFL</dt>
+                <dd className="text-black dark:text-zinc-100">{person.pinfl ?? "—"}</dd>
 
                 {person.role === "teacher" && (
                   <>
-                    <dt className="text-zinc-500 dark:text-zinc-400">Guruh</dt>
-                    <dd className="text-zinc-900 dark:text-zinc-100">{person.group_name ?? "—"}</dd>
+                    <dt className="text-[var(--color-muted)]">Guruh</dt>
+                    <dd className="text-black dark:text-zinc-100">{person.group_name ?? "—"}</dd>
                   </>
                 )}
               </dl>
             </section>
 
             {person.role === "parent" && (
-              <section className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-                <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">Farzandlari</h2>
+              <section className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+                <h2 className="text-base font-medium text-black dark:text-white">Farzandlari</h2>
                 <ul className="mt-3 flex flex-col gap-2">
                   {person.children.map((c) => (
-                    <li key={c.id} className="text-sm text-zinc-900 dark:text-zinc-100">
+                    <li key={c.id} className="text-sm text-black dark:text-zinc-100">
                       {c.first_name} {c.last_name}
                     </li>
                   ))}
@@ -236,8 +236,8 @@ export default function StaffDetailPage() {
         )}
 
         {person && editing && (
-          <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-            <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
+          <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <h2 className="text-base font-medium text-black dark:text-white">
               {ROLE_LABELS[person.role] ?? person.role} ma&apos;lumotlarini tahrirlash
             </h2>
             <form onSubmit={handleSave} className="mt-4 flex flex-col gap-2">
@@ -246,40 +246,40 @@ export default function StaffDetailPage() {
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder="Ismi"
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
                 required
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder="Familyasi"
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <PhoneInput required={person.role === "teacher"} value={phone} onChange={setPhone} />
               <input
                 value={passport}
                 onChange={(e) => setPassport(e.target.value.toUpperCase())}
                 placeholder="Pasport seriya raqami (masalan AD1234567)"
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               <input
                 value={pinfl}
                 onChange={(e) => setPinfl(e.target.value)}
                 placeholder="PINFL (14 ta raqam)"
                 maxLength={14}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
               {person.role === "teacher" && (
                 <select
                   value={groupId}
                   onChange={(e) => setGroupId(e.target.value)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 >
                   <option value="">Guruhsiz</option>
                   {groups.map((g) => (
@@ -293,14 +293,14 @@ export default function StaffDetailPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                  className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-60"
                 >
                   {saving ? "Saqlanmoqda..." : "Saqlash"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   Bekor qilish
                 </button>

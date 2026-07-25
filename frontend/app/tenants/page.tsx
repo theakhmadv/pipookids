@@ -58,8 +58,8 @@ export default function TenantsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Yuklanmoqda...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-panel)] dark:bg-black">
+        <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
       </div>
     );
   }
@@ -87,52 +87,52 @@ export default function TenantsPage() {
           </p>
         )}
 
-        <section className="mb-8 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Bog&apos;cha qo&apos;shish</h2>
+        <section className="mb-8 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="text-sm font-medium text-black dark:text-white">Bog&apos;cha qo&apos;shish</h2>
           <form onSubmit={handleCreateTenant} className="mt-3 flex flex-col gap-2">
             <input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Bog'cha nomi"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
             <input
               value={inn}
               onChange={(e) => setInn(e.target.value)}
               placeholder="INN (STIR)"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
             <input
               value={licenseNumber}
               onChange={(e) => setLicenseNumber(e.target.value)}
               placeholder="Litsenziya raqami"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="Manzil"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
             <input
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="Telefon raqami"
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+              className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
-            <button className="mt-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+            <button className="mt-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
               Yaratish
             </button>
           </form>
         </section>
 
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">Bog&apos;chalar</h2>
+        <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="text-sm font-medium text-black dark:text-white">Bog&apos;chalar</h2>
           <table className="mt-3 w-full text-left text-sm">
             <thead>
-              <tr className="text-zinc-500 dark:text-zinc-400">
+              <tr className="text-[var(--color-muted)]">
                 <th className="pb-2 font-medium">Nomi</th>
                 <th className="pb-2 font-medium">INN</th>
                 <th className="pb-2 font-medium">Holat</th>
@@ -146,10 +146,10 @@ export default function TenantsPage() {
                   onClick={() => router.push(`/tenants/${t.id}`)}
                   className="cursor-pointer border-t border-zinc-100 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{t.name}</td>
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{t.inn ?? "—"}</td>
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{t.status}</td>
-                  <td className="py-2 text-zinc-900 dark:text-zinc-100">{t.plan}</td>
+                  <td className="py-2 text-black dark:text-zinc-100">{t.name}</td>
+                  <td className="py-2 text-black dark:text-zinc-100">{t.inn ?? "—"}</td>
+                  <td className="py-2 text-black dark:text-zinc-100">{t.status}</td>
+                  <td className="py-2 text-black dark:text-zinc-100">{t.plan}</td>
                 </tr>
               ))}
               {tenants.length === 0 && (
