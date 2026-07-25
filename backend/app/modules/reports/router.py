@@ -8,6 +8,8 @@ from app.core.deps import get_current_tenant_id, require_roles
 from app.core.roles import Role
 from app.modules.reports.schemas import AttendanceReportOut, TodaySummaryOut
 from app.modules.reports.service import ReportError, get_attendance_report, get_today_summary
+from app.modules.tenants.schemas import PlatformSummaryOut
+from app.modules.tenants.service import get_platform_summary
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -47,3 +49,12 @@ async def today_summary_route(
     db: AsyncSession = Depends(get_db),
 ) -> TodaySummaryOut:
     return await get_today_summary(db, tenant_id=_require_tenant(tenant_id))
+
+
+@router.get(
+    "/platform",
+    response_model=PlatformSummaryOut,
+    dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
+)
+async def platform_summary_route(db: AsyncSession = Depends(get_db)) -> PlatformSummaryOut:
+    return await get_platform_summary(db)

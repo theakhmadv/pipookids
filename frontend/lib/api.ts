@@ -176,19 +176,28 @@ export interface TenantOut {
   created_at: string;
 }
 
+export interface TenantSummaryOut extends TenantOut {
+  children_count: number;
+  staff_count: number;
+}
+
 export interface TenantAdminOut {
   id: string;
   first_name: string | null;
   last_name: string | null;
   email: string | null;
+  is_active: boolean;
 }
 
 export interface TenantDetailOut extends TenantOut {
   admins: TenantAdminOut[];
+  children_count: number;
+  staff_count: number;
+  parents_count: number;
 }
 
-export function listTenants(token: string): Promise<TenantOut[]> {
-  return request<TenantOut[]>("/tenants", authed(token));
+export function listTenants(token: string): Promise<TenantSummaryOut[]> {
+  return request<TenantSummaryOut[]>("/tenants", authed(token));
 }
 
 export function getTenant(token: string, tenantId: string): Promise<TenantDetailOut> {
@@ -202,6 +211,13 @@ export function createTenant(
   return request<TenantOut>("/tenants", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
+export function updateTenantStatus(token: string, tenantId: string, status: string): Promise<TenantOut> {
+  return request<TenantOut>(
+    `/tenants/${tenantId}/status`,
+    authed(token, { method: "PATCH", body: JSON.stringify({ status }) })
+  );
+}
+
 export function createTenantAdmin(
   token: string,
   tenantId: string,
@@ -211,6 +227,37 @@ export function createTenantAdmin(
     `/tenants/${tenantId}/admins`,
     authed(token, { method: "POST", body: JSON.stringify(payload) })
   );
+}
+
+export function updateTenantAdmin(
+  token: string,
+  tenantId: string,
+  adminId: string,
+  isActive: boolean
+): Promise<UserOut> {
+  return request<UserOut>(
+    `/tenants/${tenantId}/admins/${adminId}`,
+    authed(token, { method: "PATCH", body: JSON.stringify({ is_active: isActive }) })
+  );
+}
+
+export function deleteTenantAdmin(token: string, tenantId: string, adminId: string): Promise<void> {
+  return request<void>(`/tenants/${tenantId}/admins/${adminId}`, authed(token, { method: "DELETE" }));
+}
+
+export interface PlatformSummaryOut {
+  total_tenants: number;
+  active_tenants: number;
+  suspended_tenants: number;
+  total_children: number;
+  total_staff: number;
+  total_parents: number;
+  month: string;
+  monthly_revenue: string;
+}
+
+export function getPlatformSummary(token: string): Promise<PlatformSummaryOut> {
+  return request<PlatformSummaryOut>("/reports/platform", authed(token));
 }
 
 export interface GroupOut {

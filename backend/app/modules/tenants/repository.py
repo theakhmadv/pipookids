@@ -1,9 +1,14 @@
 import uuid
+from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.roles import Role
+from app.modules.children.models import Child
+from app.modules.invoices.models import Invoice, Payment
 from app.modules.tenants.models import Tenant
+from app.modules.users.models import User
 
 
 async def create_tenant(
@@ -37,3 +42,60 @@ async def get_tenant(db: AsyncSession, *, tenant_id: uuid.UUID) -> Tenant | None
 async def list_tenants(db: AsyncSession) -> list[Tenant]:
     result = await db.execute(select(Tenant).order_by(Tenant.name))
     return list(result.scalars().all())
+
+
+async def set_tenant_status(db: AsyncSession, *, tenant: Tenant, status: str) -> Tenant:
+    tenant.status = status
+    await db.flush()
+    return tenant
+
+
+async def count_children_by_tenant(db: AsyncSession) -> dict[uuid.UUID, int]:
+    result = await db.execute(select(Child.tenant_id, func.count(Child.id)).group_by(Child.tenant_id))
+    return {row[0]: row[1] for row in result.all()}
+
+
+async def count_staff_by_tenant(db: AsyncSession) -> dict[uuid.UUID, int]:
+    result = await db.execute(
+        select(User.tenant_id, func.count(User.id))
+        .where(User.role == Role.TEACHER.value)
+        .group_by(User.tenant_id)
+    )
+    return {row[0]: row[1] for row in result.all()}
+
+
+async def count_children_for_tenant(db: AsyncSession, *, tenant_id: uuid.UUID) -> int:
+    result = await db.execute(select(func.count(Child.id)).where(Child.tenant_id == tenant_id))
+    return result.scalar_one()
+
+
+async def count_users_for_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, role: str) -> int:
+    result = await db.execute(
+        select(func.count(User.id)).where(User.tenant_id == tenant_id, User.role == role)
+    )
+    return result.scalar_one()
+
+
+async def count_tenants_by_status(db: AsyncSession) -> dict[str, int]:
+    result = await db.execute(select(Tenant.status, func.count(Tenant.id)).group_by(Tenant.status))
+    return {row[0]: row[1] for row in result.all()}
+
+
+async def count_all_children(db: AsyncSession) -> int:
+    result = await db.execute(select(func.count(Child.id)))
+    return result.scalar_one()
+
+
+async def count_all_users_by_role(db: AsyncSession, *, role: str) -> int:
+    result = await db.execute(select(func.count(User.id)).where(User.role == role))
+    return result.scalar_one()
+
+
+async def sum_platform_revenue(db: AsyncSession, *, ms_from: int, ms_to: int) -> Decimal:
+    result = await db.execute(
+        select(func.sum(Invoice.amount))
+        .select_from(Payment)
+        .join(Invoice, Invoice.id == Payment.invoice_id)
+        .where(Payment.status == "paid", Payment.perform_time_ms >= ms_from, Payment.perform_time_ms < ms_to)
+    )
+    return result.scalar_one() or Decimal("0")

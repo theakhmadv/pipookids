@@ -28,17 +28,26 @@ class TenantOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class TenantSummaryOut(TenantOut):
+    children_count: int = 0
+    staff_count: int = 0
+
+
 class TenantAdminOut(BaseModel):
     id: uuid.UUID
     first_name: str | None
     last_name: str | None
     email: str | None
+    is_active: bool
 
     model_config = {"from_attributes": True}
 
 
 class TenantDetailOut(TenantOut):
     admins: list[TenantAdminOut] = []
+    children_count: int = 0
+    staff_count: int = 0
+    parents_count: int = 0
 
 
 class TenantAdminCreateRequest(BaseModel):
@@ -47,3 +56,22 @@ class TenantAdminCreateRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     phone: str | None = None
+
+
+class TenantStatusUpdateRequest(BaseModel):
+    status: str = Field(pattern="^(active|suspended)$")
+
+
+class TenantAdminStatusUpdateRequest(BaseModel):
+    is_active: bool
+
+
+class PlatformSummaryOut(BaseModel):
+    total_tenants: int
+    active_tenants: int
+    suspended_tenants: int
+    total_children: int
+    total_staff: int
+    total_parents: int
+    month: str
+    monthly_revenue: str

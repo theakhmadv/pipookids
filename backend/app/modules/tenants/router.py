@@ -8,17 +8,24 @@ from app.core.deps import get_current_claims, require_roles
 from app.core.roles import Role
 from app.modules.tenants.schemas import (
     TenantAdminCreateRequest,
+    TenantAdminStatusUpdateRequest,
     TenantCreateRequest,
     TenantDetailOut,
     TenantOut,
+    TenantStatusUpdateRequest,
+    TenantSummaryOut,
 )
 from app.modules.tenants.service import (
     TenantAccessError,
     TenantAdminCreateError,
+    TenantUpdateError,
     add_tenant_admin,
     create_tenant_org,
-    get_all_tenants,
+    get_all_tenants_summary,
     get_tenant_detail,
+    remove_tenant_admin,
+    update_tenant_admin_status,
+    update_tenant_status,
 )
 from app.modules.users.schemas import UserOut
 
@@ -37,11 +44,11 @@ async def create_tenant_route(payload: TenantCreateRequest, db: AsyncSession = D
 
 @router.get(
     "",
-    response_model=list[TenantOut],
+    response_model=list[TenantSummaryOut],
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
-async def list_tenants_route(db: AsyncSession = Depends(get_db)) -> list[TenantOut]:
-    return await get_all_tenants(db)
+async def list_tenants_route(db: AsyncSession = Depends(get_db)) -> list[TenantSummaryOut]:
+    return await get_all_tenants_summary(db)
 
 
 @router.get("/{tenant_id}", response_model=TenantDetailOut)
@@ -62,6 +69,27 @@ async def get_tenant_route(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.patch(
+    "/{tenant_id}/status",
+    response_model=TenantOut,
+    dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
+)
+async def update_tenant_status_route(
+    tenant_id: uuid.UUID,
+    payload: TenantStatusUpdateRequest,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> TenantOut:
+    try:
+        return await update_tenant_status(
+            db, tenant_id=tenant_id, status=payload.status, actor_user_id=uuid.UUID(claims["sub"])
+        )
+    except TenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except TenantUpdateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.post(
     "/{tenant_id}/admins",
     response_model=UserOut,
@@ -77,3 +105,46 @@ async def create_tenant_admin_route(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except TenantAdminCreateError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.patch(
+    "/{tenant_id}/admins/{admin_id}",
+    response_model=UserOut,
+    dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
+)
+async def update_tenant_admin_status_route(
+    tenant_id: uuid.UUID,
+    admin_id: uuid.UUID,
+    payload: TenantAdminStatusUpdateRequest,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> UserOut:
+    try:
+        return await update_tenant_admin_status(
+            db,
+            tenant_id=tenant_id,
+            admin_id=admin_id,
+            is_active=payload.is_active,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
+    except TenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/{tenant_id}/admins/{admin_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
+)
+async def remove_tenant_admin_route(
+    tenant_id: uuid.UUID,
+    admin_id: uuid.UUID,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await remove_tenant_admin(
+            db, tenant_id=tenant_id, admin_id=admin_id, actor_user_id=uuid.UUID(claims["sub"])
+        )
+    except TenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
