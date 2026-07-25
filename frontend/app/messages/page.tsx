@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PhoneInput } from "@/components/PhoneInput";
 import {
@@ -27,12 +27,18 @@ export default function MessagesPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const canSendTenantWide = user?.role === "tenant_admin";
-  const canSend = user?.role === "tenant_admin" || user?.role === "teacher";
+  const isTeacher = user?.role === "teacher";
+  const canSend = user?.role === "tenant_admin" || isTeacher;
 
   const [scope, setScope] = useState<string>("group");
   const [content, setContent] = useState("");
   const [groupId, setGroupId] = useState("");
   const [parentPhone, setParentPhone] = useState("");
+
+  const ownGroup = useMemo(
+    () => (isTeacher && user ? groups.find((g) => g.teacher_id === user.id) : undefined),
+    [isTeacher, user, groups]
+  );
 
   function groupName(groupId: string | null) {
     return groups.find((g) => g.id === groupId)?.name ?? "—";
@@ -55,6 +61,10 @@ export default function MessagesPage() {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  useEffect(() => {
+    if (ownGroup && !groupId) setGroupId(ownGroup.id);
+  }, [ownGroup, groupId]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -120,24 +130,36 @@ export default function MessagesPage() {
                 {canSendTenantWide && <option value="tenant">Umumiy e&apos;lon</option>}
               </select>
 
-              {scope === "group" && (
-                <select
-                  required
-                  value={groupId}
-                  onChange={(e) => setGroupId(e.target.value)}
-                  className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                >
-                  <option value="">Guruhni tanlang</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              )}
+              {scope === "group" &&
+                (isTeacher ? (
+                  <p className="rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-3 py-1.5 text-sm text-black dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50">
+                    {ownGroup ? ownGroup.name : "Sizga guruh biriktirilmagan"}
+                  </p>
+                ) : (
+                  <select
+                    required
+                    value={groupId}
+                    onChange={(e) => setGroupId(e.target.value)}
+                    className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+                  >
+                    <option value="">Guruhni tanlang</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                ))}
 
               {scope === "individual" && (
-                <PhoneInput required value={parentPhone} onChange={setParentPhone} />
+                <>
+                  <PhoneInput required value={parentPhone} onChange={setParentPhone} />
+                  {isTeacher && (
+                    <p className="text-xs text-[var(--color-muted)]">
+                      Faqat o&apos;z guruhingizdagi ota-onalarga yuborishingiz mumkin.
+                    </p>
+                  )}
+                </>
               )}
 
               <textarea

@@ -1,5 +1,7 @@
+import pytest
+
 from app.modules.messages.schemas import MessageCreate
-from app.modules.messages.service import get_messages_for_claims, send_message
+from app.modules.messages.service import MessageError, get_messages_for_claims, send_message
 
 
 async def _make_group(db, tenant, name="Boshqa guruh"):
@@ -9,6 +11,25 @@ async def _make_group(db, tenant, name="Boshqa guruh"):
     db.add(g)
     await db.commit()
     return g
+
+
+async def _make_group_with_parent(db, tenant, name="Boshqa guruh"):
+    import uuid
+
+    from app.modules.children.models import Child
+    from app.modules.children.repository import link_parent
+    from tests.conftest import make_user
+
+    other_group = await _make_group(db, tenant, name=name)
+    other_child = Child(tenant_id=tenant.id, group_id=other_group.id, first_name="Boshqa", last_name="Bola")
+    db.add(other_child)
+    await db.commit()
+    other_parent = await make_user(
+        db, tenant_id=tenant.id, role="parent", phone=f"99892{uuid.uuid4().int % 10**7:07d}"
+    )
+    await link_parent(db, parent_id=other_parent.id, child_id=other_child.id, relation="mother")
+    await db.commit()
+    return other_group, other_parent
 
 
 async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant, group, admin_user, teacher_user):
@@ -42,6 +63,58 @@ async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant,
     assert "Umumiy elon" in contents
     assert "Ozimning guruhim" in contents
     assert "Boshqa guruh" not in contents
+
+
+async def test_teacher_cannot_send_group_message_to_other_group(db, tenant, teacher_user):
+    other_group = await _make_group(db, tenant)
+
+    with pytest.raises(MessageError):
+        await send_message(
+            db,
+            tenant_id=tenant.id,
+            sender_id=teacher_user.id,
+            sender_role="teacher",
+            payload=MessageCreate(scope="group", content="Boshqa guruh", target_group_id=other_group.id),
+        )
+
+
+async def test_teacher_cannot_send_tenant_wide_message(db, tenant, teacher_user):
+    with pytest.raises(MessageError):
+        await send_message(
+            db,
+            tenant_id=tenant.id,
+            sender_id=teacher_user.id,
+            sender_role="teacher",
+            payload=MessageCreate(scope="tenant", content="Umumiy elon"),
+        )
+
+
+async def test_teacher_can_message_own_group_parent_individually(db, tenant, teacher_user, parent_user):
+    message = await send_message(
+        db,
+        tenant_id=tenant.id,
+        sender_id=teacher_user.id,
+        sender_role="teacher",
+        payload=MessageCreate(
+            scope="individual", content="Shaxsiy xabar", target_parent_phone=f"+{parent_user.phone}"
+        ),
+    )
+    assert message.target_user_id == parent_user.id
+
+
+async def test_teacher_cannot_message_parent_outside_own_group(db, tenant, teacher_user):
+    _, other_parent = await _make_group_with_parent(db, tenant)
+
+    with pytest.raises(MessageError):
+        await send_message(
+            db,
+            tenant_id=tenant.id,
+            sender_id=teacher_user.id,
+            sender_role="teacher",
+            payload=MessageCreate(
+                scope="individual", content="Shaxsiy xabar", target_parent_phone=f"+{other_parent.phone}"
+            ),
+        )
 
 
 async def test_teacher_cannot_see_individual_message_to_other_parent(

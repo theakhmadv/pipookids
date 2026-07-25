@@ -27,8 +27,8 @@ class MessageError(Exception):
 async def send_message(
     db: AsyncSession, *, tenant_id: uuid.UUID, sender_id: uuid.UUID, sender_role: str, payload: MessageCreate
 ) -> Message:
-    if sender_role == Role.TEACHER.value and payload.scope != "group":
-        raise MessageError("Tarbiyachi faqat o'z guruhiga xabar yubora oladi")
+    if sender_role == Role.TEACHER.value and payload.scope == "tenant":
+        raise MessageError("Tarbiyachi faqat o'z guruhiga yoki guruhidagi ota-onalarga xabar yubora oladi")
 
     if payload.scope == "group":
         if payload.target_group_id is None:
@@ -49,6 +49,13 @@ async def send_message(
         recipient = await get_by_phone(db, normalize_phone(payload.target_parent_phone))
         if recipient is None or recipient.tenant_id != tenant_id or recipient.role != Role.PARENT.value:
             raise MessageError("Qabul qiluvchi ota-ona topilmadi")
+
+        if sender_role == Role.TEACHER.value:
+            teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=sender_id)
+            parent_group_ids = await get_parent_group_ids(db, tenant_id=tenant_id, parent_id=recipient.id)
+            if teacher_group is None or teacher_group.id not in parent_group_ids:
+                raise MessageError("Tarbiyachi faqat o'z guruhidagi ota-onalarga xabar yubora oladi")
+
         target_user_id = recipient.id
 
     message = await create_message(
