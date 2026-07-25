@@ -8,12 +8,13 @@ from app.core.deps import get_current_claims, require_roles
 from app.core.roles import Role
 from app.modules.tenants.schemas import (
     TenantAdminCreateRequest,
-    TenantAdminStatusUpdateRequest,
+    TenantAdminUpdateRequest,
     TenantCreateRequest,
     TenantDetailOut,
     TenantOut,
     TenantStatusUpdateRequest,
     TenantSummaryOut,
+    TenantUpdateRequest,
 )
 from app.modules.tenants.service import (
     TenantAccessError,
@@ -24,7 +25,8 @@ from app.modules.tenants.service import (
     get_all_tenants_summary,
     get_tenant_detail,
     remove_tenant_admin,
-    update_tenant_admin_status,
+    update_tenant_admin,
+    update_tenant_info,
     update_tenant_status,
 )
 from app.modules.users.schemas import UserOut
@@ -64,6 +66,25 @@ async def get_tenant_route(
             tenant_id=tenant_id,
             role=claims["role"],
             user_tenant_id=uuid.UUID(user_tenant_id) if user_tenant_id else None,
+        )
+    except TenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.patch(
+    "/{tenant_id}",
+    response_model=TenantOut,
+    dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
+)
+async def update_tenant_route(
+    tenant_id: uuid.UUID,
+    payload: TenantUpdateRequest,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> TenantOut:
+    try:
+        return await update_tenant_info(
+            db, tenant_id=tenant_id, payload=payload, actor_user_id=uuid.UUID(claims["sub"])
         )
     except TenantAccessError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -112,23 +133,25 @@ async def create_tenant_admin_route(
     response_model=UserOut,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
-async def update_tenant_admin_status_route(
+async def update_tenant_admin_route(
     tenant_id: uuid.UUID,
     admin_id: uuid.UUID,
-    payload: TenantAdminStatusUpdateRequest,
+    payload: TenantAdminUpdateRequest,
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> UserOut:
     try:
-        return await update_tenant_admin_status(
+        return await update_tenant_admin(
             db,
             tenant_id=tenant_id,
             admin_id=admin_id,
-            is_active=payload.is_active,
+            payload=payload,
             actor_user_id=uuid.UUID(claims["sub"]),
         )
     except TenantAccessError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except TenantAdminCreateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.delete(

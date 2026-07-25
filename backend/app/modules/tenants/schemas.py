@@ -6,11 +6,19 @@ from pydantic import BaseModel, EmailStr, Field
 
 class TenantCreateRequest(BaseModel):
     name: str = Field(min_length=2, max_length=255)
-    inn: str | None = None
-    license_number: str | None = None
-    address: str | None = None
+    inn: str = Field(min_length=1, max_length=20)
+    license_number: str = Field(min_length=1, max_length=100)
+    address: str = Field(min_length=1, max_length=500)
     phone: str | None = None
     plan: str = "trial"
+
+
+class TenantUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=255)
+    inn: str | None = Field(default=None, min_length=1, max_length=20)
+    license_number: str | None = Field(default=None, min_length=1, max_length=100)
+    address: str | None = Field(default=None, min_length=1, max_length=500)
+    phone: str | None = None
 
 
 class TenantOut(BaseModel):
@@ -62,8 +70,12 @@ class TenantStatusUpdateRequest(BaseModel):
     status: str = Field(pattern="^(active|suspended)$")
 
 
-class TenantAdminStatusUpdateRequest(BaseModel):
-    is_active: bool
+class TenantAdminUpdateRequest(BaseModel):
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    email: EmailStr | None = None
+    phone: str | None = None
+    is_active: bool | None = None
 
 
 class PlatformSummaryOut(BaseModel):

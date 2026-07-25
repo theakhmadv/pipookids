@@ -206,9 +206,20 @@ export function getTenant(token: string, tenantId: string): Promise<TenantDetail
 
 export function createTenant(
   token: string,
-  payload: { name: string; inn?: string; license_number?: string; address?: string; phone?: string }
+  payload: { name: string; inn: string; license_number: string; address: string; phone?: string }
 ): Promise<TenantOut> {
   return request<TenantOut>("/tenants", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
+export function updateTenant(
+  token: string,
+  tenantId: string,
+  payload: Partial<{ name: string; inn: string; license_number: string; address: string; phone: string }>
+): Promise<TenantOut> {
+  return request<TenantOut>(
+    `/tenants/${tenantId}`,
+    authed(token, { method: "PATCH", body: JSON.stringify(payload) })
+  );
 }
 
 export function updateTenantStatus(token: string, tenantId: string, status: string): Promise<TenantOut> {
@@ -233,11 +244,11 @@ export function updateTenantAdmin(
   token: string,
   tenantId: string,
   adminId: string,
-  isActive: boolean
+  payload: Partial<{ first_name: string; last_name: string; email: string; phone: string; is_active: boolean }>
 ): Promise<UserOut> {
   return request<UserOut>(
     `/tenants/${tenantId}/admins/${adminId}`,
-    authed(token, { method: "PATCH", body: JSON.stringify({ is_active: isActive }) })
+    authed(token, { method: "PATCH", body: JSON.stringify(payload) })
   );
 }
 

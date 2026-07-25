@@ -50,6 +50,13 @@ async def set_tenant_status(db: AsyncSession, *, tenant: Tenant, status: str) ->
     return tenant
 
 
+async def update_tenant(db: AsyncSession, *, tenant: Tenant, **fields) -> Tenant:
+    for key, value in fields.items():
+        setattr(tenant, key, value)
+    await db.flush()
+    return tenant
+
+
 async def count_children_by_tenant(db: AsyncSession) -> dict[uuid.UUID, int]:
     result = await db.execute(select(Child.tenant_id, func.count(Child.id)).group_by(Child.tenant_id))
     return {row[0]: row[1] for row in result.all()}

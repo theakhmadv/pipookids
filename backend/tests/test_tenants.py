@@ -3,7 +3,12 @@ import uuid
 import pytest
 
 from app.core.roles import Role
-from app.modules.tenants.schemas import TenantAdminCreateRequest, TenantCreateRequest
+from app.modules.tenants.schemas import (
+    TenantAdminCreateRequest,
+    TenantAdminUpdateRequest,
+    TenantCreateRequest,
+    TenantUpdateRequest,
+)
 from app.modules.tenants.service import (
     TenantAccessError,
     TenantAdminCreateError,
@@ -14,15 +19,23 @@ from app.modules.tenants.service import (
     get_platform_summary,
     get_tenant_detail,
     remove_tenant_admin,
-    update_tenant_admin_status,
+    update_tenant_admin,
+    update_tenant_info,
     update_tenant_status,
 )
 
 
+def _tenant_payload(**overrides) -> TenantCreateRequest:
+    defaults = dict(name="Yangi bog'cha", inn="123456789", license_number="LIC-1", address="Toshkent")
+    defaults.update(overrides)
+    return TenantCreateRequest(**defaults)
+
+
 async def test_create_tenant_org(db):
-    tenant = await create_tenant_org(db, TenantCreateRequest(name="Yangi bog'cha"))
+    tenant = await create_tenant_org(db, _tenant_payload())
     assert tenant.name == "Yangi bog'cha"
     assert tenant.plan == "trial"
+    assert tenant.inn == "123456789"
 
 
 async def test_add_tenant_admin(db, tenant):
@@ -90,18 +103,58 @@ async def test_update_tenant_status(db, tenant, admin_user):
         await update_tenant_status(db, tenant_id=tenant.id, status="bogus", actor_user_id=admin_user.id)
 
 
-async def test_update_tenant_admin_status(db, tenant, admin_user):
-    updated = await update_tenant_admin_status(
-        db, tenant_id=tenant.id, admin_id=admin_user.id, is_active=False, actor_user_id=admin_user.id
+async def test_update_tenant_info(db, tenant, admin_user):
+    updated = await update_tenant_info(
+        db,
+        tenant_id=tenant.id,
+        payload=TenantUpdateRequest(name="Yangilangan nom", address="Yangi manzil"),
+        actor_user_id=admin_user.id,
     )
+    assert updated.name == "Yangilangan nom"
+    assert updated.address == "Yangi manzil"
+    # Fields not included in the patch stay untouched
+    assert updated.inn == tenant.inn
+
+
+async def test_update_tenant_admin_fields_and_status(db, tenant, admin_user):
+    updated = await update_tenant_admin(
+        db,
+        tenant_id=tenant.id,
+        admin_id=admin_user.id,
+        payload=TenantAdminUpdateRequest(first_name="Yangi", is_active=False),
+        actor_user_id=admin_user.id,
+    )
+    assert updated.first_name == "Yangi"
     assert updated.is_active is False
 
 
-async def test_cannot_update_admin_status_for_other_tenant(db, tenant, admin_user):
-    other_tenant = await create_tenant_org(db, TenantCreateRequest(name="Boshqa bog'cha"))
+async def test_update_tenant_admin_duplicate_email_fails(db, tenant, admin_user):
+    other = await add_tenant_admin(
+        db,
+        tenant_id=tenant.id,
+        payload=TenantAdminCreateRequest(
+            first_name="Ikkinchi", last_name="Admin", email="second-admin@test.uz", password="Testpass123"
+        ),
+    )
+    with pytest.raises(TenantAdminCreateError):
+        await update_tenant_admin(
+            db,
+            tenant_id=tenant.id,
+            admin_id=other.id,
+            payload=TenantAdminUpdateRequest(email=admin_user.email),
+            actor_user_id=admin_user.id,
+        )
+
+
+async def test_cannot_update_admin_for_other_tenant(db, tenant, admin_user):
+    other_tenant = await create_tenant_org(db, _tenant_payload(name="Boshqa bog'cha"))
     with pytest.raises(TenantAccessError):
-        await update_tenant_admin_status(
-            db, tenant_id=other_tenant.id, admin_id=admin_user.id, is_active=False, actor_user_id=admin_user.id
+        await update_tenant_admin(
+            db,
+            tenant_id=other_tenant.id,
+            admin_id=admin_user.id,
+            payload=TenantAdminUpdateRequest(is_active=False),
+            actor_user_id=admin_user.id,
         )
 
 

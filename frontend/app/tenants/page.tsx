@@ -84,9 +84,9 @@ export default function TenantsPage() {
     try {
       await createTenant(token, {
         name,
-        inn: inn || undefined,
-        license_number: licenseNumber || undefined,
-        address: address || undefined,
+        inn,
+        license_number: licenseNumber,
+        address,
         phone: phone || undefined,
       });
       setName("");
@@ -221,18 +221,19 @@ export default function TenantsPage() {
           <Field label="Bog'cha nomi" required>
             <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="INN (STIR)">
-            <input value={inn} onChange={(e) => setInn(e.target.value)} className={inputClass} />
+          <Field label="INN (STIR)" required>
+            <input required value={inn} onChange={(e) => setInn(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="Litsenziya raqami">
+          <Field label="Litsenziya raqami" required>
             <input
+              required
               value={licenseNumber}
               onChange={(e) => setLicenseNumber(e.target.value)}
               className={inputClass}
             />
           </Field>
-          <Field label="Manzil">
-            <input value={address} onChange={(e) => setAddress(e.target.value)} className={inputClass} />
+          <Field label="Manzil" required>
+            <input required value={address} onChange={(e) => setAddress(e.target.value)} className={inputClass} />
           </Field>
           <Field label="Telefon">
             <input

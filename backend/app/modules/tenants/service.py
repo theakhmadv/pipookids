@@ -21,14 +21,17 @@ from app.modules.tenants.repository import (
     list_tenants,
     set_tenant_status,
     sum_platform_revenue,
+    update_tenant,
 )
 from app.modules.tenants.schemas import (
     PlatformSummaryOut,
     TenantAdminCreateRequest,
     TenantAdminOut,
+    TenantAdminUpdateRequest,
     TenantCreateRequest,
     TenantDetailOut,
     TenantSummaryOut,
+    TenantUpdateRequest,
 )
 from app.modules.users.models import User
 from app.modules.users.repository import create_user, get_by_email, get_by_id, list_by_tenant, update_user
@@ -165,6 +168,31 @@ async def update_tenant_status(
     return tenant
 
 
+async def update_tenant_info(
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: TenantUpdateRequest, actor_user_id: uuid.UUID
+) -> Tenant:
+    tenant = await get_tenant(db, tenant_id=tenant_id)
+    if tenant is None:
+        raise TenantAccessError("Bog'cha topilmadi")
+
+    fields = payload.model_dump(exclude_unset=True)
+    if not fields:
+        return tenant
+
+    await update_tenant(db, tenant=tenant, **fields)
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="tenant.update_info",
+        entity_type="tenant",
+        entity_id=tenant_id,
+        details=fields,
+    )
+    await db.commit()
+    return tenant
+
+
 async def _get_tenant_admin(db: AsyncSession, *, tenant_id: uuid.UUID, admin_id: uuid.UUID) -> User:
     admin = await get_by_id(db, admin_id)
     if admin is None or admin.tenant_id != tenant_id or admin.role != Role.TENANT_ADMIN.value:
@@ -172,21 +200,34 @@ async def _get_tenant_admin(db: AsyncSession, *, tenant_id: uuid.UUID, admin_id:
     return admin
 
 
-async def update_tenant_admin_status(
-    db: AsyncSession, *, tenant_id: uuid.UUID, admin_id: uuid.UUID, is_active: bool, actor_user_id: uuid.UUID
+async def update_tenant_admin(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    admin_id: uuid.UUID,
+    payload: TenantAdminUpdateRequest,
+    actor_user_id: uuid.UUID,
 ) -> User:
     admin = await _get_tenant_admin(db, tenant_id=tenant_id, admin_id=admin_id)
-    await update_user(db, user=admin, is_active=is_active)
-    await create_audit_log(
-        db,
-        tenant_id=tenant_id,
-        actor_user_id=actor_user_id,
-        action="tenant.update_admin_status",
-        entity_type="user",
-        entity_id=admin_id,
-        details={"is_active": is_active},
-    )
-    await db.commit()
+
+    fields = payload.model_dump(exclude_unset=True)
+    if "email" in fields and fields["email"] != admin.email:
+        existing = await get_by_email(db, fields["email"])
+        if existing is not None and existing.id != admin.id:
+            raise TenantAdminCreateError("Bu email allaqachon ro'yxatdan o'tgan")
+
+    if fields:
+        await update_user(db, user=admin, **fields)
+        await create_audit_log(
+            db,
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action="tenant.update_admin",
+            entity_type="user",
+            entity_id=admin_id,
+            details=fields,
+        )
+        await db.commit()
     return admin
 
 
