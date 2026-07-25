@@ -78,7 +78,7 @@ ATTENDANCE_STATUS_LABELS = {
 
 
 def _format_som(amount: Decimal) -> str:
-    return f"{int(amount):,} so'm".replace(",", ",")
+    return f"{int(amount):,} so'm".replace(",", " ")
 
 
 async def _require_linked_parent(message: Message):
@@ -300,12 +300,15 @@ async def main() -> None:
     dp.message.register(handle_attendance_command, F.text == BTN_ATTENDANCE)
     dp.message.register(handle_me_command, F.text == BTN_ME)
 
-    await bot.set_chat_menu_button(
-        menu_button=MenuButtonWebApp(
-            text="Open",
-            web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
+    try:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="Open",
+                web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
+            )
         )
-    )
+    except Exception:
+        logger.exception("Global menyu tugmasini o'rnatishda xatolik")
 
     await _sync_parent_command_menus(bot)
     await _sync_menu_button_label(bot)

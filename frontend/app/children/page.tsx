@@ -286,6 +286,7 @@ export default function ChildrenPage() {
       setLinkChildId("");
       setShowLinkPanel(false);
       setNotice("Ota-ona bolaga bog'landi");
+      await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Bog'lashda xatolik");
     }

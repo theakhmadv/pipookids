@@ -13,7 +13,7 @@ from app.modules.invoices.service import (
     update_invoice_amount_by_id,
 )
 from app.modules.audit.repository import list_audit_logs
-from app.modules.invoices.repository import list_payments_for_invoice
+from app.modules.invoices.repository import create_payment, list_payments_for_invoice
 from tests.conftest import TODAY, amount
 
 
@@ -99,6 +99,49 @@ async def test_cancel_paid_invoice_fails(db, tenant, child, admin_user, backgrou
         paid_date=None,
         background_tasks=background_tasks,
     )
+    with pytest.raises(InvoiceError):
+        await cancel_invoice_by_id(
+            db, tenant_id=tenant.id, invoice_id=invoice.id, comment="kech", actor_user_id=admin_user.id
+        )
+
+
+async def test_cancel_pending_confirmation_invoice_fails(
+    db, tenant, child, teacher_user, admin_user, background_tasks
+):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
+    await record_manual_payment(
+        db,
+        tenant_id=tenant.id,
+        invoice_id=invoice.id,
+        role="teacher",
+        user_id=teacher_user.id,
+        method="cash",
+        note=None,
+        paid_date=None,
+        background_tasks=background_tasks,
+    )
+    with pytest.raises(InvoiceError):
+        await cancel_invoice_by_id(
+            db, tenant_id=tenant.id, invoice_id=invoice.id, comment="kech", actor_user_id=admin_user.id
+        )
+
+
+async def test_cancel_invoice_with_pending_payme_transaction_fails(
+    db, tenant, child, admin_user, background_tasks
+):
+    invoice = await _create_invoice(db, tenant=tenant, child=child, admin_user=admin_user, background_tasks=background_tasks)
+    await create_payment(
+        db,
+        invoice_id=invoice.id,
+        gateway="payme",
+        external_id="test-payme-txn",
+        status="pending",
+        idempotency_key="test-payme-txn",
+    )
+    payment = (await list_payments_for_invoice(db, invoice_id=invoice.id))[0]
+    payment.payme_state = 1
+    await db.commit()
+
     with pytest.raises(InvoiceError):
         await cancel_invoice_by_id(
             db, tenant_id=tenant.id, invoice_id=invoice.id, comment="kech", actor_user_id=admin_user.id

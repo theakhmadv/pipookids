@@ -2,15 +2,19 @@ import uuid
 
 import pytest
 
+from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.security import hash_password
+from app.modules.users.repository import get_by_email, update_user
 from app.modules.users.service import (
     MAX_VERIFY_ATTEMPTS,
+    OTP_KEY_PREFIX,
     OTP_REQUEST_LIMIT,
     AuthError,
     RateLimitError,
     authenticate,
     request_otp,
+    verify_otp,
 )
 from tests.conftest import make_user
 
@@ -84,3 +88,32 @@ async def test_otp_request_is_throttled_after_limit(db, tenant, teacher_user):
 
     with pytest.raises(RateLimitError, match="Juda ko'p so'rov"):
         await request_otp(db, phone=teacher_user.phone)
+
+
+async def test_deactivated_user_cannot_authenticate_with_password(db, tenant):
+    email = await _fresh_admin(db, tenant)
+
+    user = await get_by_email(db, email)
+    await update_user(db, user=user, is_active=False)
+    await db.commit()
+
+    with pytest.raises(AuthError, match="Email yoki parol noto'g'ri"):
+        await authenticate(db, email, "CorrectPass123")
+
+
+async def test_deactivated_user_cannot_request_otp(db, tenant, teacher_user):
+    await update_user(db, user=teacher_user, is_active=False)
+    await db.commit()
+
+    with pytest.raises(AuthError, match="Bu raqam ro'yxatdan o'tmagan"):
+        await request_otp(db, phone=teacher_user.phone)
+
+
+async def test_deactivated_user_cannot_verify_otp(db, tenant, teacher_user):
+    normalized = normalize_phone(teacher_user.phone)
+    await redis_client.set(f"{OTP_KEY_PREFIX}{normalized}", "123456", ex=300)
+    await update_user(db, user=teacher_user, is_active=False)
+    await db.commit()
+
+    with pytest.raises(AuthError, match="Bu raqam ro'yxatdan o'tmagan"):
+        await verify_otp(db, phone=teacher_user.phone, code="123456")

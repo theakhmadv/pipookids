@@ -3,6 +3,7 @@ from datetime import date
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.attendance.models import Attendance
@@ -27,20 +28,24 @@ async def upsert_attendance(
     comment: str | None,
     marked_by: uuid.UUID,
 ) -> Attendance:
-    existing = await get_by_child_and_date(db, child_id=child_id, on_date=on_date)
-    if existing is not None:
-        existing.status = attendance_status
-        existing.comment = comment
-        existing.marked_by = marked_by
-        await db.flush()
-        return existing
-
-    record = Attendance(
-        child_id=child_id, date=on_date, status=attendance_status, comment=comment, marked_by=marked_by
+    stmt = (
+        pg_insert(Attendance)
+        .values(
+            child_id=child_id,
+            date=on_date,
+            status=attendance_status,
+            comment=comment,
+            marked_by=marked_by,
+        )
+        .on_conflict_do_update(
+            constraint="uq_attendance_child_date",
+            set_={"status": attendance_status, "comment": comment, "marked_by": marked_by},
+        )
+        .returning(Attendance)
     )
-    db.add(record)
+    result = await db.execute(stmt, execution_options={"populate_existing": True})
     await db.flush()
-    return record
+    return result.scalar_one()
 
 
 async def list_attendance(

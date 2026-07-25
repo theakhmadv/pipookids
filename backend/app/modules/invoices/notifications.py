@@ -26,7 +26,7 @@ METHOD_LABELS = {
 
 
 def _format_som(amount: Decimal) -> str:
-    return f"{int(amount):,} so'm".replace(",", ",")
+    return f"{int(amount):,} so'm".replace(",", " ")
 
 
 async def _parent_chat_ids(db: AsyncSession, *, child_id: uuid.UUID) -> list[str]:

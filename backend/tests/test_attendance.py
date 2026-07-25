@@ -56,6 +56,26 @@ async def test_admin_can_mark_past_date_with_comment(db, tenant, child, admin_us
     assert record.status == "absent"
 
 
+async def test_marking_same_child_and_date_twice_updates_in_place(db, tenant, child, admin_user):
+    first = await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=admin_user.id,
+        marked_by_role="tenant_admin",
+        payload=AttendanceMarkRequest(child_id=child.id, date=TODAY, status="present", comment="birinchi"),
+    )
+    second = await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=admin_user.id,
+        marked_by_role="tenant_admin",
+        payload=AttendanceMarkRequest(child_id=child.id, date=TODAY, status="absent", comment="ikkinchi"),
+    )
+    assert first.id == second.id
+    assert second.status == "absent"
+    assert second.comment == "ikkinchi"
+
+
 async def test_admin_must_provide_comment(db, tenant, child, admin_user):
     with pytest.raises(AttendanceError):
         await mark(

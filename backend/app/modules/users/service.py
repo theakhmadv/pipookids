@@ -1,3 +1,4 @@
+import hmac
 import secrets
 import uuid
 
@@ -167,7 +168,12 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> User:
     await _enforce_attempt_limit("password", email)
 
     user = await get_by_email(db, email)
-    if user is None or user.password_hash is None or not verify_password(password, user.password_hash):
+    if (
+        user is None
+        or not user.is_active
+        or user.password_hash is None
+        or not verify_password(password, user.password_hash)
+    ):
         await _register_failed_attempt("password", email)
         raise AuthError("Email yoki parol noto'g'ri")
 
@@ -215,7 +221,7 @@ async def verify_login_code(db: AsyncSession, *, email: str, code: str) -> dict:
 
     key = f"{LOGIN_OTP_KEY_PREFIX}{email}"
     stored_code = await redis_client.get(key)
-    if stored_code is None or stored_code != code:
+    if stored_code is None or not hmac.compare_digest(stored_code, code):
         await _register_failed_attempt("login_otp", email)
         raise AuthError("Kod noto'g'ri yoki muddati o'tgan")
 
@@ -223,7 +229,7 @@ async def verify_login_code(db: AsyncSession, *, email: str, code: str) -> dict:
     await _clear_attempts("login_otp", email)
 
     user = await get_by_email(db, email)
-    if user is None or user.role != Role.SUPER_ADMIN.value:
+    if user is None or not user.is_active or user.role != Role.SUPER_ADMIN.value:
         raise AuthError("Foydalanuvchi topilmadi")
 
     return _issue_tokens(user)
@@ -313,7 +319,7 @@ async def request_otp(db: AsyncSession, *, phone: str) -> None:
     )
 
     user = await get_by_phone(db, normalized)
-    if user is None or user.role not in PHONE_LOGIN_ROLES:
+    if user is None or not user.is_active or user.role not in PHONE_LOGIN_ROLES:
         raise AuthError("Bu raqam ro'yxatdan o'tmagan")
 
     if user.telegram_chat_id is None:
@@ -335,7 +341,7 @@ async def verify_otp(db: AsyncSession, *, phone: str, code: str) -> dict:
 
     key = f"{OTP_KEY_PREFIX}{normalized}"
     stored_code = await redis_client.get(key)
-    if stored_code is None or stored_code != code:
+    if stored_code is None or not hmac.compare_digest(stored_code, code):
         await _register_failed_attempt("otp", normalized)
         raise AuthError("Kod noto'g'ri yoki muddati o'tgan")
 
@@ -343,7 +349,7 @@ async def verify_otp(db: AsyncSession, *, phone: str, code: str) -> dict:
     await _clear_attempts("otp", normalized)
 
     user = await get_by_phone(db, normalized)
-    if user is None:
+    if user is None or not user.is_active:
         raise AuthError("Bu raqam ro'yxatdan o'tmagan")
 
     return _issue_tokens(user)
@@ -362,7 +368,7 @@ async def authenticate_telegram_webapp(db: AsyncSession, *, init_data: str) -> d
         raise AuthError("Telegram foydalanuvchisi aniqlanmadi")
 
     user = await get_by_telegram_chat_id(db, str(telegram_user["id"]))
-    if user is None or user.role not in PHONE_LOGIN_ROLES:
+    if user is None or not user.is_active or user.role not in PHONE_LOGIN_ROLES:
         raise AuthError(
             "Bu Telegram hisobi PipooKids'ga ulanmagan. Avval botga /start bosib, "
             "telefon raqamingizni yuboring."

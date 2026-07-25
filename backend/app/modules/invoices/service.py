@@ -141,6 +141,16 @@ async def cancel_invoice_by_id(
         raise InvoiceError("To'langan invoysni bekor qilib bo'lmaydi")
     if invoice.status == "cancelled":
         raise InvoiceError("Invoys allaqachon bekor qilingan")
+    if invoice.status == "pending_confirmation":
+        raise InvoiceError(
+            "Tasdiqlanishini kutayotgan to'lovli invoysni bekor qilib bo'lmaydi — avval to'lovni tasdiqlang yoki rad eting"
+        )
+
+    pending_payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
+    if any(p.payme_state == 1 for p in pending_payments):
+        raise InvoiceError(
+            "Ushbu invoys uchun Payme orqali tranzaksiya kutilmoqda, bekor qilib bo'lmaydi"
+        )
 
     await cancel_invoice(db, invoice=invoice, comment=comment)
     await delete_reminders_for_invoice(db, invoice_id=invoice.id)

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ApiError, getMe, refreshAccessToken, type UserOut } from "@/lib/api";
+import { getMe, refreshAccessToken, type UserOut } from "@/lib/api";
 import { clearTokens, getAccessToken, getRefreshToken, setAccessToken } from "@/lib/auth";
 
 export function useCurrentUser() {
@@ -26,10 +26,8 @@ export function useCurrentUser() {
         if (cancelled) return;
         setToken(accessToken);
         setUser(me);
-      } catch (err) {
-        if (!(err instanceof ApiError)) throw err;
-
-        // Access token eskirgan bo'lishi mumkin — refresh token bilan qayta urinamiz,
+      } catch {
+        // Access token eskirgan yoki so'rov muvaffaqiyatsiz bo'lishi mumkin — refresh token bilan qayta urinamiz,
         // shunda foydalanuvchi chiqish tugmasini bosmasa, qayta OTP kiritmasdan davom etadi.
         const refreshToken = getRefreshToken();
         if (!refreshToken) {

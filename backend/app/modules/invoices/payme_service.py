@@ -43,7 +43,7 @@ def build_checkout_url(*, invoice_id: uuid.UUID, amount: Decimal) -> str:
     return f"{settings.payme_checkout_base_url}/{encoded}"
 
 
-async def _get_invoice_from_account(db: AsyncSession, params: dict):
+async def _get_invoice_from_account(db: AsyncSession, params: dict, *, for_update: bool = False):
     account = params.get("account") or {}
     invoice_id_raw = account.get("invoice_id")
     if not invoice_id_raw:
@@ -53,7 +53,7 @@ async def _get_invoice_from_account(db: AsyncSession, params: dict):
     except ValueError as exc:
         raise PaymeError(ERR_INVOICE_NOT_FOUND, "Invoys topilmadi", "Счёт не найден", "Invoice not found") from exc
 
-    invoice = await get_invoice_by_id_only(db, invoice_id=invoice_id)
+    invoice = await get_invoice_by_id_only(db, invoice_id=invoice_id, for_update=for_update)
     if invoice is None:
         raise PaymeError(ERR_INVOICE_NOT_FOUND, "Invoys topilmadi", "Счёт не найден", "Invoice not found")
     return invoice
@@ -118,7 +118,7 @@ async def create_transaction(db: AsyncSession, params: dict) -> dict:
             )
         return {"create_time": existing.create_time_ms, "transaction": str(existing.id), "state": existing.payme_state}
 
-    invoice = await _get_invoice_from_account(db, params)
+    invoice = await _get_invoice_from_account(db, params, for_update=True)
     if invoice.status == "paid":
         raise PaymeError(
             ERR_INVOICE_ALREADY_PAID, "Invoys allaqachon to'langan", "Счёт уже оплачен", "Invoice already paid"
@@ -129,6 +129,9 @@ async def create_transaction(db: AsyncSession, params: dict) -> dict:
         )
     _check_amount(invoice, params.get("amount"))
 
+    # invoice qatori yuqorida FOR UPDATE bilan qulflangan — shu tufayli shu invoys uchun
+    # bir vaqtda kelgan ikkita CreateTransaction so'rovi ketma-ket ishlaydi va ikkalasi
+    # ham "kutilayotgan tranzaksiya yo'q" holatini ko'rib, ikkita to'lov yaratolmaydi.
     other_payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
     if any(p.payme_state == 1 for p in other_payments):
         raise PaymeError(
@@ -156,7 +159,7 @@ async def create_transaction(db: AsyncSession, params: dict) -> dict:
 
 
 async def perform_transaction(db: AsyncSession, params: dict, *, background_tasks: BackgroundTasks) -> dict:
-    payment = await get_payment_by_idempotency_key(db, idempotency_key=params.get("id"))
+    payment = await get_payment_by_idempotency_key(db, idempotency_key=params.get("id"), for_update=True)
     if payment is None:
         raise PaymeError(
             ERR_TRANSACTION_NOT_FOUND, "Tranzaksiya topilmadi", "Транзакция не найдена", "Transaction not found"
@@ -194,7 +197,7 @@ async def perform_transaction(db: AsyncSession, params: dict, *, background_task
 
 
 async def cancel_transaction(db: AsyncSession, params: dict) -> dict:
-    payment = await get_payment_by_idempotency_key(db, idempotency_key=params.get("id"))
+    payment = await get_payment_by_idempotency_key(db, idempotency_key=params.get("id"), for_update=True)
     if payment is None:
         raise PaymeError(
             ERR_TRANSACTION_NOT_FOUND, "Tranzaksiya topilmadi", "Транзакция не найдена", "Transaction not found"

@@ -1,6 +1,7 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import psycopg2
 import pytest
@@ -142,4 +143,4 @@ def amount(value: str) -> Decimal:
     return Decimal(value)
 
 
-TODAY = date.today()
+TODAY = datetime.now(ZoneInfo("Asia/Tashkent")).date()

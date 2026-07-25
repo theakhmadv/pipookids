@@ -119,8 +119,13 @@ async def get_pending_review_payment(db: AsyncSession, *, invoice_id: uuid.UUID)
     return result.scalars().first()
 
 
-async def get_payment_by_idempotency_key(db: AsyncSession, *, idempotency_key: str) -> Payment | None:
-    result = await db.execute(select(Payment).where(Payment.idempotency_key == idempotency_key))
+async def get_payment_by_idempotency_key(
+    db: AsyncSession, *, idempotency_key: str, for_update: bool = False
+) -> Payment | None:
+    query = select(Payment).where(Payment.idempotency_key == idempotency_key)
+    if for_update:
+        query = query.with_for_update()
+    result = await db.execute(query)
     return result.scalar_one_or_none()
 
 
