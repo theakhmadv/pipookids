@@ -20,7 +20,17 @@ async def get_by_phone(db: AsyncSession, phone: str) -> User | None:
 
 async def get_by_pinfl(db: AsyncSession, pinfl: str) -> User | None:
     result = await db.execute(select(User).where(User.pinfl == pinfl))
-    return result.scalar_one_or_none()
+    return result.scalars().first()
+
+
+async def get_parent_by_pinfl_in_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, pinfl: str) -> User | None:
+    """PINFL bo'yicha unique cheklov yo'q — bitta jismoniy shaxs turli bog'chalarda
+    (yoki xatolik natijasida bitta bog'chada) bir necha marta ro'yxatdan o'tgan bo'lishi mumkin,
+    shu sababli qidiruv tenant va rolga ham cheklanadi."""
+    result = await db.execute(
+        select(User).where(User.tenant_id == tenant_id, User.pinfl == pinfl, User.role == Role.PARENT.value)
+    )
+    return result.scalars().first()
 
 
 async def get_by_telegram_chat_id(db: AsyncSession, chat_id: str) -> User | None:

@@ -2,6 +2,7 @@ import uuid
 from calendar import monthrange
 from datetime import datetime, time, timezone
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
@@ -247,17 +248,23 @@ async def remove_tenant_admin(
     db: AsyncSession, *, tenant_id: uuid.UUID, admin_id: uuid.UUID, actor_user_id: uuid.UUID
 ) -> None:
     admin = await _get_tenant_admin(db, tenant_id=tenant_id, admin_id=admin_id)
-    await create_audit_log(
-        db,
-        tenant_id=tenant_id,
-        actor_user_id=actor_user_id,
-        action="tenant.remove_admin",
-        entity_type="user",
-        entity_id=admin_id,
-        details={"first_name": admin.first_name, "last_name": admin.last_name},
-    )
-    await delete_user_row(db, user=admin)
-    await db.commit()
+    try:
+        await create_audit_log(
+            db,
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action="tenant.remove_admin",
+            entity_type="user",
+            entity_id=admin_id,
+            details={"first_name": admin.first_name, "last_name": admin.last_name},
+        )
+        await delete_user_row(db, user=admin)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise TenantUpdateError(
+            "Bu adminni o'chirib bo'lmaydi, chunki unga tegishli yozuvlar mavjud (masalan, yuborilgan xabarlar)"
+        ) from exc
 
 
 def _current_month_ms_range() -> tuple[int, int, str]:

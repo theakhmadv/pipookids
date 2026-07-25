@@ -24,7 +24,7 @@ from app.modules.children.repository import (
     update_child,
 )
 from app.modules.children.schemas import ChildCreate, ChildDetailOut, ChildParentOut, ChildUpdate, GroupCreate
-from app.modules.users.repository import get_by_pinfl
+from app.modules.users.repository import get_parent_by_pinfl_in_tenant
 
 
 class ChildrenError(Exception):
@@ -203,8 +203,8 @@ async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: u
     if child is None:
         raise ChildrenError("Bola topilmadi")
 
-    parent = await get_by_pinfl(db, parent_pinfl)
-    if parent is None or parent.tenant_id != tenant_id or parent.role != Role.PARENT.value:
+    parent = await get_parent_by_pinfl_in_tenant(db, tenant_id=tenant_id, pinfl=parent_pinfl)
+    if parent is None:
         raise ChildrenError("Ushbu tenant ichida bunday ota-ona foydalanuvchisi topilmadi")
 
     await link_parent(db, parent_id=parent.id, child_id=child.id)

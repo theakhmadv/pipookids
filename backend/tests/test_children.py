@@ -6,10 +6,14 @@ from app.modules.children.schemas import ChildCreate, ChildUpdate
 from app.modules.children.service import (
     ChildrenError,
     add_child,
+    add_parent_link,
     get_children_for_claims,
     remove_child,
     update_child_detail,
 )
+from app.modules.children.repository import is_parent_of_child
+from app.modules.tenants.schemas import TenantCreateRequest
+from app.modules.tenants.service import create_tenant_org
 from tests.conftest import make_user
 
 
@@ -119,3 +123,28 @@ async def test_remove_child_fails_when_invoice_exists(db, tenant, child, admin_u
 
     with pytest.raises(ChildrenError):
         await remove_child(db, tenant_id=tenant.id, child_id=child.id, actor_user_id=admin_user.id)
+
+
+async def test_link_parent_by_pinfl_shared_across_tenants_does_not_crash(db, tenant, child):
+    shared_pinfl = "9" * 14
+
+    other_tenant = await create_tenant_org(
+        db,
+        TenantCreateRequest(name="Boshqa bog'cha", inn="999888777", license_number="LIC-X", address="Manzil"),
+    )
+    # Boshqa tenantda xuddi shu PINFIL bilan ota-ona bor — PINFIL DBda noyob emas
+    await make_user(
+        db, tenant_id=other_tenant.id, role="parent", pinfl=shared_pinfl, phone="998901000111"
+    )
+    correct_parent = await make_user(
+        db, tenant_id=tenant.id, role="parent", pinfl=shared_pinfl, phone="998901000112"
+    )
+
+    await add_parent_link(db, tenant_id=tenant.id, child_id=child.id, parent_pinfl=shared_pinfl)
+
+    assert await is_parent_of_child(db, parent_id=correct_parent.id, child_id=child.id)
+
+
+async def test_link_parent_fails_for_unknown_pinfl(db, tenant, child):
+    with pytest.raises(ChildrenError):
+        await add_parent_link(db, tenant_id=tenant.id, child_id=child.id, parent_pinfl="0" * 14)

@@ -178,6 +178,23 @@ async def test_remove_tenant_admin(db, tenant, admin_user):
     assert all(a.id != admin_user.id for a in detail.admins)
 
 
+async def test_remove_tenant_admin_with_sent_messages_fails_cleanly(db, tenant, admin_user):
+    from app.modules.messages.models import Message
+    from app.modules.users.repository import get_by_id
+    from tests.conftest import make_user
+
+    super_admin = await make_user(db, tenant_id=None, role="super_admin", email="super2@test.uz")
+    admin_id = admin_user.id
+    db.add(Message(tenant_id=tenant.id, sender_id=admin_id, scope="group", content="Salom"))
+    await db.commit()
+
+    with pytest.raises(TenantUpdateError):
+        await remove_tenant_admin(db, tenant_id=tenant.id, admin_id=admin_id, actor_user_id=super_admin.id)
+
+    # Admin haligacha mavjud — o'chirish muvaffaqiyatsiz bo'lganda yozuv saqlanib qolishi kerak
+    assert await get_by_id(db, admin_id) is not None
+
+
 async def test_platform_summary(db, tenant, group, child, admin_user, teacher_user, parent_user):
     summary = await get_platform_summary(db)
     assert summary.total_tenants >= 1
