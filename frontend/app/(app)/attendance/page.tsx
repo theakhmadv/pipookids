@@ -106,7 +106,7 @@ export default function AttendancePage() {
       const dateTo = toISODate(viewDates[viewDates.length - 1]);
       const [groupsData, childrenData, attendanceData, reportData] = await Promise.all([
         isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
-        listChildren(token, { groupId: isAdmin ? groupId || undefined : undefined }),
+        listChildren(token, { groupId: isAdmin ? groupId || undefined : undefined, limit: 500 }),
         listAttendance(token, { dateFrom, dateTo }),
         isAdmin ? getAttendanceReport(token, period, groupId || undefined) : Promise.resolve(null),
       ]);

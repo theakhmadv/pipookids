@@ -139,7 +139,7 @@ export default function InvoicesPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const tasks: Promise<unknown>[] = [listInvoices(token, { period }), listChildren(token)];
+      const tasks: Promise<unknown>[] = [listInvoices(token, { period }), listChildren(token, { limit: 500 })];
       if (isAdmin) {
         tasks.push(listGroups(token));
       }

@@ -19,6 +19,8 @@ const ACTION_LABELS: Record<string, string> = {
   "user.delete": "Foydalanuvchi o'chirildi",
 };
 
+const PAGE_SIZE = 100;
+
 function formatDateTime(value: string): string {
   return new Date(value).toLocaleString("uz-UZ", {
     day: "2-digit",
@@ -34,14 +36,33 @@ export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLogOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
 
   useEffect(() => {
     if (!token) return;
-    listAuditLogs(token)
-      .then(setLogs)
+    listAuditLogs(token, { limit: PAGE_SIZE })
+      .then((data) => {
+        setLogs(data);
+        setHasMore(data.length === PAGE_SIZE);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Tarixni yuklashda xatolik yuz berdi"))
       .finally(() => setFetching(false));
   }, [token]);
+
+  async function loadMore() {
+    if (!token) return;
+    setLoadingMore(true);
+    try {
+      const data = await listAuditLogs(token, { limit: PAGE_SIZE, offset: logs.length });
+      setLogs((prev) => [...prev, ...data]);
+      setHasMore(data.length === PAGE_SIZE);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Tarixni yuklashda xatolik yuz berdi");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   if (loading || !user) return null;
 
@@ -92,6 +113,15 @@ export default function AuditLogsPage() {
               )}
             </div>
           ))}
+          {hasMore && (
+            <button
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="mt-2 self-center rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              {loadingMore ? "Yuklanmoqda..." : "Yana ko'rsatish"}
+            </button>
+          )}
         </div>
       )}
     </>

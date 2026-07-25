@@ -18,12 +18,16 @@ const SCOPE_LABELS: Record<string, string> = {
   individual: "Bitta ota-onaga",
 };
 
+const PAGE_SIZE = 100;
+
 export default function MessagesPage() {
   const { user, token, loading } = useAuth();
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
 
   const canSendTenantWide = user?.role === "tenant_admin";
   const isTeacher = user?.role === "teacher";
@@ -48,10 +52,11 @@ export default function MessagesPage() {
     try {
       const [groupsData, messagesData] = await Promise.all([
         canSend ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
-        listMessages(token),
+        listMessages(token, { limit: PAGE_SIZE }),
       ]);
       setGroups(groupsData);
       setMessages(messagesData);
+      setHasMore(messagesData.length === PAGE_SIZE);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
@@ -60,6 +65,20 @@ export default function MessagesPage() {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  async function loadMoreMessages() {
+    if (!token) return;
+    setLoadingMore(true);
+    try {
+      const data = await listMessages(token, { limit: PAGE_SIZE, offset: messages.length });
+      setMessages((prev) => [...prev, ...data]);
+      setHasMore(data.length === PAGE_SIZE);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     if (ownGroup && !groupId) setGroupId(ownGroup.id);
@@ -198,6 +217,15 @@ export default function MessagesPage() {
               <li className="py-4 text-center text-sm text-[var(--color-muted)]">Hozircha xabarlar yo&apos;q</li>
             )}
           </ul>
+          {hasMore && (
+            <button
+              onClick={loadMoreMessages}
+              disabled={loadingMore}
+              className="mt-3 w-full rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              {loadingMore ? "Yuklanmoqda..." : "Yana ko'rsatish"}
+            </button>
+          )}
         </section>
       </div>
   );

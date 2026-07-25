@@ -498,8 +498,15 @@ export interface MessageOut {
   sent_at: string;
 }
 
-export function listMessages(token: string): Promise<MessageOut[]> {
-  return request<MessageOut[]>("/messages", authed(token));
+export function listMessages(
+  token: string,
+  params?: { limit?: number; offset?: number }
+): Promise<MessageOut[]> {
+  const search = new URLSearchParams();
+  if (params?.limit !== undefined) search.set("limit", String(params.limit));
+  if (params?.offset !== undefined) search.set("offset", String(params.offset));
+  const query = search.toString();
+  return request<MessageOut[]>(`/messages${query ? `?${query}` : ""}`, authed(token));
 }
 
 export function createMessage(
@@ -566,8 +573,15 @@ export interface AuditLogOut {
   created_at: string;
 }
 
-export function listAuditLogs(token: string): Promise<AuditLogOut[]> {
-  return request<AuditLogOut[]>("/audit-logs", authed(token));
+export function listAuditLogs(
+  token: string,
+  params?: { limit?: number; offset?: number }
+): Promise<AuditLogOut[]> {
+  const search = new URLSearchParams();
+  if (params?.limit !== undefined) search.set("limit", String(params.limit));
+  if (params?.offset !== undefined) search.set("offset", String(params.offset));
+  const query = search.toString();
+  return request<AuditLogOut[]>(`/audit-logs${query ? `?${query}` : ""}`, authed(token));
 }
 
 export function getInvoice(token: string, invoiceId: string): Promise<InvoiceDetailOut> {
