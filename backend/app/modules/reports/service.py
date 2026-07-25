@@ -1,11 +1,21 @@
 import uuid
 from calendar import monthrange
-from datetime import date
+from datetime import date, datetime, time, timezone
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.reports.repository import attendance_breakdown_by_group
-from app.modules.reports.schemas import AttendanceGroupBreakdown, AttendanceReportOut
+from app.modules.reports.repository import (
+    attendance_breakdown_by_group,
+    attendance_present_today_by_group,
+    payments_today_by_group,
+)
+from app.modules.reports.schemas import (
+    AttendanceGroupBreakdown,
+    AttendanceReportOut,
+    TodayGroupSummary,
+    TodaySummaryOut,
+)
 
 PRESENT_STATUSES = {"present", "late", "excused"}
 
@@ -59,3 +69,54 @@ async def get_attendance_report(
     breakdowns.sort(key=lambda b: b.group_name)
 
     return AttendanceReportOut(period=period, groups=breakdowns)
+
+
+def _day_to_ms_range(day: date) -> tuple[int, int]:
+    start = datetime.combine(day, time.min, tzinfo=timezone.utc)
+    end = datetime.combine(day, time.max, tzinfo=timezone.utc)
+    return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+
+async def get_today_summary(db: AsyncSession, *, tenant_id: uuid.UUID) -> TodaySummaryOut:
+    today = datetime.now(timezone.utc).date()
+    ms_from, ms_to = _day_to_ms_range(today)
+
+    attendance_rows = await attendance_present_today_by_group(
+        db, tenant_id=tenant_id, day=today, present_statuses=PRESENT_STATUSES
+    )
+    payment_rows = await payments_today_by_group(db, tenant_id=tenant_id, ms_from=ms_from, ms_to=ms_to)
+
+    groups: dict[uuid.UUID | None, dict] = {}
+
+    def _bucket(group_id: uuid.UUID | None, group_name: str | None) -> dict:
+        return groups.setdefault(
+            group_id,
+            {"group_name": group_name or "Guruhsiz", "present_count": 0, "payment_total": Decimal("0"), "payment_count": 0},
+        )
+
+    for group_id, group_name, count in attendance_rows:
+        _bucket(group_id, group_name)["present_count"] += count
+
+    for group_id, group_name, total, count in payment_rows:
+        bucket = _bucket(group_id, group_name)
+        bucket["payment_total"] += total or Decimal("0")
+        bucket["payment_count"] += count
+
+    items = [
+        TodayGroupSummary(
+            group_id=group_id,
+            group_name=data["group_name"],
+            present_count=data["present_count"],
+            payment_total=data["payment_total"],
+            payment_count=data["payment_count"],
+        )
+        for group_id, data in groups.items()
+    ]
+    items.sort(key=lambda g: g.group_name)
+
+    return TodaySummaryOut(
+        date=today,
+        groups=items,
+        total_present=sum(g.present_count for g in items),
+        total_payment=sum((g.payment_total for g in items), Decimal("0")),
+    )

@@ -586,3 +586,22 @@ export function getAttendanceReport(
   const query = groupId ? `&group_id=${groupId}` : "";
   return request<AttendanceReportOut>(`/reports/attendance?period=${period}${query}`, authed(token));
 }
+
+export interface TodayGroupSummary {
+  group_id: string | null;
+  group_name: string;
+  present_count: number;
+  payment_total: string;
+  payment_count: number;
+}
+
+export interface TodaySummaryOut {
+  date: string;
+  groups: TodayGroupSummary[];
+  total_present: number;
+  total_payment: string;
+}
+
+export function getTodaySummary(token: string): Promise<TodaySummaryOut> {
+  return request<TodaySummaryOut>("/reports/today", authed(token));
+}

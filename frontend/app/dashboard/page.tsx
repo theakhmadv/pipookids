@@ -1,30 +1,66 @@
 "use client";
 
+import { Baby, Landmark } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { type TenantDetailOut, getTelegramBotUsername, getTenant } from "@/lib/api";
-import { ROLE_LABELS } from "@/lib/roles";
+import { ApiError, type TodaySummaryOut, getTelegramBotUsername, getTodaySummary } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
+
+const MONTH_LABELS = [
+  "yanvar",
+  "fevral",
+  "mart",
+  "aprel",
+  "may",
+  "iyun",
+  "iyul",
+  "avgust",
+  "sentabr",
+  "oktabr",
+  "noyabr",
+  "dekabr",
+];
+
+function formatSum(value: string): string {
+  return `${Number(value).toLocaleString("uz-UZ")} so'm`;
+}
+
+function formatDate(value: string): string {
+  const d = new Date(value);
+  return `${d.getDate()} ${MONTH_LABELS[d.getMonth()]} ${d.getFullYear()}`;
+}
 
 export default function DashboardPage() {
   const { user, token, loading } = useCurrentUser();
   const [botLink, setBotLink] = useState<string | null>(null);
-  const [tenant, setTenant] = useState<TenantDetailOut | null>(null);
+  const [summary, setSummary] = useState<TodaySummaryOut | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const isTenantAdmin = user?.role === "tenant_admin";
+  const isSuperAdmin = user?.role === "super_admin";
+  const showTelegramInfo = user?.role === "parent" || user?.role === "teacher";
+
+  const reload = useCallback(async () => {
+    if (!token || !isTenantAdmin) return;
+    try {
+      setSummary(await getTodaySummary(token));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
+    }
+  }, [token, isTenantAdmin]);
 
   useEffect(() => {
-    getTelegramBotUsername()
-      .then((res) => setBotLink(`https://t.me/${res.username}`))
-      .catch(() => {});
-  }, []);
+    reload();
+  }, [reload]);
 
   useEffect(() => {
-    if (token && user?.role === "tenant_admin" && user.tenant_id) {
-      getTenant(token, user.tenant_id)
-        .then(setTenant)
+    if (showTelegramInfo) {
+      getTelegramBotUsername()
+        .then((res) => setBotLink(`https://t.me/${res.username}`))
         .catch(() => {});
     }
-  }, [token, user]);
+  }, [showTelegramInfo]);
 
   if (loading) {
     return (
@@ -36,29 +72,87 @@ export default function DashboardPage() {
 
   if (!user) return null;
 
-  const showTelegramInfo = user.role === "parent" || user.role === "teacher";
-  const isSuperAdmin = user.role === "super_admin";
+  if (isTenantAdmin) {
+    return (
+      <AppShell active="/dashboard" user={user}>
+        {error && (
+          <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+            {error}
+          </p>
+        )}
+
+        <div className="flex items-center justify-between pb-4">
+          <div>
+            <h1 className="text-2xl font-medium text-black dark:text-white">Bugungi hisobot</h1>
+            {summary && <p className="mt-1 text-sm text-[var(--color-muted)]">{formatDate(summary.date)}</p>}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="flex items-center gap-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--color-panel)] text-[var(--color-brand)] dark:bg-zinc-900">
+              <Baby className="size-5" strokeWidth={1.75} />
+            </div>
+            <div>
+              <p className="text-sm text-[var(--color-muted)]">Bugun kelgan bolalar</p>
+              <p className="text-2xl font-medium text-black dark:text-white">{summary?.total_present ?? 0}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[rgba(0,201,80,0.15)] text-[var(--color-success)]">
+              <Landmark className="size-5" strokeWidth={1.75} />
+            </div>
+            <div>
+              <p className="text-sm text-[var(--color-muted)]">Bugun tushgan pul</p>
+              <p className="text-2xl font-medium text-black dark:text-white">
+                {formatSum(summary?.total_payment ?? "0")}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[500px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
+                  <th className="px-4 py-2 font-normal">Guruh</th>
+                  <th className="px-4 py-2 font-normal">Bugun kelgan bolalar</th>
+                  <th className="px-4 py-2 font-normal">Bugun tushgan pul</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary?.groups.map((g) => (
+                  <tr
+                    key={g.group_id ?? "no-group"}
+                    className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                  >
+                    <td className="px-4 py-3 text-black dark:text-zinc-100">{g.group_name}</td>
+                    <td className="px-4 py-3 text-black dark:text-zinc-100">{g.present_count}</td>
+                    <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSum(g.payment_total)}</td>
+                  </tr>
+                ))}
+                {(!summary || summary.groups.length === 0) && (
+                  <tr>
+                    <td colSpan={3} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                      Bugun hali harakat bo&apos;lmagan
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell active="/dashboard" user={user}>
       <div className="mx-auto max-w-2xl">
-        <div className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className="text-base font-medium text-black dark:text-white">
-            Xush kelibsiz, {user.first_name || user.last_name
-              ? `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim()
-              : user.email}
-          </h2>
-          <dl className="mt-4 grid grid-cols-2 gap-y-3 text-sm">
-            <dt className="text-[var(--color-muted)]">Rol</dt>
-            <dd className="text-black dark:text-zinc-100">{ROLE_LABELS[user.role] ?? user.role}</dd>
-
-            <dt className="text-[var(--color-muted)]">Telefon</dt>
-            <dd className="text-black dark:text-zinc-100">{user.phone ?? "—"}</dd>
-          </dl>
-        </div>
-
         {isSuperAdmin && (
-          <div className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
             <h2 className="text-base font-medium text-black dark:text-white">Bog&apos;chalar</h2>
             <p className="mt-1 text-sm text-[var(--color-muted)]">
               Barcha bog&apos;chalarni ko&apos;rish, yangisini yaratish va admin biriktirish.
@@ -72,33 +166,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {tenant && (
-          <div className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-            <h2 className="text-base font-medium text-black dark:text-white">Bog&apos;cha ma&apos;lumotlari</h2>
-            <dl className="mt-4 grid grid-cols-2 gap-y-3 text-sm">
-              <dt className="text-[var(--color-muted)]">Nomi</dt>
-              <dd className="text-black dark:text-zinc-100">{tenant.name}</dd>
-
-              <dt className="text-[var(--color-muted)]">INN</dt>
-              <dd className="text-black dark:text-zinc-100">{tenant.inn ?? "—"}</dd>
-
-              <dt className="text-[var(--color-muted)]">Litsenziya raqami</dt>
-              <dd className="text-black dark:text-zinc-100">{tenant.license_number ?? "—"}</dd>
-
-              <dt className="text-[var(--color-muted)]">Manzil</dt>
-              <dd className="text-black dark:text-zinc-100">{tenant.address ?? "—"}</dd>
-
-              <dt className="text-[var(--color-muted)]">Telefon</dt>
-              <dd className="text-black dark:text-zinc-100">{tenant.phone ?? "—"}</dd>
-
-              <dt className="text-[var(--color-muted)]">Tarif</dt>
-              <dd className="text-black dark:text-zinc-100">{tenant.plan}</dd>
-            </dl>
-          </div>
-        )}
-
         {showTelegramInfo && (
-          <div className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
             <h2 className="text-base font-medium text-black dark:text-white">Telegram bot</h2>
             <p className="mt-1 text-sm text-[var(--color-muted)]">
               Kirish kodlari va bog&apos;cha e&apos;lonlari shu Telegram bot orqali keladi. Agar
