@@ -183,169 +183,166 @@ export default function AttendancePage() {
   }
   if (!user) return null;
 
+  const hint = isAdmin
+    ? "Admin sifatida davomatni to'g'ridan-to'g'ri belgilay olmaysiz — katakni bosing, izoh yozib tasdiqlang."
+    : isTeacher
+      ? "Faqat bugungi kunni belgilashingiz mumkin. O'tgan kunlarni o'zgartirish uchun adminga murojaat qiling."
+      : "Bu jadval faqat ko'rish uchun — o'zgartirish tarbiyachi yoki admin tomonidan amalga oshiriladi.";
+
   return (
     <AppShell active="/attendance" user={user}>
-      <div className="mx-auto max-w-5xl">
-        {error && (
-          <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-[var(--color-danger)] dark:bg-red-950">
-            {error}
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-[var(--color-danger)] dark:bg-red-950">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+        <div>
+          <h1 className="text-2xl font-medium text-black dark:text-white">
+            {isAdmin || isTeacher ? "Davomat jadvali" : "Farzandim davomati"}
+          </h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            {MONTH_LABELS[monthStart.getMonth()]} {monthStart.getFullYear()}
           </p>
-        )}
-
-        <section className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-medium text-black dark:text-white">
-              {isAdmin || isTeacher ? "Davomat jadvali" : "Farzandim davomati"} —{" "}
-              {MONTH_LABELS[monthStart.getMonth()]} {monthStart.getFullYear()}
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              {isAdmin && (
-                <select
-                  value={groupId}
-                  onChange={(e) => setGroupId(e.target.value)}
-                  className="rounded-lg border border-[var(--color-panel-border)] px-2 py-1 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-                >
-                  <option value="">Barcha guruhlar</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <input
-                type="month"
-                value={period}
-                onChange={(e) => e.target.value && setPeriod(e.target.value)}
-                title="Oy va yilni tanlang"
-                className="rounded-lg border border-[var(--color-panel-border)] px-2 py-1 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-              />
-              <button
-                onClick={() => shiftMonth(-1)}
-                className="rounded-lg border border-[var(--color-panel-border)] px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-              >
-                ← Oldingi oy
-              </button>
-              <button
-                onClick={() => shiftMonth(1)}
-                className="rounded-lg border border-[var(--color-panel-border)] px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-              >
-                Keyingi oy →
-              </button>
-            </div>
-          </div>
-
-          {isAdmin && (
-            <p className="mt-2 text-xs text-[var(--color-muted)]">
-              Admin sifatida davomatni to&apos;g&apos;ridan-to&apos;g&apos;ri belgilay olmaysiz — katakni bosing,
-              izoh yozib tasdiqlang.
-            </p>
-          )}
-          {isTeacher && (
-            <p className="mt-2 text-xs text-[var(--color-muted)]">
-              Faqat bugungi kunni belgilashingiz mumkin. O&apos;tgan kunlarni o&apos;zgartirish uchun adminga
-              murojaat qiling.
-            </p>
-          )}
-          {!isAdmin && !isTeacher && (
-            <p className="mt-2 text-xs text-[var(--color-muted)]">
-              Bu jadval faqat ko&apos;rish uchun — o&apos;zgartirish tarbiyachi yoki admin tomonidan amalga
-              oshiriladi.
-            </p>
-          )}
-
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="text-[var(--color-muted)]">
-                  <th className="sticky left-0 bg-white pb-2 pr-3 font-medium dark:bg-zinc-950">F.I.Sh.</th>
-                  {viewDates.map((d, i) => (
-                    <th key={i} className="px-1.5 pb-2 text-center font-medium">
-                      <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
-                      <div className="text-xs text-zinc-400">{d.getDate()}</div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {children.map((c) => (
-                  <tr key={c.id} className="border-t border-zinc-100 dark:border-zinc-900">
-                    <td className="sticky left-0 whitespace-nowrap bg-white py-2 pr-3 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-                      {c.first_name} {c.last_name}
-                    </td>
-                    {viewDates.map((d, i) => {
-                      const iso = toISODate(d);
-                      const status = statusMap.get(`${c.id}_${iso}`);
-                      const present = status === "present" || status === "late" || status === "excused";
-                      const clickable = isAdmin || (isTeacher && iso === todayIso);
-                      return (
-                        <td key={i} className="px-1.5 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={present}
-                            readOnly
-                            onClick={(e) => {
-                              e.preventDefault();
-                              if (isAdmin) {
-                                openEdit({
-                                  childId: c.id,
-                                  childName: `${c.first_name} ${c.last_name}`,
-                                  date: iso,
-                                  present,
-                                });
-                              } else if (isTeacher && iso === todayIso) {
-                                toggleAttendance(c.id, iso, present);
-                              }
-                            }}
-                            className={`h-4 w-4 accent-[var(--color-brand)] ${
-                              clickable ? "cursor-pointer" : "cursor-default opacity-50"
-                            }`}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-                {children.length === 0 && (
-                  <tr>
-                    <td colSpan={viewDates.length + 1} className="py-4 text-center text-zinc-400">
-                      {isAdmin || isTeacher ? "Hozircha bolalar yo'q" : "Farzandingiz topilmadi"}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {isAdmin && (
-          <section className="mt-6 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-            <h2 className="text-sm font-medium text-black dark:text-white">Davomat statistikasi</h2>
-            <div className="mt-3 flex flex-col gap-4">
-              {attendanceReport?.groups.map((g) => (
-                <div key={g.group_id ?? "no-group"}>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-black dark:text-zinc-100">{g.group_name}</span>
-                    <span className="text-[var(--color-muted)]">
-                      {g.present_count}/{g.total_marks} keldi &middot;{" "}
-                      <span className="font-medium text-zinc-700 dark:text-zinc-300">{g.present_rate}%</span>
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                    <div
-                      className="h-full rounded-full bg-emerald-500"
-                      style={{ width: `${Math.min(100, g.present_rate)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-              {attendanceReport && attendanceReport.groups.length === 0 && (
-                <p className="py-4 text-center text-sm text-zinc-400">Bu davrda davomat belgilanmagan</p>
-              )}
-            </div>
-          </section>
-        )}
+        </div>
       </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {isAdmin && (
+          <select
+            value={groupId}
+            onChange={(e) => setGroupId(e.target.value)}
+            className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          >
+            <option value="">Barcha guruhlar</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <input
+          type="month"
+          value={period}
+          onChange={(e) => e.target.value && setPeriod(e.target.value)}
+          title="Oy va yilni tanlang"
+          className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+        />
+        <button
+          onClick={() => shiftMonth(-1)}
+          className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+        >
+          ← Oldingi oy
+        </button>
+        <button
+          onClick={() => shiftMonth(1)}
+          className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+        >
+          Keyingi oy →
+        </button>
+      </div>
+
+      <p className="mb-4 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900">
+        {hint}
+      </p>
+
+      <div className="overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
+                <th className="sticky left-0 z-10 bg-white px-4 py-2 font-normal dark:bg-zinc-950">F.I.Sh.</th>
+                {viewDates.map((d, i) => (
+                  <th key={i} className="px-1.5 py-2 text-center font-normal">
+                    <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
+                    <div className="text-xs text-[var(--color-muted)]">{d.getDate()}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {children.map((c) => (
+                <tr
+                  key={c.id}
+                  className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
+                >
+                  <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-3 text-black dark:bg-zinc-950 dark:text-zinc-100">
+                    {c.first_name} {c.last_name}
+                  </td>
+                  {viewDates.map((d, i) => {
+                    const iso = toISODate(d);
+                    const status = statusMap.get(`${c.id}_${iso}`);
+                    const present = status === "present" || status === "late" || status === "excused";
+                    const clickable = isAdmin || (isTeacher && iso === todayIso);
+                    return (
+                      <td key={i} className="px-1.5 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={present}
+                          readOnly
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (isAdmin) {
+                              openEdit({
+                                childId: c.id,
+                                childName: `${c.first_name} ${c.last_name}`,
+                                date: iso,
+                                present,
+                              });
+                            } else if (isTeacher && iso === todayIso) {
+                              toggleAttendance(c.id, iso, present);
+                            }
+                          }}
+                          className={`h-4 w-4 accent-[var(--color-brand)] ${
+                            clickable ? "cursor-pointer" : "cursor-default opacity-50"
+                          }`}
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              {children.length === 0 && (
+                <tr>
+                  <td colSpan={viewDates.length + 1} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                    {isAdmin || isTeacher ? "Hozircha bolalar yo'q" : "Farzandingiz topilmadi"}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {isAdmin && (
+        <div className="mt-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="text-base font-medium text-black dark:text-white">Davomat statistikasi</h2>
+          <div className="mt-4 flex flex-col gap-4">
+            {attendanceReport?.groups.map((g) => (
+              <div key={g.group_id ?? "no-group"}>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-black dark:text-zinc-100">{g.group_name}</span>
+                  <span className="text-[var(--color-muted)]">
+                    {g.present_count}/{g.total_marks} keldi &middot;{" "}
+                    <span className="font-medium text-black dark:text-zinc-200">{g.present_rate}%</span>
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-panel)] dark:bg-zinc-800">
+                  <div
+                    className="h-full rounded-full bg-[var(--color-success)] transition-all"
+                    style={{ width: `${Math.min(100, g.present_rate)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+            {attendanceReport && attendanceReport.groups.length === 0 && (
+              <p className="py-4 text-center text-sm text-[var(--color-muted)]">Bu davrda davomat belgilanmagan</p>
+            )}
+          </div>
+        </div>
+      )}
 
       <Modal open={editTarget !== null} onClose={() => setEditTarget(null)}>
         <h3 className="text-base font-medium text-black dark:text-white">Davomatni o&apos;zgartirish</h3>
