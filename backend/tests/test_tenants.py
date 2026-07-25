@@ -1,8 +1,15 @@
 import uuid
+from datetime import date
+from decimal import Decimal
 
 import pytest
+from sqlalchemy import select
 
 from app.core.roles import Role
+from app.modules.attendance.models import Attendance
+from app.modules.audit.models import AuditLog
+from app.modules.invoices.models import Invoice, InvoiceReminder, Payment
+from app.modules.messages.models import Message
 from app.modules.tenants.schemas import (
     TenantAdminCreateRequest,
     TenantAdminUpdateRequest,
@@ -15,6 +22,7 @@ from app.modules.tenants.service import (
     TenantUpdateError,
     add_tenant_admin,
     create_tenant_org,
+    delete_tenant,
     get_all_tenants_summary,
     get_platform_summary,
     get_tenant_detail,
@@ -23,6 +31,8 @@ from app.modules.tenants.service import (
     update_tenant_info,
     update_tenant_status,
 )
+from app.modules.tenants.repository import get_tenant
+from app.modules.users.models import User
 
 
 def _tenant_payload(**overrides) -> TenantCreateRequest:
@@ -174,3 +184,42 @@ async def test_platform_summary(db, tenant, group, child, admin_user, teacher_us
     assert summary.total_children >= 1
     assert summary.total_staff >= 1
     assert summary.total_parents >= 1
+
+
+async def test_delete_tenant_cascades_all_related_data(
+    db, tenant, group, child, admin_user, teacher_user, parent_user
+):
+    invoice = Invoice(tenant_id=tenant.id, child_id=child.id, period="2026-01", amount=Decimal("100000"))
+    db.add(invoice)
+    await db.flush()
+
+    payment = Payment(invoice_id=invoice.id, idempotency_key="test-idem-1")
+    reminder = InvoiceReminder(invoice_id=invoice.id, chat_id="123", message_id=1)
+    message = Message(
+        tenant_id=tenant.id, sender_id=admin_user.id, scope="group", content="Salom", target_group_id=group.id
+    )
+    attendance = Attendance(child_id=child.id, date=date(2026, 1, 1), status="present", marked_by=teacher_user.id)
+    audit_log = AuditLog(tenant_id=tenant.id, actor_user_id=admin_user.id, action="test.action", entity_type="test")
+    db.add_all([payment, reminder, message, attendance, audit_log])
+    await db.commit()
+
+    tenant_id = tenant.id
+    await delete_tenant(db, tenant_id=tenant_id)
+
+    assert await get_tenant(db, tenant_id=tenant_id) is None
+    assert (await db.execute(select(Invoice).where(Invoice.tenant_id == tenant_id))).first() is None
+    assert (await db.execute(select(Payment).where(Payment.invoice_id == invoice.id))).first() is None
+    assert (
+        await db.execute(select(InvoiceReminder).where(InvoiceReminder.invoice_id == invoice.id))
+    ).first() is None
+    assert (await db.execute(select(Message).where(Message.tenant_id == tenant_id))).first() is None
+    assert (await db.execute(select(Attendance).where(Attendance.child_id == child.id))).first() is None
+    assert (await db.execute(select(AuditLog).where(AuditLog.tenant_id == tenant_id))).first() is None
+    assert (
+        await db.execute(select(User).where(User.tenant_id == tenant_id))
+    ).first() is None
+
+
+async def test_delete_tenant_not_found(db):
+    with pytest.raises(TenantAccessError):
+        await delete_tenant(db, tenant_id=uuid.uuid4())

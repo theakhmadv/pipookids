@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
 import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
@@ -39,6 +40,8 @@ export default function ParentsPage() {
   const [editMode, setEditMode] = useState(false);
   const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -86,8 +89,8 @@ export default function ParentsPage() {
 
   async function handleDelete(id: string) {
     if (!token) return;
-    if (!window.confirm("Bu ota-onani o'chirishni tasdiqlaysizmi?")) return;
     setError(null);
+    setDeleting(true);
     try {
       await deleteUser(token, id);
       setNotice("Ota-ona o'chirildi");
@@ -95,6 +98,9 @@ export default function ParentsPage() {
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteId(null);
     }
   }
 
@@ -241,7 +247,7 @@ export default function ParentsPage() {
                           label: p.is_active ? "Nofaol qilish" : "Faol qilish",
                           onClick: () => toggleActive(p.id, !p.is_active),
                         },
-                        { label: "O'chirish", onClick: () => handleDelete(p.id), danger: true },
+                        { label: "O'chirish", onClick: () => setConfirmDeleteId(p.id), danger: true },
                       ]}
                     />
                   </td>
@@ -368,7 +374,7 @@ export default function ParentsPage() {
                 {detail.is_active ? "Nofaol qilish" : "Faol qilish"}
               </button>
               <button
-                onClick={() => handleDelete(detail.id)}
+                onClick={() => setConfirmDeleteId(detail.id)}
                 className="flex-1 rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
               >
                 O&apos;chirish
@@ -377,6 +383,15 @@ export default function ParentsPage() {
           </>
         )}
       </SidePanel>
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Ota-onani o'chirish"
+        description="Bu amalni ortga qaytarib bo'lmaydi — ota-ona va uning farzandlar bilan bog'liqligi butunlay o'chib ketadi. Rostan ham o'chirmoqchimisiz?"
+        loading={deleting}
+        onConfirm={() => confirmDeleteId && handleDelete(confirmDeleteId)}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </AppShell>
   );
 }

@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -56,6 +57,8 @@ export default function TenantDetailPage() {
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPhone, setAdminPhone] = useState("");
   const [savingAdmin, setSavingAdmin] = useState(false);
+  const [confirmDeleteAdminId, setConfirmDeleteAdminId] = useState<string | null>(null);
+  const [deletingAdmin, setDeletingAdmin] = useState(false);
 
   const isSuperAdmin = user?.role === "super_admin";
 
@@ -183,14 +186,17 @@ export default function TenantDetailPage() {
 
   async function handleDeleteAdmin(adminId: string) {
     if (!token) return;
-    if (!window.confirm("Bu adminni o'chirishni tasdiqlaysizmi?")) return;
     setError(null);
+    setDeletingAdmin(true);
     try {
       await deleteTenantAdmin(token, id, adminId);
       setNotice("Admin o'chirildi");
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
+    } finally {
+      setDeletingAdmin(false);
+      setConfirmDeleteAdminId(null);
     }
   }
 
@@ -315,7 +321,7 @@ export default function TenantDetailPage() {
                               label: a.is_active ? "Nofaol qilish" : "Faol qilish",
                               onClick: () => toggleAdminStatus(a.id, !a.is_active),
                             },
-                            { label: "O'chirish", onClick: () => handleDeleteAdmin(a.id), danger: true },
+                            { label: "O'chirish", onClick: () => setConfirmDeleteAdminId(a.id), danger: true },
                           ]}
                         />
                       )}
@@ -503,6 +509,15 @@ export default function TenantDetailPage() {
           </div>
         </form>
       </SidePanel>
+
+      <ConfirmDialog
+        open={confirmDeleteAdminId !== null}
+        title="Adminni o'chirish"
+        description="Bu amalni ortga qaytarib bo'lmaydi — admin hisobi butunlay o'chib ketadi va u tizimga kira olmaydi. Rostan ham o'chirmoqchimisiz?"
+        loading={deletingAdmin}
+        onConfirm={() => confirmDeleteAdminId && handleDeleteAdmin(confirmDeleteAdminId)}
+        onCancel={() => setConfirmDeleteAdminId(null)}
+      />
     </AppShell>
   );
 }

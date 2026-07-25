@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PhoneInput } from "@/components/PhoneInput";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
@@ -28,6 +29,7 @@ export default function StaffDetailPage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [birthDate, setBirthDate] = useState("");
@@ -112,7 +114,6 @@ export default function StaffDetailPage() {
 
   async function handleDelete() {
     if (!token) return;
-    if (!window.confirm("Foydalanuvchini o'chirishni tasdiqlaysizmi? Bu amalni orqaga qaytarib bo'lmaydi.")) return;
     setError(null);
     setDeleting(true);
     try {
@@ -121,6 +122,8 @@ export default function StaffDetailPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
       setDeleting(false);
+    } finally {
+      setConfirmDelete(false);
     }
   }
 
@@ -181,7 +184,7 @@ export default function StaffDetailPage() {
                     {person.is_active ? "Nofaol qilish" : "Faol qilish"}
                   </button>
                   <button
-                    onClick={handleDelete}
+                    onClick={() => setConfirmDelete(true)}
                     disabled={deleting}
                     className="text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-60 dark:text-red-400 dark:hover:text-red-300"
                   >
@@ -309,6 +312,15 @@ export default function StaffDetailPage() {
           </section>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`${person ? ROLE_LABELS[person.role] ?? person.role : "Foydalanuvchi"}ni o'chirish`}
+        description="Bu amalni ortga qaytarib bo'lmaydi — foydalanuvchi va u bilan bog'liq yozuvlar butunlay o'chib ketadi. Rostan ham o'chirmoqchimisiz?"
+        loading={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </AppShell>
   );
 }

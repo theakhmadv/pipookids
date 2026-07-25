@@ -229,6 +229,10 @@ export function updateTenantStatus(token: string, tenantId: string, status: stri
   );
 }
 
+export function deleteTenant(token: string, tenantId: string): Promise<void> {
+  return request<void>(`/tenants/${tenantId}`, authed(token, { method: "DELETE" }));
+}
+
 export function createTenantAdmin(
   token: string,
   tenantId: string,

@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
 import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
@@ -55,6 +56,8 @@ export default function StaffPage() {
   const [detail, setDetail] = useState<UserDetailOut | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [editForm, setEditForm] = useState(EMPTY_FORM);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -200,8 +203,8 @@ export default function StaffPage() {
 
   async function handleDelete(id: string) {
     if (!token) return;
-    if (!window.confirm("Bu xodimni o'chirishni tasdiqlaysizmi?")) return;
     setError(null);
+    setDeleting(true);
     try {
       await deleteUser(token, id);
       setNotice("Xodim o'chirildi");
@@ -209,6 +212,9 @@ export default function StaffPage() {
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteId(null);
     }
   }
 
@@ -305,7 +311,7 @@ export default function StaffPage() {
                           label: t.is_active ? "Nofaol qilish" : "Faol qilish",
                           onClick: () => toggleActive(t.id, !t.is_active),
                         },
-                        { label: "O'chirish", onClick: () => handleDelete(t.id), danger: true },
+                        { label: "O'chirish", onClick: () => setConfirmDeleteId(t.id), danger: true },
                       ]}
                     />
                   </td>
@@ -510,7 +516,7 @@ export default function StaffPage() {
                 {detail.is_active ? "Nofaol qilish" : "Faol qilish"}
               </button>
               <button
-                onClick={() => handleDelete(detail.id)}
+                onClick={() => setConfirmDeleteId(detail.id)}
                 className="flex-1 rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
               >
                 O&apos;chirish
@@ -519,6 +525,15 @@ export default function StaffPage() {
           </>
         )}
       </SidePanel>
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Xodimni o'chirish"
+        description="Bu amalni ortga qaytarib bo'lmaydi — xodim va u bilan bog'liq yozuvlar butunlay o'chib ketadi. Rostan ham o'chirmoqchimisiz?"
+        loading={deleting}
+        onConfirm={() => confirmDeleteId && handleDelete(confirmDeleteId)}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </AppShell>
   );
 }

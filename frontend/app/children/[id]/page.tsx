@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   ApiError,
@@ -37,6 +38,7 @@ export default function ChildDetailPage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [birthDate, setBirthDate] = useState("");
@@ -111,7 +113,6 @@ export default function ChildDetailPage() {
 
   async function handleDelete() {
     if (!token) return;
-    if (!window.confirm("Bolani o'chirishni tasdiqlaysizmi? Bu amalni orqaga qaytarib bo'lmaydi.")) return;
     setError(null);
     setDeleting(true);
     try {
@@ -120,6 +121,8 @@ export default function ChildDetailPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
       setDeleting(false);
+    } finally {
+      setConfirmDelete(false);
     }
   }
 
@@ -173,7 +176,7 @@ export default function ChildDetailPage() {
                       {child.is_active ? "Nofaol qilish" : "Faol qilish"}
                     </button>
                     <button
-                      onClick={handleDelete}
+                      onClick={() => setConfirmDelete(true)}
                       disabled={deleting}
                       className="text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-60 dark:text-red-400 dark:hover:text-red-300"
                     >
@@ -356,6 +359,15 @@ export default function ChildDetailPage() {
           </section>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Bolani o'chirish"
+        description="Bu amalni ortga qaytarib bo'lmaydi — bola va u bilan bog'liq to'lov hamda davomat yozuvlari butunlay o'chib ketadi. Rostan ham o'chirmoqchimisiz?"
+        loading={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </AppShell>
   );
 }

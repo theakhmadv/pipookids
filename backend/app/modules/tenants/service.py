@@ -17,6 +17,8 @@ from app.modules.tenants.repository import (
     count_tenants_by_status,
     count_users_for_tenant,
     create_tenant,
+    delete_tenant_cascade,
+    delete_tenant_row,
     get_tenant,
     list_tenants,
     set_tenant_status,
@@ -191,6 +193,16 @@ async def update_tenant_info(
     )
     await db.commit()
     return tenant
+
+
+async def delete_tenant(db: AsyncSession, *, tenant_id: uuid.UUID) -> None:
+    tenant = await get_tenant(db, tenant_id=tenant_id)
+    if tenant is None:
+        raise TenantAccessError("Bog'cha topilmadi")
+
+    await delete_tenant_cascade(db, tenant_id=tenant_id)
+    await delete_tenant_row(db, tenant=tenant)
+    await db.commit()
 
 
 async def _get_tenant_admin(db: AsyncSession, *, tenant_id: uuid.UUID, admin_id: uuid.UUID) -> User:

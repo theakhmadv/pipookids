@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
 import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
@@ -94,6 +95,8 @@ export default function ChildrenPage() {
   const [editMode, setEditMode] = useState(false);
   const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -151,8 +154,8 @@ export default function ChildrenPage() {
 
   async function handleDelete(id: string) {
     if (!token) return;
-    if (!window.confirm("Bu bolani o'chirishni tasdiqlaysizmi?")) return;
     setError(null);
+    setDeleting(true);
     try {
       await deleteChild(token, id);
       setNotice("Bola o'chirildi");
@@ -160,6 +163,9 @@ export default function ChildrenPage() {
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "O'chirishda xatolik");
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteId(null);
     }
   }
 
@@ -452,7 +458,7 @@ export default function ChildrenPage() {
                             label: c.is_active ? "Nofaol qilish" : "Faol qilish",
                             onClick: () => toggleActive(c.id, !c.is_active),
                           },
-                          { label: "O'chirish", onClick: () => handleDelete(c.id), danger: true },
+                          { label: "O'chirish", onClick: () => setConfirmDeleteId(c.id), danger: true },
                         ]}
                       />
                     ) : (
@@ -910,7 +916,7 @@ export default function ChildrenPage() {
                   {detail.is_active ? "Nofaol qilish" : "Faol qilish"}
                 </button>
                 <button
-                  onClick={() => handleDelete(detail.id)}
+                  onClick={() => setConfirmDeleteId(detail.id)}
                   className="flex-1 rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
                 >
                   O&apos;chirish
@@ -920,6 +926,15 @@ export default function ChildrenPage() {
           </>
         )}
       </SidePanel>
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Bolani o'chirish"
+        description="Bu amalni ortga qaytarib bo'lmaydi — bola va u bilan bog'liq to'lov hamda davomat yozuvlari butunlay o'chib ketadi. Rostan ham o'chirmoqchimisiz?"
+        loading={deleting}
+        onConfirm={() => confirmDeleteId && handleDelete(confirmDeleteId)}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </AppShell>
   );
 }

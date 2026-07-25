@@ -1,12 +1,15 @@
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
-from app.modules.children.models import Child
-from app.modules.invoices.models import Invoice, Payment
+from app.modules.attendance.models import Attendance
+from app.modules.audit.models import AuditLog
+from app.modules.children.models import Child, Group, ParentChild
+from app.modules.invoices.models import Invoice, InvoiceReminder, Payment
+from app.modules.messages.models import Message
 from app.modules.tenants.models import Tenant
 from app.modules.users.models import User
 
@@ -106,3 +109,26 @@ async def sum_platform_revenue(db: AsyncSession, *, ms_from: int, ms_to: int) ->
         .where(Payment.status == "paid", Payment.perform_time_ms >= ms_from, Payment.perform_time_ms < ms_to)
     )
     return result.scalar_one() or Decimal("0")
+
+
+async def delete_tenant_cascade(db: AsyncSession, *, tenant_id: uuid.UUID) -> None:
+    """Bog'chaga tegishli barcha yozuvlarni FK tartibida o'chiradi (tenant qatoridan tashqari)."""
+    child_ids = select(Child.id).where(Child.tenant_id == tenant_id).scalar_subquery()
+    invoice_ids = select(Invoice.id).where(Invoice.tenant_id == tenant_id).scalar_subquery()
+
+    await db.execute(delete(InvoiceReminder).where(InvoiceReminder.invoice_id.in_(invoice_ids)))
+    await db.execute(delete(Payment).where(Payment.invoice_id.in_(invoice_ids)))
+    await db.execute(delete(Invoice).where(Invoice.tenant_id == tenant_id))
+    await db.execute(delete(Attendance).where(Attendance.child_id.in_(child_ids)))
+    await db.execute(delete(Message).where(Message.tenant_id == tenant_id))
+    await db.execute(delete(ParentChild).where(ParentChild.child_id.in_(child_ids)))
+    await db.execute(delete(Child).where(Child.tenant_id == tenant_id))
+    await db.execute(delete(AuditLog).where(AuditLog.tenant_id == tenant_id))
+    await db.execute(delete(Group).where(Group.tenant_id == tenant_id))
+    await db.execute(delete(User).where(User.tenant_id == tenant_id))
+    await db.flush()
+
+
+async def delete_tenant_row(db: AsyncSession, *, tenant: Tenant) -> None:
+    await db.delete(tenant)
+    await db.flush()

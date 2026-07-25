@@ -22,6 +22,7 @@ from app.modules.tenants.service import (
     TenantUpdateError,
     add_tenant_admin,
     create_tenant_org,
+    delete_tenant,
     get_all_tenants_summary,
     get_tenant_detail,
     remove_tenant_admin,
@@ -109,6 +110,21 @@ async def update_tenant_status_route(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except TenantUpdateError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/{tenant_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
+)
+async def delete_tenant_route(
+    tenant_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await delete_tenant(db, tenant_id=tenant_id)
+    except TenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.post(
