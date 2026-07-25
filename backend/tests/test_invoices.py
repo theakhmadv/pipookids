@@ -13,6 +13,7 @@ from app.modules.invoices.service import (
     update_invoice_amount_by_id,
 )
 from app.modules.audit.repository import list_audit_logs
+from app.modules.children.repository import create_group
 from app.modules.invoices.repository import create_payment, list_payments_for_invoice
 from tests.conftest import TODAY, amount
 
@@ -304,6 +305,73 @@ async def test_invoices_list_respects_limit(db, tenant, child, admin_user, backg
 
     all_invoices = await get_invoices_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id)
     assert len(all_invoices) == 3
+
+
+async def test_invoices_list_filters_by_period_regardless_of_default_limit(
+    db, tenant, group, admin_user, background_tasks
+):
+    from app.modules.children.models import Child
+
+    # Har biri bitta oy uchun invoysi bo'lgan default limitdan (200) ko'proq bola —
+    # eski oyni server tomonida filtrlamasak, ular natijadan tushib qolishi kerak edi.
+    children = []
+    for i in range(3):
+        c = Child(tenant_id=tenant.id, group_id=group.id, first_name="Bola", last_name=str(i))
+        db.add(c)
+        children.append(c)
+    await db.commit()
+
+    for c in children:
+        await _create_invoice(
+            db, tenant=tenant, child=c, admin_user=admin_user, background_tasks=background_tasks, period="2026-01"
+        )
+        await _create_invoice(
+            db, tenant=tenant, child=c, admin_user=admin_user, background_tasks=background_tasks, period="2026-02"
+        )
+
+    january = await get_invoices_for_claims(
+        db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id, period="2026-01"
+    )
+    assert len(january) == 3
+    assert all(inv.period == "2026-01" for inv in january)
+
+
+async def test_invoices_list_filters_by_child_id(db, tenant, group, admin_user, background_tasks):
+    from app.modules.children.models import Child
+
+    child_a = Child(tenant_id=tenant.id, group_id=group.id, first_name="A", last_name="Bola")
+    child_b = Child(tenant_id=tenant.id, group_id=group.id, first_name="B", last_name="Bola")
+    db.add_all([child_a, child_b])
+    await db.commit()
+
+    await _create_invoice(db, tenant=tenant, child=child_a, admin_user=admin_user, background_tasks=background_tasks)
+    await _create_invoice(db, tenant=tenant, child=child_b, admin_user=admin_user, background_tasks=background_tasks)
+
+    only_a = await get_invoices_for_claims(
+        db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id, child_id=child_a.id
+    )
+    assert len(only_a) == 1
+    assert only_a[0].child_id == child_a.id
+
+
+async def test_teacher_cannot_use_child_id_filter_to_see_other_group_invoices(
+    db, tenant, group, teacher_user, admin_user, background_tasks
+):
+    from app.modules.children.models import Child
+
+    other_group = await create_group(db, tenant_id=tenant.id, name="Boshqa guruh", age_range=None)
+    outside_child = Child(tenant_id=tenant.id, group_id=other_group.id, first_name="Chet", last_name="Bola")
+    db.add(outside_child)
+    await db.commit()
+
+    await _create_invoice(
+        db, tenant=tenant, child=outside_child, admin_user=admin_user, background_tasks=background_tasks
+    )
+
+    result = await get_invoices_for_claims(
+        db, tenant_id=tenant.id, role="teacher", user_id=teacher_user.id, child_id=outside_child.id
+    )
+    assert result == []
 
 
 async def test_record_manual_payment_fails_when_invoice_not_pending(db, tenant, child, admin_user, background_tasks):

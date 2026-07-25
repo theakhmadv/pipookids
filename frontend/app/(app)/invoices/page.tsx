@@ -139,7 +139,7 @@ export default function InvoicesPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const tasks: Promise<unknown>[] = [listInvoices(token), listChildren(token)];
+      const tasks: Promise<unknown>[] = [listInvoices(token, { period }), listChildren(token)];
       if (isAdmin) {
         tasks.push(listGroups(token));
       }
@@ -152,7 +152,7 @@ export default function InvoicesPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, isAdmin]);
+  }, [token, isAdmin, period]);
 
   useEffect(() => {
     reload();

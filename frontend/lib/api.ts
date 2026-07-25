@@ -543,8 +543,16 @@ export interface InvoiceDetailOut extends InvoiceOut {
   payments: PaymentOut[];
 }
 
-export function listInvoices(token: string): Promise<InvoiceOut[]> {
-  return request<InvoiceOut[]>("/invoices", authed(token));
+export function listInvoices(
+  token: string,
+  params?: { period?: string; childId?: string; limit?: number }
+): Promise<InvoiceOut[]> {
+  const search = new URLSearchParams();
+  if (params?.period) search.set("period", params.period);
+  if (params?.childId) search.set("child_id", params.childId);
+  if (params?.limit !== undefined) search.set("limit", String(params.limit));
+  const query = search.toString();
+  return request<InvoiceOut[]>(`/invoices${query ? `?${query}` : ""}`, authed(token));
 }
 
 export interface AuditLogOut {

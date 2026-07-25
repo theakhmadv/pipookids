@@ -202,17 +202,30 @@ async def get_invoices_for_claims(
     tenant_id: uuid.UUID,
     role: str,
     user_id: uuid.UUID,
+    period: str | None = None,
+    child_id: uuid.UUID | None = None,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[Invoice]:
     if role == Role.PARENT.value:
         children = await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
         child_ids = [c.id for c in children]
-        return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids, limit=limit, offset=offset)
+        if child_id is not None:
+            child_ids = [c for c in child_ids if c == child_id]
+        return await list_invoices(
+            db, tenant_id=tenant_id, child_ids=child_ids, period=period, limit=limit, offset=offset
+        )
     if role == Role.TEACHER.value:
         child_ids = await _teacher_child_ids(db, tenant_id=tenant_id, teacher_id=user_id)
-        return await list_invoices(db, tenant_id=tenant_id, child_ids=child_ids, limit=limit, offset=offset)
-    return await list_invoices(db, tenant_id=tenant_id, limit=limit, offset=offset)
+        if child_id is not None:
+            child_ids = [c for c in child_ids if c == child_id]
+        return await list_invoices(
+            db, tenant_id=tenant_id, child_ids=child_ids, period=period, limit=limit, offset=offset
+        )
+    child_ids = [child_id] if child_id is not None else None
+    return await list_invoices(
+        db, tenant_id=tenant_id, child_ids=child_ids, period=period, limit=limit, offset=offset
+    )
 
 
 async def get_invoice_detail(

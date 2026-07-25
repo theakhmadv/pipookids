@@ -50,11 +50,11 @@ export default function ChildDetailPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const tasks: Promise<unknown>[] = [getChild(token, id), listInvoices(token)];
+      const tasks: Promise<unknown>[] = [getChild(token, id), listInvoices(token, { childId: id })];
       if (isAdmin) tasks.push(listGroups(token));
       const results = await Promise.all(tasks);
       setChild(results[0] as ChildDetailOut);
-      setInvoices((results[1] as InvoiceOut[]).filter((inv) => inv.child_id === id));
+      setInvoices(results[1] as InvoiceOut[]);
       if (isAdmin) setGroups(results[2] as GroupOut[]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");

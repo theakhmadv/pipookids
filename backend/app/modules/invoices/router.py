@@ -89,6 +89,8 @@ async def generate_invoices_route(
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
 async def list_invoices_route(
+    period: str | None = Query(None),
+    child_id: uuid.UUID | None = Query(None),
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),
     claims: dict = Depends(get_current_claims),
@@ -99,6 +101,8 @@ async def list_invoices_route(
         tenant_id=_require_tenant(claims.get("tenant_id")),
         role=claims["role"],
         user_id=uuid.UUID(claims["sub"]),
+        period=period,
+        child_id=child_id,
         limit=limit,
         offset=offset,
     )

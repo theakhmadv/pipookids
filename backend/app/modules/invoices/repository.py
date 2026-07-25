@@ -53,12 +53,15 @@ async def list_invoices(
     *,
     tenant_id: uuid.UUID,
     child_ids: list[uuid.UUID] | None = None,
+    period: str | None = None,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[Invoice]:
     query = select(Invoice).where(Invoice.tenant_id == tenant_id)
     if child_ids is not None:
         query = query.where(Invoice.child_id.in_(child_ids))
+    if period is not None:
+        query = query.where(Invoice.period == period)
     query = query.order_by(Invoice.period.desc()).offset(offset)
     if limit is not None:
         query = query.limit(limit)

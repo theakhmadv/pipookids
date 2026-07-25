@@ -175,9 +175,12 @@ export default function ChildrenPage() {
     setDetail(null);
     setDetailInvoices([]);
     try {
-      const [childData, invoicesData] = await Promise.all([getChild(token, id), listInvoices(token)]);
+      const [childData, invoicesData] = await Promise.all([
+        getChild(token, id),
+        listInvoices(token, { childId: id }),
+      ]);
       setDetail(childData);
-      setDetailInvoices(invoicesData.filter((inv) => inv.child_id === id));
+      setDetailInvoices(invoicesData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
       setDetailId(null);
