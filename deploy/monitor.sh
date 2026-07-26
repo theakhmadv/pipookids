@@ -59,3 +59,28 @@ if [ "$current_state" != "$prev_state" ]; then
   fi
   echo "$current_state" > "$STATE_FILE"
 fi
+
+# Disk to'lib qolsa Postgres yozishni to'xtatadi va hamma narsa qulaydi. Docker
+# build keshi bir marta 45 GB gacha o'sib, shu holatga yaqinlashtirgan edi —
+# shuning uchun disk alohida kuzatiladi.
+DISK_STATE_FILE="${PROJECT_DIR}/.monitor_disk_state"
+DISK_ALERT_PERCENT=80
+
+disk_percent=$(df / | awk 'NR==2 {gsub("%","",$5); print $5}')
+prev_disk=$(cat "$DISK_STATE_FILE" 2>/dev/null || echo "ok")
+
+if [ "$disk_percent" -ge "$DISK_ALERT_PERCENT" ]; then
+  disk_state="full"
+else
+  disk_state="ok"
+fi
+
+if [ "$disk_state" != "$prev_disk" ]; then
+  if [ "$disk_state" = "full" ]; then
+    free_space=$(df -h / | awk 'NR==2 {print $4}')
+    send_alert "⚠️ PipooKids: disk ${disk_percent}% to'ldi (bo'sh: ${free_space}). Tozalash: docker builder prune -f"
+  else
+    send_alert "✅ PipooKids: disk bo'shatildi (${disk_percent}%)."
+  fi
+  echo "$disk_state" > "$DISK_STATE_FILE"
+fi
