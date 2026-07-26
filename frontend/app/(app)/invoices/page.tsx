@@ -25,14 +25,10 @@ import {
   updateInvoiceAmount,
 } from "@/lib/api";
 
-// Qisman to'langan invoyslar alohida tabda emas, "Kutilmoqda" ichida turadi —
-// admin uchun ular hali ham yig'ilishi kerak bo'lgan qarz.
+// Kartalar invoyslarni emas, pulni guruhlaydi: "Kutilmoqda" — yig'ilishi kerak
+// bo'lgan qarz, "To'langan" — haqiqatda tushgan pul. Qisman to'langan invoys
+// ikkalasiga ham o'z ulushi bilan kiradi, shuning uchun alohida tab kerak emas.
 type StatusTab = "pending" | "pending_confirmation" | "paid" | "cancelled";
-
-/** Invoys "Kutilmoqda" tabiga tegishlimi (qisman to'langanlar ham shu yerda). */
-function isPendingTab(status: string): boolean {
-  return status === "pending" || status === "partially_paid";
-}
 
 // "Barcha oylar" tanlanganda bir necha yillik invoyslar kelishi mumkin. Chegara
 // backend'dagi maksimum bilan bir xil — unga yetib qolinsa foydalanuvchiga
@@ -238,22 +234,51 @@ export default function InvoicesPage() {
       paid: { amount: 0, count: 0 },
       cancelled: { amount: 0, count: 0 },
     };
+    // Kartalar pul haqida, invoyslar soni haqida emas. Shuning uchun bitta invoys
+    // ikkita kartaga tushishi mumkin: 1 000 000 lik invoysdan 400 000 to'langan
+    // bo'lsa, "To'langan"ga 400 000, "Kutilmoqda"ga 600 000 qo'shiladi. Shu tarzda
+    // ikkala karta yig'indisi chiqarilgan hisoblarga teng bo'ladi.
     for (const inv of periodInvoices) {
-      const tab: StatusTab = isPendingTab(inv.status) ? "pending" : (inv.status as StatusTab);
-      const bucket = totals[tab];
-      if (!bucket) continue;
-      // "Kutilmoqda"da qolgan qarz ko'rsatiladi — admin qancha pul yig'ilishi
-      // kerakligini bilishi kerak, invoyslarning umumiy qiymatini emas. Qisman
-      // to'langan invoysdan faqat to'lanmagan qismi hisobga kiradi.
-      bucket.amount += tab === "pending" ? remainingOf(inv) : Number(inv.amount);
-      bucket.count += 1;
+      if (inv.status === "cancelled") {
+        totals.cancelled.amount += Number(inv.amount);
+        totals.cancelled.count += 1;
+        continue;
+      }
+
+      const paid = Number(inv.paid_amount);
+      const remaining = remainingOf(inv);
+
+      if (paid > 0) {
+        totals.paid.amount += paid;
+        totals.paid.count += 1;
+      }
+
+      if (remaining > 0) {
+        // Tasdiqlanishini kutayotgan to'lov hali hisobga olinmagan, shuning uchun
+        // uning qoldig'i alohida kartada turadi.
+        const bucket = inv.status === "pending_confirmation" ? totals.pending_confirmation : totals.pending;
+        bucket.amount += remaining;
+        bucket.count += 1;
+      }
     }
     return totals;
   }, [periodInvoices]);
 
   const detailInvoices = useMemo(() => {
     return periodInvoices
-      .filter((inv) => (activeTab === "pending" ? isPendingTab(inv.status) : inv.status === activeTab))
+      .filter((inv) => {
+        // Ro'yxat kartaga mos kelishi kerak: "To'langan"da puli tushgan
+        // invoyslar, "Kutilmoqda"da qarzi qolganlar.
+        if (inv.status === "cancelled") return activeTab === "cancelled";
+        if (activeTab === "paid") return Number(inv.paid_amount) > 0;
+        if (activeTab === "pending_confirmation") {
+          return inv.status === "pending_confirmation" && remainingOf(inv) > 0;
+        }
+        if (activeTab === "pending") {
+          return inv.status !== "pending_confirmation" && remainingOf(inv) > 0;
+        }
+        return false;
+      })
       .sort((a, b) => {
         // Barcha oylar ko'rinishida avval davr bo'yicha guruhlanadi (yangisi tepada),
         // davr ichida esa yaratilish vaqti bo'yicha.
@@ -658,7 +683,7 @@ export default function InvoicesPage() {
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full min-w-[900px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <th className="px-4 py-2 font-normal">№</th>
@@ -666,6 +691,7 @@ export default function InvoicesPage() {
                 <th className="px-4 py-2 font-normal">Davr</th>
                 <th className="px-4 py-2 font-normal">Turi</th>
                 <th className="px-4 py-2 font-normal">Summa</th>
+                <th className="px-4 py-2 font-normal">To&apos;langan</th>
                 <th className="px-4 py-2 font-normal">Qoldiq</th>
                 <th className="px-4 py-2 font-normal">Yaratilgan</th>
                 <th className="px-4 py-2 font-normal">Amal</th>
@@ -695,6 +721,15 @@ export default function InvoicesPage() {
                   </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
                   <td className="px-4 py-3">
+                    {Number(inv.paid_amount) > 0 ? (
+                      <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                        {formatSom(inv.paid_amount)}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--color-muted)]">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
                     {remainingOf(inv) > 0 && inv.status !== "cancelled" ? (
                       <span className="font-medium text-amber-700 dark:text-amber-400">
                         {formatSom(String(remainingOf(inv)))}
@@ -711,7 +746,7 @@ export default function InvoicesPage() {
               ))}
               {detailInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                  <td colSpan={9} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Bu holatda invoys yo&apos;q
                   </td>
                 </tr>
@@ -956,7 +991,10 @@ export default function InvoicesPage() {
                   </button>
                 </>
               )}
-              {isAdmin && detail.status === "pending" && (
+              {/* Qisman to'langan invoysning ham summasini tuzatish mumkin — faqat
+                  allaqachon to'langan miqdordan pastga tushira olmaydi (backend
+                  tekshiradi). */}
+              {isAdmin && (detail.status === "pending" || detail.status === "partially_paid") && (
                 <button
                   onClick={() => openEdit(detail)}
                   className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
@@ -964,7 +1002,8 @@ export default function InvoicesPage() {
                   Tahrirlash
                 </button>
               )}
-              {isAdmin && detail.status === "pending" && (
+              {/* Puli tushgan invoysni bekor qilib bo'lmaydi — pul qaytarilishi kerak */}
+              {isAdmin && detail.status === "pending" && Number(detail.paid_amount) === 0 && (
                 <button
                   onClick={() => openCancel(detail)}
                   className="flex-1 rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"

@@ -43,7 +43,7 @@ from app.modules.invoices.schemas import (
     InvoiceOut,
     PaymentOut,
 )
-from app.modules.users.repository import get_by_id as get_user_by_id
+from app.modules.users.repository import list_by_ids as list_users_by_ids
 
 
 class InvoiceError(Exception):
@@ -316,17 +316,21 @@ async def get_invoice_detail(
     child = await get_child(db, tenant_id=tenant_id, child_id=invoice.child_id)
     payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
 
+    # Kim kiritganini bitta so'rovda olamiz — bo'lib to'langan invoysda bir nechta
+    # to'lov bo'lishi mumkin va har biri uchun alohida so'rov ketishi kerak emas.
+    recorder_ids = {p.recorded_by for p in payments if p.recorded_by is not None}
+    recorders = await list_users_by_ids(db, user_ids=list(recorder_ids)) if recorder_ids else []
+    recorder_names = {u.id: f"{u.first_name} {u.last_name}" for u in recorders}
+
     paid_at: datetime | None = None
     payment_outs: list[PaymentOut] = []
     for payment in payments:
+        # To'lovlar yangisidan eskisiga saralangan, shuning uchun birinchi
+        # topilgan tasdiqlangan to'lov — eng oxirgisi.
         if payment.status == "paid" and payment.perform_time_ms and paid_at is None:
             paid_at = datetime.fromtimestamp(payment.perform_time_ms / 1000, tz=timezone.utc)
 
-        recorder_name = None
-        if payment.recorded_by is not None:
-            recorder = await get_user_by_id(db, payment.recorded_by)
-            if recorder is not None:
-                recorder_name = f"{recorder.first_name} {recorder.last_name}"
+        recorder_name = recorder_names.get(payment.recorded_by) if payment.recorded_by else None
 
         payment_outs.append(
             PaymentOut(

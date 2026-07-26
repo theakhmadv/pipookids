@@ -55,7 +55,10 @@ async def payments_today_by_group(
     db: AsyncSession, *, tenant_id: uuid.UUID, ms_from: int, ms_to: int
 ) -> list[tuple[uuid.UUID | None, str | None, Decimal | None, int]]:
     query = (
-        select(Group.id, Group.name, func.sum(Invoice.amount), func.count(Payment.id))
+        # Payment.amount — aynan shu to'lovda tushgan pul. Ilgari bu yerda
+        # Invoice.amount qo'shilardi: bo'lib to'langanda dashboard haqiqatda
+        # tushgan puldan ko'p ko'rsatardi (500 ming to'lansa ham 1 mln deb).
+        select(Group.id, Group.name, func.sum(Payment.amount), func.count(Payment.id))
         .select_from(Payment)
         .join(Invoice, Invoice.id == Payment.invoice_id)
         .join(Child, Child.id == Invoice.child_id)

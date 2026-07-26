@@ -103,10 +103,13 @@ async def count_all_users_by_role(db: AsyncSession, *, role: str) -> int:
 
 async def sum_platform_revenue(db: AsyncSession, *, ms_from: int, ms_to: int) -> Decimal:
     result = await db.execute(
-        select(func.sum(Invoice.amount))
-        .select_from(Payment)
-        .join(Invoice, Invoice.id == Payment.invoice_id)
-        .where(Payment.status == "paid", Payment.perform_time_ms >= ms_from, Payment.perform_time_ms < ms_to)
+        # Haqiqatda tushgan pul — invoyslarning qiymati emas. Bo'lib to'langan
+        # invoysdan faqat to'langan qismi hisobga kiradi.
+        select(func.sum(Payment.amount)).where(
+            Payment.status == "paid",
+            Payment.perform_time_ms >= ms_from,
+            Payment.perform_time_ms < ms_to,
+        )
     )
     return result.scalar_one() or Decimal("0")
 

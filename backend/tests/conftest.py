@@ -74,7 +74,10 @@ async def _reset_redis_connection():
     # ishlashi uchun ulanish poolini majburan qayta ochamiz (aks holda "attached to a
     # different loop" xatosi chiqadi), va testlar orasida limit/OTP holati sizib
     # o'tmasligi uchun ma'lum bo'lgan barcha prefikslarni tozalaymiz.
-    prefixes = ["attempts:", "lockout:", "requests:", "otp:", "login_otp:", "password_reset:", "message_send:"]
+    prefixes = [
+        "attempts:", "lockout:", "requests:", "otp:", "login_otp:",
+        "password_reset:", "message_send:", "auth:", "bot:",
+    ]
 
     async def _sweep() -> None:
         for prefix in prefixes:

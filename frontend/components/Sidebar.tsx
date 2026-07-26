@@ -18,7 +18,8 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { clearTokens } from "@/lib/auth";
+import { logout } from "@/lib/api";
+import { clearTokens, getAccessToken } from "@/lib/auth";
 
 const LINKS = [
   { href: "/dashboard", label: "Bosh sahifa", icon: LayoutGrid, roles: null },
@@ -36,7 +37,13 @@ function SidebarContent({ active, role, onNavigate }: { active?: string; role?: 
   const router = useRouter();
   const links = LINKS.filter((link) => link.roles === null || (role && link.roles.includes(role)));
 
-  function handleSignOut() {
+  async function handleSignOut() {
+    // Serverdagi sessiya ham tugatiladi. So'rov muvaffaqiyatsiz bo'lsa ham
+    // foydalanuvchi baribir chiqariladi — chiqishni tarmoq to'sib qo'ymasligi kerak.
+    const token = getAccessToken();
+    if (token) {
+      await logout(token).catch(() => undefined);
+    }
     clearTokens();
     router.replace("/sign-in");
   }

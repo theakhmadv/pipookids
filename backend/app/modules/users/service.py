@@ -1,6 +1,7 @@
 import hmac
 import secrets
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -235,6 +236,33 @@ async def verify_login_code(db: AsyncSession, *, email: str, code: str) -> dict:
     return _issue_tokens(user)
 
 
+REVOKED_BEFORE_KEY_PREFIX = "auth:revoked_before:"
+
+
+async def revoke_user_sessions(user_id: uuid.UUID) -> None:
+    """Foydalanuvchining shu paytgacha berilgan barcha refresh tokenlarini bekor qiladi.
+
+    JWT holatsiz bo'lgani uchun tokenning o'zini "o'chirib" bo'lmaydi. Buning
+    o'rniga bekor qilingan vaqt Redis'da saqlanadi va undan oldin berilgan
+    tokenlar rad etiladi. Kalit refresh token muddatidan keyin o'zi eskiradi.
+    """
+    await redis_client.set(
+        f"{REVOKED_BEFORE_KEY_PREFIX}{user_id}",
+        str(int(datetime.now(timezone.utc).timestamp())),
+        ex=settings.refresh_token_expire_days * 24 * 3600,
+    )
+
+
+async def _is_revoked(user_id: str, issued_at: int | None) -> bool:
+    revoked_before = await redis_client.get(f"{REVOKED_BEFORE_KEY_PREFIX}{user_id}")
+    if revoked_before is None:
+        return False
+    if issued_at is None:
+        # Eski formatdagi token — ehtiyot yuzasidan bekor qilingan deb hisoblanadi
+        return True
+    return issued_at < int(revoked_before)
+
+
 async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
     try:
         claims = decode_token(refresh_token)
@@ -243,6 +271,9 @@ async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
 
     if claims.get("type") != "refresh":
         raise AuthError("Refresh token talab qilinadi")
+
+    if await _is_revoked(claims["sub"], claims.get("iat")):
+        raise AuthError("Sessiya tugatilgan. Qaytadan kiring.")
 
     user = await get_by_id(db, uuid.UUID(claims["sub"]))
     # is_active bu yerda ham tekshirilishi shart: aks holda hisobi nofaol qilingan
@@ -302,6 +333,10 @@ async def confirm_password_reset(db: AsyncSession, *, token: str, new_password: 
 
     await update_user(db, user=user, password_hash=hash_password(new_password))
     await db.commit()
+
+    # Parol o'zgargach eski sessiyalar ishlashda davom etmasligi kerak — aks holda
+    # parolni o'g'irlagan odam tiklashdan keyin ham kirib turaveradi.
+    await revoke_user_sessions(user.id)
 
     await redis_client.delete(key)
     if user.email is not None:

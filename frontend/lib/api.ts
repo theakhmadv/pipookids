@@ -154,6 +154,11 @@ export function telegramWebAppLogin(initData: string): Promise<TokenResponse> {
   });
 }
 
+/** Serverdagi sessiyani ham tugatadi — refresh token bekor qilinadi. */
+export function logout(token: string): Promise<void> {
+  return request<void>("/auth/logout", authed(token, { method: "POST" }));
+}
+
 export function getMe(accessToken: string): Promise<UserOut> {
   return request<UserOut>("/auth/me", {
     headers: { Authorization: `Bearer ${accessToken}` },
