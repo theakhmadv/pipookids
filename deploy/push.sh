@@ -56,6 +56,12 @@ rsync -az --delete "${EXCLUDES[@]}" -e "ssh -i $SSH_KEY" ./ "${SERVER}:${REMOTE_
 echo "▶ Konteynerlar qayta qurilmoqda..."
 ssh -i "$SSH_KEY" "$SERVER" "cd $REMOTE_DIR && $COMPOSE up -d --build"
 
+# Har bir --build Docker build keshiga bir necha GB qo'shadi va u o'zi
+# tozalanmaydi. Bir marta 45 GB gacha o'sib, diskni to'ldirishiga oz qolgan edi.
+# Oxirgi 5 GB saqlanadi — keyingi build tezroq bo'lishi uchun.
+echo "▶ Build keshi tozalanmoqda..."
+ssh -i "$SSH_KEY" "$SERVER" "docker builder prune -f --keep-storage 5GB >/dev/null 2>&1 || docker builder prune -f >/dev/null; df -h / | awk 'NR==2 {print \"   Disk: \" \$3 \" band, \" \$4 \" bo\047sh (\" \$5 \")\"}'"
+
 echo "▶ Sog'liq tekshirilmoqda..."
 for _ in $(seq 1 30); do
   if response=$(curl -sf --max-time 5 https://pipookids.com/api/health 2>/dev/null); then
