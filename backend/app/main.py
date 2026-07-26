@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.core.alerts import alert_unhandled_error
+from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.telegram import close_telegram_session
 from app.modules.attendance.router import router as attendance_router
@@ -34,11 +35,7 @@ app = FastAPI(title="PipooKids API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://pipookids.com",
-        "http://localhost:3000",
-        "http://localhost:3001",
-    ],
+    allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

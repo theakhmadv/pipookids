@@ -1,19 +1,52 @@
 #!/bin/bash
-# Mac'dan production serverga deploy qiladi.
+# Mac'dan mijoz serveriga deploy qiladi.
+#
+# Har bog'cha o'z serverida, o'z domenida va o'z Payme hisobida ishlaydi.
+# Har biri uchun deploy/targets/ ichida bitta sozlama fayli bo'ladi.
 #
 # Ishga tushirish (loyiha papkasidan):
-#   ./deploy/push.sh              — yuboradi va qayta quradi
-#   ./deploy/push.sh --dry-run    — faqat nima o'zgarishini ko'rsatadi, tegmaydi
+#   ./deploy/push.sh                    — standart mijoz (pipookids)
+#   ./deploy/push.sh bogcha-a           — nomlangan mijoz
+#   ./deploy/push.sh bogcha-a --dry-run — tegmasdan nima o'zgarishini ko'rsatadi
 #
-# Server /opt/pipookids git repozitoriysi EMAS — kod shu skript orqali
-# nusxalanadi. Repo yopiq bo'lgani uchun server GitHub'dan o'zi torta olmaydi.
+# Server git repozitoriysi EMAS — kod shu skript orqali nusxalanadi.
+# Repo yopiq bo'lgani uchun server GitHub'dan o'zi torta olmaydi.
 
 set -euo pipefail
 
-SERVER="root@167.233.208.193"
-SSH_KEY="$HOME/.ssh/pipookids_hetzner"
-REMOTE_DIR="/opt/pipookids"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+TARGET="pipookids"
+DRY_RUN=false
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=true ;;
+    *) TARGET="$arg" ;;
+  esac
+done
+
+TARGET_FILE="${PROJECT_DIR}/deploy/targets/${TARGET}.conf"
+if [ ! -f "$TARGET_FILE" ]; then
+  echo "🔴 Sozlama fayli topilmadi: $TARGET_FILE"
+  echo
+  echo "Yangi mijoz qo'shish uchun nusxa oling:"
+  echo "  cp deploy/targets/example.conf deploy/targets/${TARGET}.conf"
+  echo "  # so'ng SERVER, DOMAIN va SSH_KEY ni to'ldiring"
+  exit 1
+fi
+
+# SERVER, DOMAIN, SSH_KEY, REMOTE_DIR shu yerdan keladi
+# shellcheck source=/dev/null
+source "$TARGET_FILE"
+
+: "${SERVER:?SERVER sozlama faylida ko'rsatilmagan}"
+: "${DOMAIN:?DOMAIN sozlama faylida ko'rsatilmagan}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/pipookids_hetzner}"
+REMOTE_DIR="${REMOTE_DIR:-/opt/pipookids}"
+HEALTH_URL="https://${DOMAIN}/api/health"
 COMPOSE="docker compose -f docker-compose.prod.yml"
+
+echo "▶ Mijoz: ${TARGET}  (${DOMAIN})"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_DIR"
@@ -34,7 +67,7 @@ EXCLUDES=(
   --exclude='tsconfig.tsbuildinfo'
 )
 
-if [ "${1:-}" = "--dry-run" ]; then
+if [ "$DRY_RUN" = true ]; then
   echo "▶ Quruq yurish — hech narsa o'zgartirilmaydi"
   rsync -az --dry-run --delete --itemize-changes "${EXCLUDES[@]}" \
     -e "ssh -i $SSH_KEY" ./ "${SERVER}:${REMOTE_DIR}/"
@@ -64,7 +97,7 @@ ssh -i "$SSH_KEY" "$SERVER" "docker builder prune -f --keep-storage 5GB >/dev/nu
 
 echo "▶ Sog'liq tekshirilmoqda..."
 for _ in $(seq 1 30); do
-  if response=$(curl -sf --max-time 5 https://pipookids.com/api/health 2>/dev/null); then
+  if response=$(curl -sf --max-time 5 "$HEALTH_URL" 2>/dev/null); then
     echo "✅ Deploy tugadi: $response"
     exit 0
   fi

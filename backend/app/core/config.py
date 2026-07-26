@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     telegram_bot_username: str = ""
     frontend_base_url: str = "https://pipookids.com"
 
+    # Brauzerdan so'rov yuborishga ruxsat etilgan manzillar (vergul bilan).
+    # Har bog'cha o'z domenida ishlagani uchun bu ro'yxat kodda emas, .env da
+    # bo'lishi shart — aks holda yangi domen CORS tomonidan bloklanadi.
+    cors_origins: str = "http://localhost:3000,http://localhost:3001"
+
     otp_expire_minutes: int = 5
 
     payme_merchant_id: str = ""
@@ -49,6 +54,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.strip().lower() == "production"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """CORS ro'yxati. frontend_base_url har doim qo'shiladi — bog'chaning
+        o'z domeni sozlashda unutilib qolmasligi uchun."""
+        origins = {origin.strip() for origin in self.cors_origins.split(",") if origin.strip()}
+        if self.frontend_base_url:
+            origins.add(self.frontend_base_url.rstrip("/"))
+        return sorted(origins)
 
     @property
     def sync_database_url(self) -> str:
