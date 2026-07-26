@@ -3,7 +3,11 @@ set -euo pipefail
 
 PROJECT_DIR="/opt/pipookids"
 STATE_FILE="${PROJECT_DIR}/.monitor_state"
-HEALTH_URL="https://pipookids.com/api/health"
+
+# Har bog'cha o'z domenida ishlaydi, shuning uchun manzil backend/.env dagi
+# FRONTEND_BASE_URL dan olinadi — skriptni har mijoz uchun tahrirlash shart emas.
+BASE_URL=$(grep -E '^FRONTEND_BASE_URL=' "${PROJECT_DIR}/backend/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' | sed 's:/*$::')
+HEALTH_URL="${BASE_URL:-https://pipookids.com}/api/health"
 
 BOT_TOKEN=$(grep -E '^TELEGRAM_BOT_TOKEN=' "${PROJECT_DIR}/backend/.env" | cut -d= -f2-)
 CHAT_ID=$(grep -E '^ADMIN_ALERT_CHAT_ID=' "${PROJECT_DIR}/backend/.env" | cut -d= -f2-)
