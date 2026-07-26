@@ -50,9 +50,24 @@ which gpg || apt-get install -y gnupg
 
 ## 3. Deploy
 
+**Muhim:** serverdagi `/opt/pipookids` git repozitoriysi **emas**. Repo yopiq
+bo'lgani uchun server GitHub'dan o'zi torta olmaydi — kod Mac'dan `rsync` bilan
+yuboriladi. Shuning uchun `git pull` ishlamaydi.
+
+Loyiha papkasidan (Mac'da):
+
 ```bash
-cd /opt/pipookids && git pull && docker compose -f docker-compose.prod.yml up -d --build
+./deploy/push.sh
 ```
+
+Skript kodni yuboradi, konteynerlarni qayta quradi va health-check kutadi.
+Oldindan nima o'zgarishini ko'rish uchun:
+
+```bash
+./deploy/push.sh --dry-run
+```
+
+Serverdagi `.env`, `backend/.env` va `backups/` hech qachon ustidan yozilmaydi.
 
 Migratsiya konteyner ishga tushganda avtomatik qo'llanadi. Yangi migratsiya
 (`f1a2b3c4d5e6`) quyidagilarni qiladi:
