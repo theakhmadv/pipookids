@@ -1,4 +1,5 @@
 import hmac
+import logging
 import secrets
 import uuid
 from datetime import datetime, timezone
@@ -38,6 +39,9 @@ from app.modules.users.repository import (
 from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest, UserChildOut, UserDetailOut, UserUpdate
 
 
+logger = logging.getLogger("pipookids.users")
+
+
 class AuthError(Exception):
     pass
 
@@ -54,8 +58,18 @@ MAX_VERIFY_ATTEMPTS = 5
 VERIFY_LOCKOUT_SECONDS = 15 * 60
 
 
+# Urinishlarni sanash — himoya qatlami, tizimning ishlash sharti emas. Redis
+# javob bermay qolsa, hamma kirishdan mahrum bo'lgandan ko'ra, cheklovsiz
+# davom etgan ma'qul: parol va OTP tekshiruvi baribir o'z joyida qoladi.
+# Bunday holat logga yoziladi va monitoring /health orqali ko'radi.
 async def _enforce_attempt_limit(scope: str, identifier: str) -> None:
-    if await redis_client.get(f"lockout:{scope}:{identifier}"):
+    try:
+        locked = await redis_client.get(f"lockout:{scope}:{identifier}")
+    except Exception:
+        logger.warning("Redis javob bermadi — urinishlar cheklovi vaqtincha o'tkazib yuborildi")
+        return
+
+    if locked:
         raise RateLimitError(
             "Juda ko'p noto'g'ri urinish qilindi. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring."
         )
@@ -63,22 +77,33 @@ async def _enforce_attempt_limit(scope: str, identifier: str) -> None:
 
 async def _register_failed_attempt(scope: str, identifier: str) -> None:
     attempts_key = f"attempts:{scope}:{identifier}"
-    attempts = await redis_client.incr(attempts_key)
-    if attempts == 1:
-        await redis_client.expire(attempts_key, VERIFY_LOCKOUT_SECONDS)
-    if attempts >= MAX_VERIFY_ATTEMPTS:
-        await redis_client.set(f"lockout:{scope}:{identifier}", "1", ex=VERIFY_LOCKOUT_SECONDS)
+    try:
+        attempts = await redis_client.incr(attempts_key)
+        if attempts == 1:
+            await redis_client.expire(attempts_key, VERIFY_LOCKOUT_SECONDS)
+        if attempts >= MAX_VERIFY_ATTEMPTS:
+            await redis_client.set(f"lockout:{scope}:{identifier}", "1", ex=VERIFY_LOCKOUT_SECONDS)
+    except Exception:
+        logger.warning("Redis javob bermadi — muvaffaqiyatsiz urinish qayd etilmadi")
 
 
 async def _clear_attempts(scope: str, identifier: str) -> None:
-    await redis_client.delete(f"attempts:{scope}:{identifier}", f"lockout:{scope}:{identifier}")
+    try:
+        await redis_client.delete(f"attempts:{scope}:{identifier}", f"lockout:{scope}:{identifier}")
+    except Exception:
+        logger.warning("Redis javob bermadi — urinishlar hisobi tozalanmadi")
 
 
 async def _enforce_request_throttle(scope: str, identifier: str, *, limit: int, window_seconds: int) -> None:
     key = f"requests:{scope}:{identifier}"
-    count = await redis_client.incr(key)
-    if count == 1:
-        await redis_client.expire(key, window_seconds)
+    try:
+        count = await redis_client.incr(key)
+        if count == 1:
+            await redis_client.expire(key, window_seconds)
+    except Exception:
+        logger.warning("Redis javob bermadi — so'rovlar cheklovi vaqtincha o'tkazib yuborildi")
+        return
+
     if count > limit:
         raise RateLimitError("Juda ko'p so'rov yuborildi. Iltimos, birozdan so'ng qayta urinib ko'ring.")
 

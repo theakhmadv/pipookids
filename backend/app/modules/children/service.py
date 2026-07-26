@@ -13,6 +13,7 @@ from app.modules.children.repository import (
     delete_child,
     delete_parent_links_for_child,
     get_child,
+    get_child_by_pinfl,
     get_group,
     get_group_for_teacher,
     has_father_link,
@@ -50,6 +51,17 @@ async def add_child(
         if group is None:
             raise ChildrenError("Guruh topilmadi")
 
+    # 150 bolani qo'lda kiritishda bir bolani ikki marta qo'shib yuborish oson.
+    # Bazadagi unique indeks buni to'sadi, lekin oldindan tekshirsak admin
+    # tushunarli xabar oladi va kimni allaqachon kiritganini biladi.
+    if payload.pinfl:
+        existing = await get_child_by_pinfl(db, tenant_id=tenant_id, pinfl=payload.pinfl)
+        if existing is not None:
+            raise ChildrenError(
+                f"Bu PINFIL bilan bola allaqachon kiritilgan: "
+                f"{existing.first_name} {existing.last_name}"
+            )
+
     child = await create_child(
         db,
         tenant_id=tenant_id,
@@ -70,7 +82,13 @@ async def add_child(
         entity_id=child.id,
         details={"first_name": child.first_name, "last_name": child.last_name},
     )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # Ikki admin bir vaqtda kiritsa — indeks oxirgi himoya sifatida ishlaydi.
+        await db.rollback()
+        raise ChildrenError("Bu PINFIL bilan bola allaqachon kiritilgan") from exc
+
     return child
 
 
@@ -151,6 +169,14 @@ async def update_child_detail(
         group = await get_group(db, tenant_id=tenant_id, group_id=updates["group_id"])
         if group is None:
             raise ChildrenError("Guruh topilmadi")
+
+    if updates.get("pinfl") and updates["pinfl"] != child.pinfl:
+        existing = await get_child_by_pinfl(db, tenant_id=tenant_id, pinfl=updates["pinfl"])
+        if existing is not None:
+            raise ChildrenError(
+                f"Bu PINFIL bilan bola allaqachon kiritilgan: "
+                f"{existing.first_name} {existing.last_name}"
+            )
 
     await update_child(db, child=child, **updates)
     await create_audit_log(

@@ -75,6 +75,14 @@ async def get_child(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UU
     return result.scalar_one_or_none()
 
 
+async def get_child_by_pinfl(db: AsyncSession, *, tenant_id: uuid.UUID, pinfl: str) -> Child | None:
+    """PINFIL bo'yicha bolani topadi — dublikat kiritishdan oldin tekshirish uchun."""
+    result = await db.execute(
+        select(Child).where(Child.tenant_id == tenant_id, Child.pinfl == pinfl)
+    )
+    return result.scalar_one_or_none()
+
+
 async def list_children(
     db: AsyncSession,
     *,

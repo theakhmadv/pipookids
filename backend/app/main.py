@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.core.alerts import alert_unhandled_error
 from app.core.config import settings
 from app.core.database import async_session_maker
+from app.core.redis import redis_client
 from app.core.telegram import close_telegram_session
 from app.modules.attendance.router import router as attendance_router
 from app.modules.audit.router import router as audit_router
@@ -66,11 +67,27 @@ async def health() -> JSONResponse:
     Avval faqat {"status": "ok"} qaytarardi — Postgres o'lgan bo'lsa ham "sog'lom"
     deb ko'rsatardi va monitor.sh hech qanday ogohlantirish yubormasdi.
     """
+    database = "ok"
     try:
         async with async_session_maker() as db:
             await db.execute(text("SELECT 1"))
     except Exception:
         logger.exception("Health-check: bazaga ulanib bo'lmadi")
-        return JSONResponse(status_code=503, content={"status": "error", "database": "unavailable"})
+        database = "unavailable"
 
-    return JSONResponse({"status": "ok", "database": "ok"})
+    # Redis'siz OTP kodlarini saqlab bo'lmaydi, ya'ni ota-onalar va tarbiyachilar
+    # tizimga kira olmaydi. Bu health-check'da ko'rinmasa, monitoring hech narsa
+    # sezmaydi va muammo faqat foydalanuvchi shikoyat qilganda ma'lum bo'ladi.
+    cache = "ok"
+    try:
+        await redis_client.ping()
+    except Exception:
+        logger.exception("Health-check: Redis javob bermadi")
+        cache = "unavailable"
+
+    if database != "ok" or cache != "ok":
+        return JSONResponse(
+            status_code=503, content={"status": "error", "database": database, "cache": cache}
+        )
+
+    return JSONResponse({"status": "ok", "database": "ok", "cache": "ok"})
