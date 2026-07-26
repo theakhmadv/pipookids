@@ -1,4 +1,4 @@
-import asyncio
+import logging
 import uuid
 from decimal import Decimal
 from html import escape as _html_escape
@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import async_session_maker
-from app.core.telegram import delete_telegram_message, send_telegram_message
+from app.core.telegram import broadcast_telegram_message, delete_telegram_message, send_telegram_message
 from app.modules.children.models import Child
 from app.modules.children.repository import get_child, list_parents_for_child
 from app.modules.invoices.models import Invoice
@@ -18,6 +18,8 @@ from app.modules.invoices.repository import (
     list_all_pending_invoices,
     upsert_reminder,
 )
+
+logger = logging.getLogger("pipookids.invoices.notifications")
 
 METHOD_LABELS = {
     "payme": "Onlayn (Payme)",
@@ -48,16 +50,9 @@ async def _send_to_chats(
     *,
     button_text: str | None = None,
     button_url: str | None = None,
-) -> None:
-    if not chat_ids:
-        return
-    await asyncio.gather(
-        *[
-            send_telegram_message(
-                chat_id, text, parse_mode="HTML", button_text=button_text, button_url=button_url
-            )
-            for chat_id in chat_ids
-        ]
+) -> tuple[int, int]:
+    return await broadcast_telegram_message(
+        chat_ids, text, parse_mode="HTML", button_text=button_text, button_url=button_url
     )
 
 
@@ -180,22 +175,41 @@ async def send_invoice_reminders() -> None:
                     await db.commit()
 
 
-async def notify_invoices_created_bulk(db: AsyncSession, *, pairs: list[tuple[Invoice, Child]]) -> None:
-    """Ko'p invoys generatsiya qilinganda — chat_id'larni ketma-ket (bitta DB
-    sessiyasi orqali), xabarlarni esa parallel (Telegram'ga tarmoq so'rovlari
-    sifatida) yuboradi, shunda so'rov bitta sekin bola tufayli osilib qolmaydi.
-    """
-    to_send: list[tuple[list[str], str, str | None, str | None]] = []
-    for invoice, child in pairs:
-        chat_ids = await _parent_chat_ids(db, child_id=child.id)
-        if not chat_ids:
-            continue
-        text, button_text, button_url = _created_message(invoice, child)
-        to_send.append((chat_ids, text, button_text, button_url))
+async def notify_invoices_created_bulk_background(*, invoice_ids: list[uuid.UUID]) -> None:
+    """Oylik invoyslar generatsiya qilingandan keyin BackgroundTasks orqali chaqiriladi.
 
-    await asyncio.gather(
-        *[
-            _send_to_chats(chat_ids, text, button_text=button_text, button_url=button_url)
-            for chat_ids, text, button_text, button_url in to_send
-        ]
+    150 bolaga invoys chiqarilganda ~250 ta Telegram xabari yuboriladi. Bu HTTP
+    so'rovi ichida bajarilsa, admin bir necha daqiqa kutadi va so'rov timeout
+    bo'ladi — shuning uchun javob qaytarilgandan keyin fon rejimida ishlaydi.
+    Yuborish tezligi core.telegram cheklagichi orqali sekundiga 25 ta bilan
+    chegaralangan, ya'ni Telegram 429 bermaydi.
+    """
+    sent_total = 0
+    failed_total = 0
+
+    async with async_session_maker() as db:
+        for invoice_id in invoice_ids:
+            invoice = await get_invoice_by_id_only(db, invoice_id=invoice_id)
+            if invoice is None:
+                continue
+            child = await get_child(db, tenant_id=invoice.tenant_id, child_id=invoice.child_id)
+            if child is None:
+                continue
+
+            chat_ids = await _parent_chat_ids(db, child_id=child.id)
+            if not chat_ids:
+                continue
+
+            text, button_text, button_url = _created_message(invoice, child)
+            sent, failed = await _send_to_chats(
+                chat_ids, text, button_text=button_text, button_url=button_url
+            )
+            sent_total += sent
+            failed_total += failed
+
+    logger.info(
+        "Oylik invoys xabarnomalari: %s ta yuborildi, %s ta yuborilmadi (%s ta invoys)",
+        sent_total,
+        failed_total,
+        len(invoice_ids),
     )

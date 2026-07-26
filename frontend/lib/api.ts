@@ -45,14 +45,27 @@ function extractErrorMessage(body: unknown, status: number): string {
   return `So'rov xatosi: ${status}`;
 }
 
+// Tarmoq uzilib qolganda sahifa cheksiz "yuklanmoqda" holatida osilib qolmasligi uchun
+// har bir so'rov uchun chegara qo'yiladi.
+const REQUEST_TIMEOUT_MS = 30_000;
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...options,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      throw new ApiError("So'rov vaqti tugadi. Internetni tekshirib, qayta urinib ko'ring.");
+    }
+    throw new ApiError("Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.");
+  }
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
@@ -372,10 +385,18 @@ export function createChild(
   return request<ChildOut>("/children", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
-export function linkParent(token: string, childId: string, parentPinfl: string): Promise<void> {
+export function linkParent(
+  token: string,
+  childId: string,
+  parentPinfl: string,
+  relation?: "father" | "mother"
+): Promise<void> {
   return request<void>(
     `/children/${childId}/parents`,
-    authed(token, { method: "POST", body: JSON.stringify({ parent_pinfl: parentPinfl }) })
+    authed(token, {
+      method: "POST",
+      body: JSON.stringify({ parent_pinfl: parentPinfl, relation: relation ?? null }),
+    })
   );
 }
 
@@ -595,11 +616,17 @@ export function createInvoice(
   return request<InvoiceOut>("/invoices", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
+export interface InvoiceBulkGenerateOut {
+  created: InvoiceOut[];
+  /** Shu davr uchun invoysi allaqachon bor bo'lgani uchun o'tkazib yuborilgan bolalar soni */
+  skipped: number;
+}
+
 export function generateInvoices(
   token: string,
   payload: { period: string; amount: string; group_id?: string; comment?: string }
-): Promise<InvoiceOut[]> {
-  return request<InvoiceOut[]>(
+): Promise<InvoiceBulkGenerateOut> {
+  return request<InvoiceBulkGenerateOut>(
     "/invoices/generate",
     authed(token, { method: "POST", body: JSON.stringify(payload) })
   );

@@ -1,7 +1,10 @@
+import logging
 import uuid
 
+from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import async_session_maker
 from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.roles import Role
@@ -11,6 +14,7 @@ from app.modules.messages.models import Message
 from app.modules.messages.repository import (
     create_message,
     get_chat_ids_for_users,
+    get_message,
     get_parent_group_ids,
     get_recipient_parent_ids,
     list_all_for_tenant,
@@ -19,6 +23,9 @@ from app.modules.messages.repository import (
 )
 from app.modules.messages.schemas import MessageCreate
 from app.modules.users.repository import get_by_phone
+
+
+logger = logging.getLogger("pipookids.messages")
 
 
 class MessageError(Exception):
@@ -40,8 +47,46 @@ async def _enforce_message_send_limit(sender_id: uuid.UUID) -> None:
         raise MessageError("Juda ko'p xabar yuborildi. Iltimos, birozdan so'ng qayta urinib ko'ring.")
 
 
+async def deliver_message_background(*, message_id: uuid.UUID) -> None:
+    """Xabar saqlangandan keyin BackgroundTasks orqali chaqiriladi.
+
+    Umumiy e'lon 250 ta ota-onaga ketishi mumkin — buni HTTP so'rovi ichida yuborsak
+    admin bir necha daqiqa kutadi, so'rov timeout bo'ladi va u "yuborilmadi" deb
+    tugmani qayta bosadi (natijada hamma dublikat xabar oladi). Shuning uchun
+    yuborish javob qaytarilgandan keyin fon rejimida bajariladi.
+    """
+    async with async_session_maker() as db:
+        message = await get_message(db, message_id=message_id)
+        if message is None:
+            return
+
+        parent_ids = await get_recipient_parent_ids(
+            db,
+            tenant_id=message.tenant_id,
+            scope=message.scope,
+            target_group_id=message.target_group_id,
+            target_user_id=message.target_user_id,
+        )
+        chat_ids = await get_chat_ids_for_users(db, user_ids=parent_ids)
+
+    sent, failed = await broadcast_telegram_message(chat_ids, message.content)
+    logger.info(
+        "Xabar tarqatildi (message_id=%s, scope=%s): %s ta yuborildi, %s ta yuborilmadi",
+        message_id,
+        message.scope,
+        sent,
+        failed,
+    )
+
+
 async def send_message(
-    db: AsyncSession, *, tenant_id: uuid.UUID, sender_id: uuid.UUID, sender_role: str, payload: MessageCreate
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    sender_id: uuid.UUID,
+    sender_role: str,
+    payload: MessageCreate,
+    background_tasks: BackgroundTasks,
 ) -> Message:
     await _enforce_message_send_limit(sender_id)
 
@@ -87,15 +132,7 @@ async def send_message(
     )
     await db.commit()
 
-    parent_ids = await get_recipient_parent_ids(
-        db,
-        tenant_id=tenant_id,
-        scope=payload.scope,
-        target_group_id=payload.target_group_id,
-        target_user_id=target_user_id,
-    )
-    chat_ids = await get_chat_ids_for_users(db, user_ids=parent_ids)
-    await broadcast_telegram_message(chat_ids, payload.content)
+    background_tasks.add_task(deliver_message_background, message_id=message.id)
 
     return message
 

@@ -8,7 +8,11 @@ from app.core.database import Base
 from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.sync_database_url)
+
+# Chaqiruvchi manzilni ataylab bergan bo'lsa (masalan, testlar alohida bazaga
+# migratsiya qilayotganda), uni bosib ketmaymiz.
+if not config.get_main_option("sqlalchemy.url", None):
+    config.set_main_option("sqlalchemy.url", settings.sync_database_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

@@ -10,6 +10,7 @@ from app.core.roles import Role
 from app.modules.invoices.payme_service import build_checkout_url
 from app.modules.invoices.schemas import (
     CheckoutOut,
+    InvoiceBulkGenerateOut,
     InvoiceBulkGenerateRequest,
     InvoiceCancelRequest,
     InvoiceCreate,
@@ -67,19 +68,29 @@ async def create_invoice_route(
 
 @router.post(
     "/generate",
-    response_model=list[InvoiceOut],
+    response_model=InvoiceBulkGenerateOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
 async def generate_invoices_route(
     payload: InvoiceBulkGenerateRequest,
+    background_tasks: BackgroundTasks,
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
-) -> list[InvoiceOut]:
-    return await generate_monthly_invoices(
-        db,
-        tenant_id=_require_tenant(claims.get("tenant_id")),
-        payload=payload,
-        actor_user_id=uuid.UUID(claims["sub"]),
+) -> InvoiceBulkGenerateOut:
+    try:
+        result = await generate_monthly_invoices(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
+            background_tasks=background_tasks,
+        )
+    except InvoiceError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    return InvoiceBulkGenerateOut(
+        created=[InvoiceOut.model_validate(invoice) for invoice in result.created],
+        skipped=result.skipped,
     )
 
 

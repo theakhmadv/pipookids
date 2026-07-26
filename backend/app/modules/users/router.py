@@ -143,8 +143,11 @@ async def me_route(
     claims: dict = Depends(get_current_claims), db: AsyncSession = Depends(get_db)
 ) -> UserOut:
     user = await get_by_id(db, uuid.UUID(claims["sub"]))
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foydalanuvchi topilmadi")
+    if user is None or not user.is_active:
+        # Nofaol qilingan hisob amaldagi access token bilan ham ishlay olmasligi kerak.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Hisobingiz faol emas"
+        )
     return user
 
 

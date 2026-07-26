@@ -70,6 +70,8 @@ export default function ChildrenPage() {
 
   const [linkChildId, setLinkChildId] = useState("");
   const [linkParentPinfl, setLinkParentPinfl] = useState("");
+  const [linkRelation, setLinkRelation] = useState<"" | "father" | "mother">("");
+  const [linking, setLinking] = useState(false);
 
   const [pFirstName, setPFirstName] = useState("");
   const [pLastName, setPLastName] = useState("");
@@ -280,17 +282,21 @@ export default function ChildrenPage() {
 
   async function handleLinkParent(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || linking) return;
     setError(null);
+    setLinking(true);
     try {
-      await linkParent(token, linkChildId, linkParentPinfl);
+      await linkParent(token, linkChildId, linkParentPinfl, linkRelation || undefined);
       setLinkParentPinfl("");
       setLinkChildId("");
+      setLinkRelation("");
       setShowLinkPanel(false);
       setNotice("Ota-ona bolaga bog'landi");
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Bog'lashda xatolik");
+    } finally {
+      setLinking(false);
     }
   }
 
@@ -724,14 +730,29 @@ export default function ChildrenPage() {
               className={inputClass}
             />
           </Field>
+          <Field label="Munosabati">
+            <select
+              value={linkRelation}
+              onChange={(e) => setLinkRelation(e.target.value as "" | "father" | "mother")}
+              className={inputClass}
+            >
+              <option value="">Ko&apos;rsatilmagan</option>
+              <option value="father">Otasi</option>
+              <option value="mother">Onasi</option>
+            </select>
+          </Field>
           <div className="mt-2 flex gap-2">
-            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110">
-              Bog&apos;lash
+            <button
+              disabled={linking}
+              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {linking ? "Bog'lanmoqda..." : "Bog'lash"}
             </button>
             <button
               type="button"
+              disabled={linking}
               onClick={() => setShowLinkPanel(false)}
-              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               Bekor qilish
             </button>

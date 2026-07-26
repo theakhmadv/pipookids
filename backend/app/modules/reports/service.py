@@ -1,7 +1,8 @@
 import uuid
 from calendar import monthrange
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,8 @@ from app.modules.reports.schemas import (
     TodayGroupSummary,
     TodaySummaryOut,
 )
+
+TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 
 PRESENT_STATUSES = {"present", "late", "excused"}
 
@@ -72,13 +75,20 @@ async def get_attendance_report(
 
 
 def _day_to_ms_range(day: date) -> tuple[int, int]:
-    start = datetime.combine(day, time.min, tzinfo=timezone.utc)
-    end = datetime.combine(day, time.max, tzinfo=timezone.utc)
+    """Kunning boshlanish/tugash chegarasini Toshkent vaqtida hisoblab, epoch
+    millisekundga o'tkazadi.
+
+    Ilgari chegara UTC bo'yicha olinardi — O'zbekiston UTC+5 bo'lgani uchun bu
+    "bugungi tushum" ni mahalliy vaqt bilan soat 05:00 da kesar, ertalab 00:00–05:00
+    oralig'ida esa dashboard kechagi sanani ko'rsatardi.
+    """
+    start = datetime.combine(day, time.min, tzinfo=TASHKENT_TZ)
+    end = start + timedelta(days=1)
     return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
 
 async def get_today_summary(db: AsyncSession, *, tenant_id: uuid.UUID) -> TodaySummaryOut:
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(TASHKENT_TZ).date()
     ms_from, ms_to = _day_to_ms_range(today)
 
     attendance_rows = await attendance_present_today_by_group(

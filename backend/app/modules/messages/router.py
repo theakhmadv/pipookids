@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -27,6 +27,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 )
 async def create_message_route(
     payload: MessageCreate,
+    background_tasks: BackgroundTasks,
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> MessageOut:
@@ -37,6 +38,7 @@ async def create_message_route(
             sender_id=uuid.UUID(claims["sub"]),
             sender_role=claims["role"],
             payload=payload,
+            background_tasks=background_tasks,
         )
     except MessageError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

@@ -25,6 +25,7 @@ from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga olad
 from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.phone import normalize_phone
+from app.core.redis import redis_client
 from app.core.roles import Role
 from app.modules.attendance.repository import list_attendance
 from app.modules.children.repository import list_children_for_parent
@@ -235,37 +236,56 @@ async def handle_me_command(message: Message) -> None:
     )
 
 
-async def _sync_parent_command_menus(bot: Bot) -> None:
-    """Bot qayta ishga tushganda — allaqachon bog'langan barcha ota-onalar uchun
-    ham /tolov, /davomat, /men buyruqlari ko'rinishini ta'minlaydi (yangi
-    bog'langanlar buni handle_contact orqali darhol olishadi)."""
-    async with async_session_maker() as db:
-        chat_ids = await list_linked_parent_chat_ids(db)
+# Chat-darajasidagi menyularni qayta sinxronlash faqat shu qiymat o'zgarganda
+# bajariladi. PARENT_COMMANDS ro'yxati yoki WebApp manzili o'zgarsa — raqamni oshiring.
+MENU_SYNC_VERSION = "1"
+MENU_SYNC_REDIS_KEY = f"bot:menu_sync:{MENU_SYNC_VERSION}"
 
-    for chat_id in chat_ids:
+# Telegram'ning umumiy chegarasi ~30 so'rov/sekund. Startup sinxronizatsiyasi fon
+# rejimida ishlaydi, shuning uchun bemalol sekinroq yuritamiz.
+MENU_SYNC_DELAY_SECONDS = 0.05
+
+
+async def _sync_chat_menus(bot: Bot) -> None:
+    """Allaqachon bog'langan chatlar uchun buyruqlar menyusi va "Open" tugmasini
+    yangilaydi (yangi bog'langanlar buni handle_contact orqali darhol olishadi).
+
+    Ilgari bu har bir botni ishga tushirishda bajarilardi: 250 ta ota-ona uchun
+    ~500 ta Telegram chaqiruvi, har deployda 429 xatolar to'plami va sekin startup.
+    Endi u faqat menyu tarkibi o'zgarganda bir marta ishlaydi va so'rovlar
+    oralig'ida pauza qiladi.
+    """
+    if await redis_client.get(MENU_SYNC_REDIS_KEY):
+        logger.info("Chat menyulari allaqachon sinxronlangan (versiya %s), o'tkazib yuborildi", MENU_SYNC_VERSION)
+        return
+
+    async with async_session_maker() as db:
+        parent_chat_ids = await list_linked_parent_chat_ids(db)
+        all_chat_ids = await list_linked_chat_ids(db, roles=[Role.PARENT.value, Role.TEACHER.value])
+
+    web_app = MenuButtonWebApp(
+        text="Open", web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app")
+    )
+
+    for chat_id in parent_chat_ids:
         try:
             await bot.set_my_commands(PARENT_COMMANDS, scope=BotCommandScopeChat(chat_id=chat_id))
         except Exception:
             logger.exception("Ota-ona uchun buyruqlar menyusini o'rnatishda xatolik (chat_id=%s)", chat_id)
+        await asyncio.sleep(MENU_SYNC_DELAY_SECONDS)
 
-
-async def _sync_menu_button_label(bot: Bot) -> None:
-    """Har bir bog'langan chat uchun "Open" tugmasi matnini yangilaydi — chunki
-    handle_contact uni chat-darajasida qayd etadi va bu global sozlamani ustidan bosadi."""
-    async with async_session_maker() as db:
-        chat_ids = await list_linked_chat_ids(db, roles=[Role.PARENT.value, Role.TEACHER.value])
-
-    for chat_id in chat_ids:
+    for chat_id in all_chat_ids:
         try:
-            await bot.set_chat_menu_button(
-                chat_id=chat_id,
-                menu_button=MenuButtonWebApp(
-                    text="Open",
-                    web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app"),
-                ),
-            )
+            await bot.set_chat_menu_button(chat_id=chat_id, menu_button=web_app)
         except Exception:
             logger.exception("Menyu tugmasini yangilashda xatolik (chat_id=%s)", chat_id)
+        await asyncio.sleep(MENU_SYNC_DELAY_SECONDS)
+
+    await redis_client.set(MENU_SYNC_REDIS_KEY, "1")
+    logger.info("Chat menyulari sinxronlandi (%s ta chat)", len(all_chat_ids))
+
+
+REMINDER_LAST_RUN_KEY = "bot:reminders:last_run_date"
 
 
 def _seconds_until_next_reminder_run() -> float:
@@ -276,12 +296,37 @@ def _seconds_until_next_reminder_run() -> float:
     return (next_run - now).total_seconds()
 
 
+async def _send_reminders_once() -> None:
+    """Bugungi eslatmalarni yuboradi — agar allaqachon yuborilgan bo'lmasa.
+
+    Oxirgi yuborilgan sana Redis'da saqlanadi. Bu ikki narsani ta'minlaydi:
+    bot bir kunda bir necha marta restart bo'lsa eslatma takrorlanmaydi, va
+    eslatma vaqtidan keyin restart bo'lsa o'sha kun butunlay o'tkazib
+    yuborilmaydi (ilgari shunday bo'lardi — hech qanday xabarsiz).
+    """
+    today = datetime.now(TASHKENT_TZ).date().isoformat()
+    if await redis_client.get(REMINDER_LAST_RUN_KEY) == today:
+        return
+
+    await send_invoice_reminders()
+    await redis_client.set(REMINDER_LAST_RUN_KEY, today)
+    logger.info("Kunlik to'lov eslatmalari yuborildi (%s)", today)
+
+
 async def _run_daily_reminders_loop() -> None:
+    # Ishga tushishda: agar bugungi eslatma vaqti o'tgan bo'lsa-yu, hali
+    # yuborilmagan bo'lsa (masalan, bot 10:00 dan keyin qayta ishga tushgan
+    # bo'lsa) — darhol yuboriladi.
+    if datetime.now(TASHKENT_TZ).hour >= REMINDER_HOUR:
+        try:
+            await _send_reminders_once()
+        except Exception:
+            logger.exception("O'tkazib yuborilgan kunlik eslatmalarni yuborishda xatolik")
+
     while True:
         await asyncio.sleep(_seconds_until_next_reminder_run())
         try:
-            await send_invoice_reminders()
-            logger.info("Kunlik to'lov eslatmalari yuborildi")
+            await _send_reminders_once()
         except Exception:
             logger.exception("Kunlik to'lov eslatmalarini yuborishda xatolik")
 
@@ -311,12 +356,19 @@ async def main() -> None:
     except Exception:
         logger.exception("Global menyu tugmasini o'rnatishda xatolik")
 
-    await _sync_parent_command_menus(bot)
-    await _sync_menu_button_label(bot)
-    asyncio.create_task(_run_daily_reminders_loop())
+    # Vazifalarga havola saqlanadi — aks holda ularni chiqindi yig'uvchi
+    # to'xtatib qo'yishi mumkin.
+    background_tasks = {
+        asyncio.create_task(_sync_chat_menus(bot)),
+        asyncio.create_task(_run_daily_reminders_loop()),
+    }
 
     logger.info("PipooKids Telegram bot ishga tushdi (polling)")
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        for task in background_tasks:
+            task.cancel()
 
 
 if __name__ == "__main__":

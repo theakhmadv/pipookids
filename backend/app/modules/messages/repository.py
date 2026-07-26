@@ -32,6 +32,11 @@ async def create_message(
     return message
 
 
+async def get_message(db: AsyncSession, *, message_id: uuid.UUID) -> Message | None:
+    result = await db.execute(select(Message).where(Message.id == message_id))
+    return result.scalar_one_or_none()
+
+
 async def list_all_for_tenant(
     db: AsyncSession, *, tenant_id: uuid.UUID, limit: int | None = None, offset: int = 0
 ) -> list[Message]:

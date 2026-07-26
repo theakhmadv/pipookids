@@ -1,8 +1,14 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.core.alerts import alert_unhandled_error
+from app.core.database import async_session_maker
+from app.core.telegram import close_telegram_session
 from app.modules.attendance.router import router as attendance_router
 from app.modules.audit.router import router as audit_router
 from app.modules.children.router import router as children_router
@@ -14,7 +20,17 @@ from app.modules.tenants.router import router as tenants_router
 from app.modules.users.router import router as auth_router
 from app.modules.users.router import users_router
 
-app = FastAPI(title="PipooKids API")
+logger = logging.getLogger("pipookids.main")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    yield
+    # Umumiy Telegram sessiyasi jarayon to'xtaganda toza yopiladi.
+    await close_telegram_session()
+
+
+app = FastAPI(title="PipooKids API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,5 +63,17 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 @app.get("/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+async def health() -> JSONResponse:
+    """Monitoring shu endpoint'ga tayanadi, shuning uchun u bazani ham tekshiradi.
+
+    Avval faqat {"status": "ok"} qaytarardi — Postgres o'lgan bo'lsa ham "sog'lom"
+    deb ko'rsatardi va monitor.sh hech qanday ogohlantirish yubormasdi.
+    """
+    try:
+        async with async_session_maker() as db:
+            await db.execute(text("SELECT 1"))
+    except Exception:
+        logger.exception("Health-check: bazaga ulanib bo'lmadi")
+        return JSONResponse(status_code=503, content={"status": "error", "database": "unavailable"})
+
+    return JSONResponse({"status": "ok", "database": "ok"})

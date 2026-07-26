@@ -11,20 +11,22 @@ from app.modules.children.service import (
     remove_child,
     update_child_detail,
 )
-from app.modules.children.repository import is_parent_of_child
+from app.modules.children.repository import is_parent_of_child, list_parents_for_child
 from app.modules.tenants.schemas import TenantCreateRequest
 from app.modules.tenants.service import create_tenant_org
 from tests.conftest import make_user
 
 
 def _child_payload(*, group_id, suffix="1") -> ChildCreate:
+    # PINFIL har bir bola uchun noyob bo'lishi shart (uq_child_tenant_pinfl indeksi),
+    # shuning uchun suffiks PINFIL ichiga ham qo'shiladi.
     return ChildCreate(
         first_name="Bola",
         last_name=f"Familya{suffix}",
         middle_name="Sharif",
         birth_date="2020-01-01",
         birth_certificate_number=f"AB12345{suffix}",
-        pinfl="1" * 14,
+        pinfl=f"{suffix:0>14}"[-14:],
         group_id=group_id,
     )
 
@@ -148,3 +150,42 @@ async def test_link_parent_by_pinfl_shared_across_tenants_does_not_crash(db, ten
 async def test_link_parent_fails_for_unknown_pinfl(db, tenant, child):
     with pytest.raises(ChildrenError):
         await add_parent_link(db, tenant_id=tenant.id, child_id=child.id, parent_pinfl="0" * 14)
+
+
+async def test_linking_same_parent_twice_gives_clear_error(db, tenant, child):
+    """Ilgari takroriy bog'lash ushlanmagan IntegrityError bilan 500 qaytarardi."""
+    pinfl = "7" * 14
+    await make_user(db, tenant_id=tenant.id, role="parent", pinfl=pinfl, phone="998901000221")
+
+    await add_parent_link(db, tenant_id=tenant.id, child_id=child.id, parent_pinfl=pinfl)
+
+    with pytest.raises(ChildrenError, match="allaqachon"):
+        await add_parent_link(db, tenant_id=tenant.id, child_id=child.id, parent_pinfl=pinfl)
+
+
+async def test_link_parent_stores_relation(db, tenant, child):
+    pinfl = "6" * 14
+    parent = await make_user(db, tenant_id=tenant.id, role="parent", pinfl=pinfl, phone="998901000222")
+
+    await add_parent_link(
+        db, tenant_id=tenant.id, child_id=child.id, parent_pinfl=pinfl, relation="father"
+    )
+
+    parents = await list_parents_for_child(db, child_id=child.id)
+    stored = {p.id: relation for p, relation in parents}
+    assert stored[parent.id] == "father"
+
+
+async def test_second_father_link_is_rejected(db, tenant, child):
+    first_pinfl, second_pinfl = "5" * 14, "4" * 14
+    await make_user(db, tenant_id=tenant.id, role="parent", pinfl=first_pinfl, phone="998901000223")
+    await make_user(db, tenant_id=tenant.id, role="parent", pinfl=second_pinfl, phone="998901000224")
+
+    await add_parent_link(
+        db, tenant_id=tenant.id, child_id=child.id, parent_pinfl=first_pinfl, relation="father"
+    )
+
+    with pytest.raises(ChildrenError, match="otasi"):
+        await add_parent_link(
+            db, tenant_id=tenant.id, child_id=child.id, parent_pinfl=second_pinfl, relation="father"
+        )

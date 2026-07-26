@@ -37,7 +37,7 @@ async def _make_group_with_parent(db, tenant, name="Boshqa guruh"):
     return other_group, other_parent
 
 
-async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant, group, admin_user, teacher_user):
+async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant, group, admin_user, teacher_user, background_tasks):
     other_group = await _make_group(db, tenant)
 
     await send_message(
@@ -46,6 +46,7 @@ async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant,
         sender_id=admin_user.id,
         sender_role="tenant_admin",
         payload=MessageCreate(scope="tenant", content="Umumiy elon"),
+        background_tasks=background_tasks,
     )
     await send_message(
         db,
@@ -53,6 +54,7 @@ async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant,
         sender_id=admin_user.id,
         sender_role="tenant_admin",
         payload=MessageCreate(scope="group", content="Ozimning guruhim", target_group_id=group.id),
+        background_tasks=background_tasks,
     )
     await send_message(
         db,
@@ -60,6 +62,7 @@ async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant,
         sender_id=admin_user.id,
         sender_role="tenant_admin",
         payload=MessageCreate(scope="group", content="Boshqa guruh", target_group_id=other_group.id),
+        background_tasks=background_tasks,
     )
 
     messages = await get_messages_for_claims(db, tenant_id=tenant.id, role="teacher", user_id=teacher_user.id)
@@ -70,7 +73,7 @@ async def test_teacher_sees_tenant_and_own_group_but_not_other_group(db, tenant,
     assert "Boshqa guruh" not in contents
 
 
-async def test_teacher_cannot_send_group_message_to_other_group(db, tenant, teacher_user):
+async def test_teacher_cannot_send_group_message_to_other_group(db, tenant, teacher_user, background_tasks):
     other_group = await _make_group(db, tenant)
 
     with pytest.raises(MessageError):
@@ -80,10 +83,11 @@ async def test_teacher_cannot_send_group_message_to_other_group(db, tenant, teac
             sender_id=teacher_user.id,
             sender_role="teacher",
             payload=MessageCreate(scope="group", content="Boshqa guruh", target_group_id=other_group.id),
+            background_tasks=background_tasks,
         )
 
 
-async def test_teacher_cannot_send_tenant_wide_message(db, tenant, teacher_user):
+async def test_teacher_cannot_send_tenant_wide_message(db, tenant, teacher_user, background_tasks):
     with pytest.raises(MessageError):
         await send_message(
             db,
@@ -91,10 +95,11 @@ async def test_teacher_cannot_send_tenant_wide_message(db, tenant, teacher_user)
             sender_id=teacher_user.id,
             sender_role="teacher",
             payload=MessageCreate(scope="tenant", content="Umumiy elon"),
+            background_tasks=background_tasks,
         )
 
 
-async def test_teacher_can_message_own_group_parent_individually(db, tenant, teacher_user, parent_user):
+async def test_teacher_can_message_own_group_parent_individually(db, tenant, teacher_user, parent_user, background_tasks):
     message = await send_message(
         db,
         tenant_id=tenant.id,
@@ -103,11 +108,12 @@ async def test_teacher_can_message_own_group_parent_individually(db, tenant, tea
         payload=MessageCreate(
             scope="individual", content="Shaxsiy xabar", target_parent_phone=f"+{parent_user.phone}"
         ),
+        background_tasks=background_tasks,
     )
     assert message.target_user_id == parent_user.id
 
 
-async def test_teacher_cannot_message_parent_outside_own_group(db, tenant, teacher_user):
+async def test_teacher_cannot_message_parent_outside_own_group(db, tenant, teacher_user, background_tasks):
     _, other_parent = await _make_group_with_parent(db, tenant)
 
     with pytest.raises(MessageError):
@@ -119,11 +125,12 @@ async def test_teacher_cannot_message_parent_outside_own_group(db, tenant, teach
             payload=MessageCreate(
                 scope="individual", content="Shaxsiy xabar", target_parent_phone=f"+{other_parent.phone}"
             ),
+            background_tasks=background_tasks,
         )
 
 
 async def test_teacher_cannot_see_individual_message_to_other_parent(
-    db, tenant, admin_user, teacher_user, parent_user
+    db, tenant, admin_user, teacher_user, parent_user, background_tasks
 ):
     await send_message(
         db,
@@ -133,6 +140,7 @@ async def test_teacher_cannot_see_individual_message_to_other_parent(
         payload=MessageCreate(
             scope="individual", content="Shaxsiy xabar", target_parent_phone=f"+{parent_user.phone}"
         ),
+        background_tasks=background_tasks,
     )
 
     messages = await get_messages_for_claims(db, tenant_id=tenant.id, role="teacher", user_id=teacher_user.id)
@@ -140,7 +148,7 @@ async def test_teacher_cannot_see_individual_message_to_other_parent(
     assert "Shaxsiy xabar" not in contents
 
 
-async def test_admin_sees_all_messages(db, tenant, admin_user):
+async def test_admin_sees_all_messages(db, tenant, admin_user, background_tasks):
     other_group = await _make_group(db, tenant)
     await send_message(
         db,
@@ -148,6 +156,7 @@ async def test_admin_sees_all_messages(db, tenant, admin_user):
         sender_id=admin_user.id,
         sender_role="tenant_admin",
         payload=MessageCreate(scope="group", content="Boshqa guruh", target_group_id=other_group.id),
+        background_tasks=background_tasks,
     )
 
     messages = await get_messages_for_claims(db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id)
@@ -155,7 +164,7 @@ async def test_admin_sees_all_messages(db, tenant, admin_user):
     assert "Boshqa guruh" in contents
 
 
-async def test_messages_list_respects_limit(db, tenant, admin_user):
+async def test_messages_list_respects_limit(db, tenant, admin_user, background_tasks):
     for i in range(3):
         await send_message(
             db,
@@ -163,6 +172,7 @@ async def test_messages_list_respects_limit(db, tenant, admin_user):
             sender_id=admin_user.id,
             sender_role="tenant_admin",
             payload=MessageCreate(scope="tenant", content=f"Xabar {i}"),
+            background_tasks=background_tasks,
         )
 
     limited = await get_messages_for_claims(
@@ -174,7 +184,7 @@ async def test_messages_list_respects_limit(db, tenant, admin_user):
     assert len(all_messages) == 3
 
 
-async def test_sending_too_many_messages_is_throttled(db, tenant, admin_user):
+async def test_sending_too_many_messages_is_throttled(db, tenant, admin_user, background_tasks):
     for i in range(MESSAGE_SEND_LIMIT):
         await send_message(
             db,
@@ -182,6 +192,7 @@ async def test_sending_too_many_messages_is_throttled(db, tenant, admin_user):
             sender_id=admin_user.id,
             sender_role="tenant_admin",
             payload=MessageCreate(scope="tenant", content=f"Xabar {i}"),
+            background_tasks=background_tasks,
         )
 
     with pytest.raises(MessageError, match="Juda ko'p xabar"):
@@ -191,4 +202,5 @@ async def test_sending_too_many_messages_is_throttled(db, tenant, admin_user):
             sender_id=admin_user.id,
             sender_role="tenant_admin",
             payload=MessageCreate(scope="tenant", content="Ortiqcha xabar"),
+            background_tasks=background_tasks,
         )
