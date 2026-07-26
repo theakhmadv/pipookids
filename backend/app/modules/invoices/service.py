@@ -83,6 +83,9 @@ async def add_invoice(
     if child is None:
         raise InvoiceError("Bola topilmadi")
 
+    # Qo'lda yaratilgan invoyslar cheklanmaydi: bir oy ichida bolaga oylik to'lovdan
+    # tashqari ovqat, ekskursiya yoki qo'shimcha mashg'ulot uchun ham invoys
+    # chiqarilishi mumkin.
     invoice = await create_invoice(
         db,
         tenant_id=tenant_id,
@@ -90,6 +93,7 @@ async def add_invoice(
         period=payload.period,
         amount=payload.amount,
         comment=payload.comment,
+        source="manual",
     )
     await create_audit_log(
         db,
@@ -100,7 +104,12 @@ async def add_invoice(
         entity_id=invoice.id,
         details={"child_id": str(payload.child_id), "period": payload.period, "amount": str(payload.amount)},
     )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise InvoiceError("Invoysni saqlab bo'lmadi. Sahifani yangilab, qayta urinib ko'ring.") from exc
+
     background_tasks.add_task(notify_invoice_created_background, invoice_id=invoice.id)
     return invoice
 
@@ -117,11 +126,15 @@ async def generate_monthly_invoices(
     # to'lov talabi yuborilmasligi kerak.
     children = await list_children(db, tenant_id=tenant_id, group_id=payload.group_id, is_active=True)
 
-    # Shu davr uchun allaqachon invoysi bor bolalar o'tkazib yuboriladi — generatsiya
-    # ikki marta ishga tushirilsa ham dublikat yaratilmaydi. Bazadagi qisman unique
-    # indeks buni oxirgi himoya sifatida ham kafolatlaydi.
+    # Shu davr uchun allaqachon generatsiya qilingan bolalar o'tkazib yuboriladi —
+    # generatsiya ikki marta ishga tushirilsa ham dublikat yaratilmaydi. Qo'lda
+    # yaratilgan invoyslar bunga to'sqinlik qilmaydi: ular alohida xarajatlar uchun
+    # bo'lib, oylik to'lovni almashtirmaydi. Bazadagi qisman unique indeks buni
+    # oxirgi himoya sifatida ham kafolatlaydi.
     existing = await list_invoices(db, tenant_id=tenant_id, period=payload.period)
-    already_invoiced = {inv.child_id for inv in existing if inv.status != "cancelled"}
+    already_invoiced = {
+        inv.child_id for inv in existing if inv.status != "cancelled" and inv.source == "bulk"
+    }
 
     created: list[Invoice] = []
     for child in children:
@@ -134,6 +147,7 @@ async def generate_monthly_invoices(
             period=payload.period,
             amount=payload.amount,
             comment=payload.comment,
+            source="bulk",
         )
         created.append(invoice)
 

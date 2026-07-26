@@ -27,6 +27,16 @@ import {
 
 type StatusTab = "pending" | "pending_confirmation" | "paid" | "cancelled";
 
+// "Barcha oylar" tanlanganda bir necha yillik invoyslar kelishi mumkin. Chegara
+// backend'dagi maksimum bilan bir xil — unga yetib qolinsa foydalanuvchiga
+// davr bo'yicha filtrlash taklif qilinadi.
+const INVOICE_FETCH_LIMIT = 3000;
+
+const SOURCE_LABELS: Record<string, string> = {
+  bulk: "Oylik",
+  manual: "Qo'shimcha",
+};
+
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
   pending_confirmation: "Tasdiqlanishi kutilmoqda",
@@ -87,7 +97,9 @@ export default function InvoicesPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Bo'sh qiymat — "Barcha oylar"
   const [period, setPeriod] = useState(currentPeriod());
+  const [truncated, setTruncated] = useState(false);
   const [groupId, setGroupId] = useState("");
   const [childQuery, setChildQuery] = useState("");
   const [activeTab, setActiveTab] = useState<StatusTab>("pending");
@@ -140,12 +152,20 @@ export default function InvoicesPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const tasks: Promise<unknown>[] = [listInvoices(token, { period }), listChildren(token, { limit: 500 })];
+      // period bo'sh bo'lsa — barcha oylar. Bunda ancha ko'p qator kelishi mumkin
+      // (150 bola × 12 oy ≈ 1800), shuning uchun chegara baland olinadi va unga
+      // yetib qolinsa foydalanuvchi ogohlantiriladi.
+      const tasks: Promise<unknown>[] = [
+        listInvoices(token, { period: period || undefined, limit: INVOICE_FETCH_LIMIT }),
+        listChildren(token, { limit: 500 }),
+      ];
       if (isAdmin) {
         tasks.push(listGroups(token));
       }
       const results = await Promise.all(tasks);
-      setInvoices(results[0] as InvoiceOut[]);
+      const loaded = results[0] as InvoiceOut[];
+      setInvoices(loaded);
+      setTruncated(loaded.length >= INVOICE_FETCH_LIMIT);
       setChildren(results[1] as ChildOut[]);
       if (isAdmin) {
         setGroups(results[2] as GroupOut[]);
@@ -173,7 +193,8 @@ export default function InvoicesPage() {
   const periodInvoices = useMemo(() => {
     const q = childQuery.trim().toLowerCase();
     return invoices.filter((inv) => {
-      if (inv.period !== period) return false;
+      // period bo'sh — barcha oylar ko'rsatiladi
+      if (period && inv.period !== period) return false;
       const child = childMap.get(inv.child_id);
       if (isAdmin && groupId && child?.group_id !== groupId) return false;
       if (q) {
@@ -204,7 +225,12 @@ export default function InvoicesPage() {
   const detailInvoices = useMemo(() => {
     return periodInvoices
       .filter((inv) => inv.status === activeTab)
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      .sort((a, b) => {
+        // Barcha oylar ko'rinishida avval davr bo'yicha guruhlanadi (yangisi tepada),
+        // davr ichida esa yaratilish vaqti bo'yicha.
+        if (a.period !== b.period) return a.period < b.period ? 1 : -1;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      });
   }, [periodInvoices, activeTab]);
 
   async function openDetail(invoiceId: string) {
@@ -488,9 +514,22 @@ export default function InvoicesPage() {
         <input
           type="month"
           value={period}
+          disabled={period === ""}
           onChange={(e) => setPeriod(e.target.value)}
-          className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          className="min-w-0 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
         />
+        <button
+          type="button"
+          onClick={() => setPeriod(period === "" ? currentPeriod() : "")}
+          aria-pressed={period === ""}
+          className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+            period === ""
+              ? "border-[var(--color-brand-border)] bg-[var(--color-brand)] text-white"
+              : "border-[var(--color-panel-border)] text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+          }`}
+        >
+          Barcha oylar
+        </button>
         {isAdmin && (
           <select
             value={groupId}
@@ -542,14 +581,22 @@ export default function InvoicesPage() {
         })}
       </div>
 
+      {truncated && (
+        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+          Invoyslar soni ko&apos;rsatish chegarasiga yetdi — eng yangi {INVOICE_FETCH_LIMIT} tasi
+          ko&apos;rsatilmoqda. To&apos;liq ro&apos;yxat uchun davr bo&apos;yicha filtrlang.
+        </p>
+      )}
+
       <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[720px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <th className="px-4 py-2 font-normal">№</th>
                 <th className="px-4 py-2 font-normal">Bola</th>
                 <th className="px-4 py-2 font-normal">Davr</th>
+                <th className="px-4 py-2 font-normal">Turi</th>
                 <th className="px-4 py-2 font-normal">Summa</th>
                 <th className="px-4 py-2 font-normal">Yaratilgan</th>
                 <th className="px-4 py-2 font-normal">Amal</th>
@@ -566,6 +613,17 @@ export default function InvoicesPage() {
                   </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{childName(inv.child_id)}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{inv.period}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-xs ${
+                        inv.source === "bulk"
+                          ? "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                          : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400"
+                      }`}
+                    >
+                      {SOURCE_LABELS[inv.source] ?? inv.source}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
                   <td className="px-4 py-3 text-[var(--color-muted)]">{formatDate(inv.created_at)}</td>
                   <td className="px-4 py-3">
@@ -575,7 +633,7 @@ export default function InvoicesPage() {
               ))}
               {detailInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                  <td colSpan={7} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Bu holatda invoys yo&apos;q
                   </td>
                 </tr>

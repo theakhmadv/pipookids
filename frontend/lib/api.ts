@@ -547,6 +547,8 @@ export interface InvoiceOut {
   period: string;
   amount: string;
   status: string;
+  /** "bulk" — oylik generatsiya, "manual" — qo'lda qo'shilgan qo'shimcha xarajat */
+  source: string;
   comment: string | null;
   cancel_comment: string | null;
   created_at: string;
