@@ -1,0 +1,239 @@
+#!/bin/bash
+# Yangi bog'cha uchun barcha sozlamalarni tayyorlaydi.
+#
+# Sizdan bog'cha ma'lumotlarini so'raydi, sirlarni o'zi yaratadi va serverga
+# joylaydi. Qo'lda .env yozish yoki parol o'ylab topish kerak emas.
+#
+# Oldindan tayyor bo'lishi kerak (skript boshlanishida ro'yxat ko'rsatiladi):
+#   - Hetzner serveri (Ubuntu 22.04), IP manzili
+#   - Domen, DNS serverning IP siga yo'naltirilgan
+#   - Payme kassasi (Kassa ID + kalit)
+#   - Telegram bot tokeni (@BotFather)
+#   - Resend API kaliti
+#
+# Ishga tushirish (loyiha papkasidan):
+#   ./deploy/new-customer.sh
+
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_DIR"
+
+bold() { printf "\033[1m%s\033[0m\n" "$1"; }
+ask() {
+  local prompt="$1" var="$2" value=""
+  while [ -z "$value" ]; do
+    read -r -p "  $prompt: " value
+    [ -z "$value" ] && echo "     (bo'sh qoldirib bo'lmaydi)"
+  done
+  printf -v "$var" '%s' "$value"
+}
+
+echo
+bold "═══ Yangi bog'cha ochish ═══"
+echo
+echo "Boshlashdan oldin quyidagilar tayyor bo'lishi kerak:"
+echo "  1. Hetzner serveri (CPX22, Ubuntu 22.04) — IP manzili"
+echo "  2. Domen olingan va DNS serverning IP siga yo'naltirilgan"
+echo "  3. merchant.payme.uz da kassa — Kassa ID va kaliti"
+echo "  4. @BotFather da yangi bot — tokeni"
+echo "  5. Resend'da domen qo'shilgan"
+echo
+read -r -p "Hammasi tayyormi? [ha/yo'q] " ready
+[ "$ready" = "ha" ] || { echo "Tayyor bo'lgach qaytadan ishga tushiring."; exit 0; }
+
+echo
+bold "── Bog'cha ma'lumotlari ──"
+ask "Qisqa nom (fayl nomi uchun, masalan: quyoshcha)" SLUG
+ask "Brend nomi (ilovada ko'rinadi, masalan: Quyoshcha)" BRAND
+ask "Domen (masalan: quyoshcha.uz)" DOMAIN
+ask "Server IP" SERVER_IP
+ask "Admin emaili" ADMIN_EMAIL
+
+echo
+bold "── Payme ──"
+ask "Kassa ID (merchant id)" PAYME_ID
+ask "Kassa kaliti" PAYME_KEY
+
+echo
+bold "── Telegram ──"
+ask "Bot tokeni" BOT_TOKEN
+ask "Bot username (@ siz)" BOT_USERNAME
+
+echo
+bold "── Email va ogohlantirish ──"
+ask "Resend API kaliti" RESEND_KEY
+ask "Sizning Telegram chat ID (xatolar shu yerga keladi)" ALERT_CHAT
+
+# Sirlar qo'lda o'ylab topilmaydi — har mijozda boshqacha bo'lishi shart
+JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+PG_PASSWORD=$(openssl rand -base64 24 | tr -d '\n/+=')
+BACKUP_PASS=$(openssl rand -base64 32 | tr -d '\n')
+ADMIN_PASSWORD=$(openssl rand -base64 12 | tr -d '\n/+=')
+
+OUT_DIR="${PROJECT_DIR}/deploy/customers/${SLUG}"
+mkdir -p "$OUT_DIR"
+
+cat > "${OUT_DIR}/backend.env" <<EOF
+ENVIRONMENT=production
+BRAND_NAME=${BRAND}
+
+DATABASE_URL=postgresql+asyncpg://pipookids:${PG_PASSWORD}@postgres:5432/pipookids
+REDIS_URL=redis://redis:6379/0
+
+JWT_SECRET_KEY=${JWT_SECRET}
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=30
+
+FRONTEND_BASE_URL=https://${DOMAIN}
+CORS_ORIGINS=https://${DOMAIN}
+
+TELEGRAM_BOT_TOKEN=${BOT_TOKEN}
+TELEGRAM_BOT_USERNAME=${BOT_USERNAME}
+
+PAYME_MERCHANT_ID=${PAYME_ID}
+PAYME_KEY=${PAYME_KEY}
+PAYME_CHECKOUT_BASE_URL=https://checkout.paycom.uz
+
+ADMIN_ALERT_CHAT_ID=${ALERT_CHAT}
+RESEND_API_KEY=${RESEND_KEY}
+EMAIL_FROM_ADDRESS=${BRAND} <noreply@${DOMAIN}>
+EOF
+
+cat > "${OUT_DIR}/root.env" <<EOF
+POSTGRES_PASSWORD=${PG_PASSWORD}
+NEXT_PUBLIC_API_URL=https://${DOMAIN}/api
+BRAND_NAME=${BRAND}
+BACKUP_PASSPHRASE=${BACKUP_PASS}
+EOF
+
+cat > "${PROJECT_DIR}/deploy/targets/${SLUG}.conf" <<EOF
+# ${BRAND} — ${DOMAIN}
+SERVER="root@${SERVER_IP}"
+DOMAIN="${DOMAIN}"
+SSH_KEY="\$HOME/.ssh/pipookids_hetzner"
+REMOTE_DIR="/opt/pipookids"
+EOF
+
+cat > "${OUT_DIR}/nginx.conf" <<EOF
+server {
+    server_name ${DOMAIN};
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000/;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+}
+EOF
+
+cat > "${OUT_DIR}/TOPSHIRISH.md" <<EOF
+# ${BRAND} — kirish ma'lumotlari
+
+Domen: https://${DOMAIN}
+Telegram bot: @${BOT_USERNAME}
+
+## Admin hisobi
+
+Email : ${ADMIN_EMAIL}
+Parol : ${ADMIN_PASSWORD}
+
+Birinchi kirishdan keyin parolni o'zgartirishni tavsiya qiling.
+
+## Payme webhook
+
+Payme kabinetiga quyidagi manzilni kiriting:
+
+    https://${DOMAIN}/api/payme/webhook
+
+## Ota-onalar uchun
+
+Ota-ona botga o'tadi (@${BOT_USERNAME}), /start bosadi va telefon raqamini
+yuboradi. Shundan keyin to'lov xabarlari va kirish kodlari shu yerga keladi.
+
+---
+⚠️ SIZ UCHUN — mijozga bermang:
+
+Zaxira paroli: ${BACKUP_PASS}
+(kechasi Telegram'ga keladigan shifrlangan zaxiralarni ochish uchun)
+EOF
+
+chmod 600 "${OUT_DIR}"/*.env "${OUT_DIR}/TOPSHIRISH.md"
+
+echo
+bold "── Sozlamalar tayyorlandi ──"
+echo "  ${OUT_DIR}/"
+echo "    backend.env      → serverdagi /opt/pipookids/backend/.env"
+echo "    root.env         → serverdagi /opt/pipookids/.env"
+echo "    nginx.conf       → serverdagi /etc/nginx/sites-available/${DOMAIN}"
+echo "    TOPSHIRISH.md    → mijozga beriladigan ma'lumotlar"
+echo "  deploy/targets/${SLUG}.conf"
+echo
+read -r -p "Serverni hozir sozlaymizmi? [ha/yo'q] " do_setup
+[ "$do_setup" = "ha" ] || {
+  echo
+  echo "Keyinroq: ./deploy/new-customer.sh o'rniga qo'lda —"
+  echo "  docs/yangi-bogcha-ochish.md ga qarang"
+  exit 0
+}
+
+SSH_KEY="$HOME/.ssh/pipookids_hetzner"
+SERVER="root@${SERVER_IP}"
+
+echo
+bold "── Serverda dasturlar o'rnatilmoqda ──"
+ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$SERVER" \
+  "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+   docker.io docker-compose-plugin nginx certbot python3-certbot-nginx gnupg >/dev/null && \
+   mkdir -p /opt/pipookids/backend"
+
+bold "── Sozlamalar joylanmoqda ──"
+scp -i "$SSH_KEY" -q "${OUT_DIR}/backend.env" "${SERVER}:/opt/pipookids/backend/.env"
+scp -i "$SSH_KEY" -q "${OUT_DIR}/root.env" "${SERVER}:/opt/pipookids/.env"
+scp -i "$SSH_KEY" -q "${OUT_DIR}/nginx.conf" "${SERVER}:/etc/nginx/sites-available/${DOMAIN}"
+ssh -i "$SSH_KEY" "$SERVER" \
+  "ln -sf /etc/nginx/sites-available/${DOMAIN} /etc/nginx/sites-enabled/${DOMAIN} && \
+   rm -f /etc/nginx/sites-enabled/default && nginx -t -q && systemctl reload nginx"
+
+bold "── SSL sertifikati ──"
+ssh -i "$SSH_KEY" "$SERVER" \
+  "certbot --nginx -d ${DOMAIN} --non-interactive --agree-tos -m ${ADMIN_EMAIL} --redirect" \
+  || echo "  ⚠️ SSL o'rnatilmadi — DNS hali yo'naltirilmagan bo'lishi mumkin. Keyinroq qo'lda: certbot --nginx -d ${DOMAIN}"
+
+bold "── Kod yuborilmoqda va ishga tushirilmoqda ──"
+"${PROJECT_DIR}/deploy/push.sh" "$SLUG"
+
+bold "── Admin hisobi yaratilmoqda ──"
+ssh -i "$SSH_KEY" "$SERVER" \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml exec -T backend \
+   python -m app.create_superadmin --email '${ADMIN_EMAIL}' --password '${ADMIN_PASSWORD}' \
+   --first-name Admin --last-name '${BRAND}'"
+
+bold "── Cron sozlanmoqda ──"
+ssh -i "$SSH_KEY" "$SERVER" \
+  "(crontab -l 2>/dev/null | grep -v pipookids; \
+    echo '0 3 * * * /opt/pipookids/deploy/backup.sh >> /var/log/pipookids-backup.log 2>&1'; \
+    echo '*/5 * * * * /opt/pipookids/deploy/monitor.sh >> /var/log/pipookids-monitor.log 2>&1') | crontab -"
+
+echo
+bold "═══ Tayyor ═══"
+echo
+echo "  Sayt   : https://${DOMAIN}"
+echo "  Bot    : @${BOT_USERNAME}"
+echo "  Holat  : \$(curl -s https://${DOMAIN}/api/health 2>/dev/null || echo 'tekshirib ko'\''ring')"
+echo
+echo "  Mijozga beriladigan ma'lumotlar: ${OUT_DIR}/TOPSHIRISH.md"
+echo
+echo "  Qolgan bitta ish — Payme kabinetiga webhook manzilini kiriting:"
+echo "    https://${DOMAIN}/api/payme/webhook"
+echo

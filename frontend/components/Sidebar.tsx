@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logout } from "@/lib/api";
 import { clearTokens, getAccessToken } from "@/lib/auth";
+import { BRAND_NAME } from "@/lib/brand";
 
 const LINKS = [
   { href: "/dashboard", label: "Bosh sahifa", icon: LayoutGrid, roles: null },
@@ -52,7 +53,7 @@ function SidebarContent({ active, role, onNavigate }: { active?: string; role?: 
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 p-6">
         <GraduationCap className="size-8 shrink-0 text-black dark:text-white" strokeWidth={1.75} />
-        <p className="text-2xl font-bold text-black dark:text-white">PipooKids</p>
+        <p className="text-2xl font-bold text-black dark:text-white">{BRAND_NAME}</p>
       </div>
 
       <div className="h-px w-full bg-[var(--color-panel-border)] dark:bg-zinc-800" />
@@ -119,7 +120,7 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
       <div className="flex items-center justify-between border-b border-[var(--color-panel-border)] bg-white px-4 py-3 lg:hidden dark:border-zinc-800 dark:bg-zinc-950">
         <div className="flex items-center gap-2">
           <GraduationCap className="size-6 text-black dark:text-white" strokeWidth={1.75} />
-          <p className="text-lg font-bold text-black dark:text-white">PipooKids</p>
+          <p className="text-lg font-bold text-black dark:text-white">{BRAND_NAME}</p>
         </div>
         <button
           onClick={() => setMobileOpen(true)}

@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
 
+    # Bog'chaning nomi — Telegram xabarlari, emaillar va xato ogohlantirishlarida
+    # ishlatiladi. Har bog'cha o'z nomi bilan sotiladi.
+    brand_name: str = "PipooKids"
+
     telegram_bot_token: str = ""
     telegram_bot_username: str = ""
     frontend_base_url: str = "https://pipookids.com"
@@ -39,7 +43,7 @@ class Settings(BaseSettings):
     admin_alert_chat_id: str = ""
 
     resend_api_key: str = ""
-    email_from_address: str = "PipooKids <onboarding@resend.dev>"
+    email_from_address: str = "PipooKids <onboarding@resend.dev>"  # brend domeniga moslang
 
     @field_validator("jwt_secret_key")
     @classmethod

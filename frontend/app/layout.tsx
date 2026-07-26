@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Nunito } from "next/font/google";
 import "./globals.css";
+import { BRAND_NAME } from "@/lib/brand";
 
 const nunito = Nunito({
   variable: "--font-nunito",
@@ -14,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PipooKids",
+  title: BRAND_NAME,
   description: "Ko'p bog'cha uchun boshqaruv platformasi",
 };
 

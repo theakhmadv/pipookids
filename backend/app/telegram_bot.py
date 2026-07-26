@@ -111,7 +111,7 @@ async def _require_linked_parent(message: Message):
 
 async def handle_start(message: Message) -> None:
     await message.answer(
-        "Salom! PipooKids hisobingizni ushbu Telegram bilan bog'lash uchun "
+        f"Salom! {settings.brand_name} hisobingizni ushbu Telegram bilan bog'lash uchun "
         "telefon raqamingizni yuboring. Kirish kodlari shu yerga keladi.",
         reply_markup=CONTACT_KEYBOARD,
     )
@@ -541,7 +541,7 @@ async def main() -> None:
         asyncio.create_task(_run_daily_reminders_loop()),
     }
 
-    logger.info("PipooKids Telegram bot ishga tushdi (polling)")
+    logger.info("%s Telegram bot ishga tushdi (polling)", settings.brand_name)
     try:
         await dp.start_polling(bot)
     finally:
