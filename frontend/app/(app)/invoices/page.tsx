@@ -25,7 +25,14 @@ import {
   updateInvoiceAmount,
 } from "@/lib/api";
 
-type StatusTab = "pending" | "partially_paid" | "pending_confirmation" | "paid" | "cancelled";
+// Qisman to'langan invoyslar alohida tabda emas, "Kutilmoqda" ichida turadi —
+// admin uchun ular hali ham yig'ilishi kerak bo'lgan qarz.
+type StatusTab = "pending" | "pending_confirmation" | "paid" | "cancelled";
+
+/** Invoys "Kutilmoqda" tabiga tegishlimi (qisman to'langanlar ham shu yerda). */
+function isPendingTab(status: string): boolean {
+  return status === "pending" || status === "partially_paid";
+}
 
 // "Barcha oylar" tanlanganda bir necha yillik invoyslar kelishi mumkin. Chegara
 // backend'dagi maksimum bilan bir xil — unga yetib qolinsa foydalanuvchiga
@@ -59,11 +66,10 @@ const METHOD_LABELS: Record<string, string> = {
   bank_transfer: "Bank o'tkazmasi",
 };
 
-const TAB_ORDER: StatusTab[] = ["pending", "partially_paid", "pending_confirmation", "paid", "cancelled"];
+const TAB_ORDER: StatusTab[] = ["pending", "pending_confirmation", "paid", "cancelled"];
 
 const TAB_STYLES: Record<StatusTab, { active: string; dot: string }> = {
   pending: { active: "border-amber-500 bg-amber-50 dark:bg-amber-950", dot: "bg-amber-500" },
-  partially_paid: { active: "border-orange-500 bg-orange-50 dark:bg-orange-950", dot: "bg-orange-500" },
   pending_confirmation: { active: "border-sky-500 bg-sky-50 dark:bg-sky-950", dot: "bg-sky-500" },
   paid: { active: "border-emerald-500 bg-emerald-50 dark:bg-emerald-950", dot: "bg-emerald-500" },
   cancelled: { active: "border-zinc-400 bg-zinc-100 dark:bg-zinc-800", dot: "bg-zinc-400" },
@@ -228,20 +234,18 @@ export default function InvoicesPage() {
   const tabTotals = useMemo(() => {
     const totals: Record<StatusTab, { amount: number; count: number }> = {
       pending: { amount: 0, count: 0 },
-      partially_paid: { amount: 0, count: 0 },
       pending_confirmation: { amount: 0, count: 0 },
       paid: { amount: 0, count: 0 },
       cancelled: { amount: 0, count: 0 },
     };
     for (const inv of periodInvoices) {
-      const bucket = totals[inv.status as StatusTab];
+      const tab: StatusTab = isPendingTab(inv.status) ? "pending" : (inv.status as StatusTab);
+      const bucket = totals[tab];
       if (!bucket) continue;
-      // To'lanmagan holatlarda qolgan qarz ko'rsatiladi — admin qancha pul
-      // yig'ilishi kerakligini bilishi kerak, invoyslarning umumiy qiymatini emas.
-      bucket.amount +=
-        inv.status === "pending" || inv.status === "partially_paid"
-          ? remainingOf(inv)
-          : Number(inv.amount);
+      // "Kutilmoqda"da qolgan qarz ko'rsatiladi — admin qancha pul yig'ilishi
+      // kerakligini bilishi kerak, invoyslarning umumiy qiymatini emas. Qisman
+      // to'langan invoysdan faqat to'lanmagan qismi hisobga kiradi.
+      bucket.amount += tab === "pending" ? remainingOf(inv) : Number(inv.amount);
       bucket.count += 1;
     }
     return totals;
@@ -249,7 +253,7 @@ export default function InvoicesPage() {
 
   const detailInvoices = useMemo(() => {
     return periodInvoices
-      .filter((inv) => inv.status === activeTab)
+      .filter((inv) => (activeTab === "pending" ? isPendingTab(inv.status) : inv.status === activeTab))
       .sort((a, b) => {
         // Barcha oylar ko'rinishida avval davr bo'yicha guruhlanadi (yangisi tepada),
         // davr ichida esa yaratilish vaqti bo'yicha.
