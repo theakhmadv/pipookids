@@ -231,7 +231,7 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
         )
         sent = await send_email(
             user.email,
-            "PipooKids tasdiqlash kodi",
+            f"{settings.brand_name} tasdiqlash kodi",
             f"<p>Tizimga kirish uchun tasdiqlash kodingiz:</p><h2>{code}</h2>"
             f"<p>Kod {LOGIN_OTP_EXPIRE_MINUTES} daqiqa amal qiladi.</p>",
         )
@@ -338,7 +338,7 @@ async def request_password_reset(db: AsyncSession, *, email: str) -> None:
     reset_url = f"{settings.frontend_base_url}/reset-password?token={token}"
     await send_email(
         user.email,
-        "PipooKids: parolni tiklash",
+        f"{settings.brand_name}: parolni tiklash",
         "<p>Parolni tiklash uchun quyidagi havolaga o'ting:</p>"
         f'<p><a href="{reset_url}">{reset_url}</a></p>'
         f"<p>Havola {PASSWORD_RESET_EXPIRE_MINUTES} daqiqa amal qiladi. "
@@ -394,7 +394,7 @@ async def request_otp(db: AsyncSession, *, phone: str) -> None:
     code = f"{secrets.randbelow(1_000_000):06d}"
     await redis_client.set(f"{OTP_KEY_PREFIX}{normalized}", code, ex=settings.otp_expire_minutes * 60)
 
-    sent = await send_telegram_message(user.telegram_chat_id, f"PipooKids tasdiqlash kodi: {code}")
+    sent = await send_telegram_message(user.telegram_chat_id, f"{settings.brand_name} tasdiqlash kodi: {code}")
     if not sent:
         raise AuthError("Kodni Telegram orqali yuborib bo'lmadi. Botni bloklamaganingizga ishonch hosil qiling.")
 
@@ -434,7 +434,7 @@ async def authenticate_telegram_webapp(db: AsyncSession, *, init_data: str) -> d
     user = await get_by_telegram_chat_id(db, str(telegram_user["id"]))
     if user is None or not user.is_active or user.role not in PHONE_LOGIN_ROLES:
         raise AuthError(
-            "Bu Telegram hisobi PipooKids'ga ulanmagan. Avval botga /start bosib, "
+            f"Bu Telegram hisobi {settings.brand_name}'ga ulanmagan. Avval botga /start bosib, "
             "telefon raqamingizni yuboring."
         )
 

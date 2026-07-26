@@ -29,7 +29,7 @@ async def alert_unhandled_error(request: Request, exc: Exception) -> None:
         return
 
     text = (
-        "🔴 PipooKids backend xatosi\n"
+        f"🔴 {settings.brand_name} backend xatosi\n"
         f"Yo'l: {request.method} {request.url.path}\n"
         f"Xato turi: {type(exc).__name__}\n"
         f"Xabar: {str(exc)[:300]}\n"

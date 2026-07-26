@@ -32,7 +32,7 @@ async def lifespan(_: FastAPI):
     await close_telegram_session()
 
 
-app = FastAPI(title="PipooKids API", lifespan=lifespan)
+app = FastAPI(title=f"{settings.brand_name} API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

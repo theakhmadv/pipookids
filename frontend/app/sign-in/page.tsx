@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { PhoneInput } from "@/components/PhoneInput";
 import { ApiError, getTelegramBotUsername, login, requestOtp, verifyLoginCode, verifyOtp } from "@/lib/api";
 import { storeTokens } from "@/lib/auth";
+import { BRAND_NAME } from "@/lib/brand";
 
 type Mode = "phone" | "admin";
 
@@ -110,7 +111,7 @@ export default function SignInPage() {
       <div className="animate-page-in w-full max-w-sm rounded-2xl border border-[var(--color-panel-border)] bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
         <div className="flex items-center gap-3">
           <GraduationCap className="size-8 shrink-0 text-black dark:text-white" strokeWidth={1.75} />
-          <h1 className="text-2xl font-bold text-black dark:text-white">PipooKids</h1>
+          <h1 className="text-2xl font-bold text-black dark:text-white">{BRAND_NAME}</h1>
         </div>
         <p className="mt-1 text-sm text-[var(--color-muted)]">Tizimga kirish</p>
 
