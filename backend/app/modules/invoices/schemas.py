@@ -32,6 +32,8 @@ class RecordManualPaymentRequest(BaseModel):
     method: Literal["cash", "bank_transfer"]
     note: str | None = None
     paid_date: date | None = None
+    # Ko'rsatilmasa — qolgan qarzning hammasi to'langan deb hisoblanadi.
+    amount: Decimal | None = Field(default=None, gt=0)
 
 
 class RejectPaymentRequest(BaseModel):
@@ -43,6 +45,8 @@ class InvoiceOut(BaseModel):
     child_id: uuid.UUID
     period: str
     amount: Decimal
+    # Tasdiqlangan to'lovlar yig'indisi; qoldiq = amount - paid_amount
+    paid_amount: Decimal
     status: str
     # "bulk" — oylik generatsiya, "manual" — qo'lda qo'shilgan qo'shimcha xarajat
     source: str
@@ -52,10 +56,16 @@ class InvoiceOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @property
+    def remaining_amount(self) -> Decimal:
+        return self.amount - self.paid_amount
+
 
 class PaymentOut(BaseModel):
     id: uuid.UUID
     invoice_id: uuid.UUID
+    # Aynan shu to'lovda to'langan summa
+    amount: Decimal
     gateway: str
     external_id: str | None
     status: str

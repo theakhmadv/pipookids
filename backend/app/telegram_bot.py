@@ -68,6 +68,7 @@ PARENT_COMMANDS = [
 
 INVOICE_STATUS_LABELS = {
     "pending": "To'lanmagan",
+    "partially_paid": "Qisman to'langan",
     "pending_confirmation": "Tasdiqlanishi kutilmoqda",
 }
 
@@ -167,21 +168,41 @@ async def handle_invoices_command(message: Message) -> None:
     for invoice in pending:
         child = children_by_id.get(invoice.child_id)
         child_name = f"{child.first_name} {child.last_name}" if child else ""
-        text = (
-            f"🧾 {child_name}\n"
-            f"📅 Davr: {invoice.period}\n"
-            f"💰 Summa: {_format_som(invoice.amount)}\n"
-            f"Holat: {INVOICE_STATUS_LABELS[invoice.status]}"
-        )
+        remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
+
+        lines = [f"🧾 {child_name}", f"📅 Davr: {invoice.period}"]
+        if Decimal(invoice.paid_amount) > 0:
+            lines.append(f"💰 Jami: {_format_som(invoice.amount)}")
+            lines.append(f"✅ To'langan: {_format_som(invoice.paid_amount)}")
+            lines.append(f"📌 Qolgan qarz: {_format_som(remaining)}")
+        else:
+            lines.append(f"💰 Summa: {_format_som(invoice.amount)}")
+        lines.append(f"Holat: {INVOICE_STATUS_LABELS[invoice.status]}")
 
         reply_markup = None
-        if invoice.status == "pending" and settings.payme_merchant_id:
-            url = build_checkout_url(invoice_id=invoice.id, amount=invoice.amount)
-            reply_markup = InlineKeyboardMarkup(
-                inline_keyboard=[[InlineKeyboardButton(text="💳 To'lash", url=url)]]
-            )
+        if invoice.status in ("pending", "partially_paid") and settings.payme_merchant_id:
+            # "To'lash" qolgan qarzni to'liq yopadi. Bo'lib to'lash uchun summa
+            # kiritish kerak — buni inline tugma qila olmaydi, shuning uchun
+            # ota-ona ilovaga o'tadi ("Open" tugmasi orqali).
+            buttons = [
+                [
+                    InlineKeyboardButton(
+                        text="💳 To'lash",
+                        url=build_checkout_url(invoice_id=invoice.id, amount=remaining),
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="✂️ Bo'lib to'lash",
+                        web_app=WebAppInfo(
+                            url=f"{settings.frontend_base_url}/telegram-app?invoice={invoice.id}"
+                        ),
+                    )
+                ],
+            ]
+            reply_markup = InlineKeyboardMarkup(inline_keyboard=buttons)
 
-        await message.answer(text, reply_markup=reply_markup)
+        await message.answer("\n".join(lines), reply_markup=reply_markup)
 
 
 async def handle_attendance_command(message: Message) -> None:

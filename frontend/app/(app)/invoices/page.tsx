@@ -25,7 +25,7 @@ import {
   updateInvoiceAmount,
 } from "@/lib/api";
 
-type StatusTab = "pending" | "pending_confirmation" | "paid" | "cancelled";
+type StatusTab = "pending" | "partially_paid" | "pending_confirmation" | "paid" | "cancelled";
 
 // "Barcha oylar" tanlanganda bir necha yillik invoyslar kelishi mumkin. Chegara
 // backend'dagi maksimum bilan bir xil — unga yetib qolinsa foydalanuvchiga
@@ -39,9 +39,18 @@ const SOURCE_LABELS: Record<string, string> = {
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
+  partially_paid: "Qisman to'langan",
   pending_confirmation: "Tasdiqlanishi kutilmoqda",
   paid: "To'langan",
   cancelled: "Bekor qilingan",
+};
+
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  paid: "Qabul qilindi",
+  pending: "Kutilmoqda",
+  pending_review: "Tasdiqlanishi kutilmoqda",
+  rejected: "Rad etildi",
+  cancelled: "Bekor qilindi",
 };
 
 const METHOD_LABELS: Record<string, string> = {
@@ -50,14 +59,20 @@ const METHOD_LABELS: Record<string, string> = {
   bank_transfer: "Bank o'tkazmasi",
 };
 
-const TAB_ORDER: StatusTab[] = ["pending", "pending_confirmation", "paid", "cancelled"];
+const TAB_ORDER: StatusTab[] = ["pending", "partially_paid", "pending_confirmation", "paid", "cancelled"];
 
 const TAB_STYLES: Record<StatusTab, { active: string; dot: string }> = {
   pending: { active: "border-amber-500 bg-amber-50 dark:bg-amber-950", dot: "bg-amber-500" },
+  partially_paid: { active: "border-orange-500 bg-orange-50 dark:bg-orange-950", dot: "bg-orange-500" },
   pending_confirmation: { active: "border-sky-500 bg-sky-50 dark:bg-sky-950", dot: "bg-sky-500" },
   paid: { active: "border-emerald-500 bg-emerald-50 dark:bg-emerald-950", dot: "bg-emerald-500" },
   cancelled: { active: "border-zinc-400 bg-zinc-100 dark:bg-zinc-800", dot: "bg-zinc-400" },
 };
+
+/** Invoys bo'yicha to'lanishi qolgan summa. */
+function remainingOf(inv: { amount: string; paid_amount: string }): number {
+  return Number(inv.amount) - Number(inv.paid_amount);
+}
 
 function currentPeriod(): string {
   const now = new Date();
@@ -122,6 +137,9 @@ export default function InvoicesPage() {
   const [detail, setDetail] = useState<InvoiceDetailOut | null>(null);
 
   const [payLoadingId, setPayLoadingId] = useState<string | null>(null);
+  const [partialTarget, setPartialTarget] = useState<InvoiceOut | null>(null);
+  const [partialAmount, setPartialAmount] = useState("");
+  const [partialError, setPartialError] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<InvoiceOut | null>(null);
   const [cancelComment, setCancelComment] = useState("");
   const [cancelSaving, setCancelSaving] = useState(false);
@@ -136,6 +154,7 @@ export default function InvoicesPage() {
   const [recordMethod, setRecordMethod] = useState<"cash" | "bank_transfer">("cash");
   const [recordNote, setRecordNote] = useState("");
   const [recordPaidDate, setRecordPaidDate] = useState("");
+  const [recordAmount, setRecordAmount] = useState("");
   const [recordSaving, setRecordSaving] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
 
@@ -209,6 +228,7 @@ export default function InvoicesPage() {
   const tabTotals = useMemo(() => {
     const totals: Record<StatusTab, { amount: number; count: number }> = {
       pending: { amount: 0, count: 0 },
+      partially_paid: { amount: 0, count: 0 },
       pending_confirmation: { amount: 0, count: 0 },
       paid: { amount: 0, count: 0 },
       cancelled: { amount: 0, count: 0 },
@@ -216,7 +236,12 @@ export default function InvoicesPage() {
     for (const inv of periodInvoices) {
       const bucket = totals[inv.status as StatusTab];
       if (!bucket) continue;
-      bucket.amount += Number(inv.amount);
+      // To'lanmagan holatlarda qolgan qarz ko'rsatiladi — admin qancha pul
+      // yig'ilishi kerakligini bilishi kerak, invoyslarning umumiy qiymatini emas.
+      bucket.amount +=
+        inv.status === "pending" || inv.status === "partially_paid"
+          ? remainingOf(inv)
+          : Number(inv.amount);
       bucket.count += 1;
     }
     return totals;
@@ -251,18 +276,44 @@ export default function InvoicesPage() {
     setDetail(null);
   }
 
-  async function handlePay(invoiceId: string) {
+  async function handlePay(invoiceId: string, amount?: string) {
     if (!token) return;
     setError(null);
     setPayLoadingId(invoiceId);
     try {
-      const { checkout_url } = await getCheckout(token, invoiceId);
+      const { checkout_url } = await getCheckout(token, invoiceId, amount);
       window.open(checkout_url, "_blank", "noopener,noreferrer");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "To'lov havolasini olishda xatolik");
     } finally {
       setPayLoadingId(null);
     }
+  }
+
+  function openPartial(inv: InvoiceOut) {
+    setPartialTarget(inv);
+    setPartialAmount("");
+    setPartialError(null);
+  }
+
+  async function submitPartial(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !partialTarget) return;
+
+    const value = Number(partialAmount);
+    const remaining = remainingOf(partialTarget);
+    if (!Number.isFinite(value) || value <= 0) {
+      setPartialError("Summani kiriting");
+      return;
+    }
+    if (value > remaining) {
+      setPartialError(`Summa qolgan qarzdan (${formatSom(String(remaining))}) katta bo'lishi mumkin emas`);
+      return;
+    }
+
+    setPartialError(null);
+    await handlePay(partialTarget.id, partialAmount);
+    setPartialTarget(null);
   }
 
   function openCancel(inv: InvoiceOut) {
@@ -318,6 +369,9 @@ export default function InvoicesPage() {
     setRecordMethod("cash");
     setRecordNote("");
     setRecordPaidDate(toISODate(new Date()));
+    // Standart holatda qolgan qarzning hammasi. Ota-ona kamroq keltirsa,
+    // admin summani o'zgartiradi.
+    setRecordAmount(String(remainingOf(inv)));
     setRecordError(null);
   }
 
@@ -331,6 +385,7 @@ export default function InvoicesPage() {
         method: recordMethod,
         note: recordNote || undefined,
         paid_date: recordMethod === "bank_transfer" ? recordPaidDate || undefined : undefined,
+        amount: recordAmount || undefined,
       });
       setRecordTarget(null);
       setRecordNote("");
@@ -439,10 +494,16 @@ export default function InvoicesPage() {
   function getActions(inv: InvoiceOut): RowAction[] {
     const actions: RowAction[] = [{ label: "Ko'rish", onClick: () => openDetail(inv.id) }];
 
-    if (isParent && inv.status === "pending") {
-      actions.push({ label: payLoadingId === inv.id ? "..." : "To'lash", onClick: () => handlePay(inv.id) });
+    const unpaid = inv.status === "pending" || inv.status === "partially_paid";
+
+    if (isParent && unpaid) {
+      actions.push({
+        label: payLoadingId === inv.id ? "..." : "To'lash",
+        onClick: () => handlePay(inv.id),
+      });
+      actions.push({ label: "Bo'lib to'lash", onClick: () => openPartial(inv) });
     }
-    if ((isAdmin || isTeacher) && inv.status === "pending") {
+    if ((isAdmin || isTeacher) && unpaid) {
       actions.push({ label: "Naqd/bank qayd etish", onClick: () => openRecord(inv) });
     }
     if (isAdmin && inv.status === "pending_confirmation") {
@@ -452,9 +513,12 @@ export default function InvoicesPage() {
       });
       actions.push({ label: "Rad etish", onClick: () => openReject(inv), danger: true });
     }
-    if (isAdmin && inv.status === "pending") {
+    if (isAdmin && unpaid) {
       actions.push({ label: "Tahrirlash", onClick: () => openEdit(inv) });
-      actions.push({ label: "Bekor qilish", onClick: () => openCancel(inv), danger: true });
+      // Qisman to'langan invoysni bekor qilib bo'lmaydi — puli qaytarilishi kerak.
+      if (Number(inv.paid_amount) === 0) {
+        actions.push({ label: "Bekor qilish", onClick: () => openCancel(inv), danger: true });
+      }
     }
     return actions;
   }
@@ -590,7 +654,7 @@ export default function InvoicesPage() {
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <th className="px-4 py-2 font-normal">№</th>
@@ -598,6 +662,7 @@ export default function InvoicesPage() {
                 <th className="px-4 py-2 font-normal">Davr</th>
                 <th className="px-4 py-2 font-normal">Turi</th>
                 <th className="px-4 py-2 font-normal">Summa</th>
+                <th className="px-4 py-2 font-normal">Qoldiq</th>
                 <th className="px-4 py-2 font-normal">Yaratilgan</th>
                 <th className="px-4 py-2 font-normal">Amal</th>
               </tr>
@@ -625,6 +690,15 @@ export default function InvoicesPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
+                  <td className="px-4 py-3">
+                    {remainingOf(inv) > 0 && inv.status !== "cancelled" ? (
+                      <span className="font-medium text-amber-700 dark:text-amber-400">
+                        {formatSom(String(remainingOf(inv)))}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--color-muted)]">—</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-[var(--color-muted)]">{formatDate(inv.created_at)}</td>
                   <td className="px-4 py-3">
                     <RowActionsMenu actions={getActions(inv)} />
@@ -633,7 +707,7 @@ export default function InvoicesPage() {
               ))}
               {detailInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                  <td colSpan={8} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Bu holatda invoys yo&apos;q
                   </td>
                 </tr>
@@ -779,6 +853,12 @@ export default function InvoicesPage() {
               <DetailRow label="Farzand" value={`${detail.child_first_name} ${detail.child_last_name}`} />
               <DetailRow label="Davr" value={detail.period} />
               <DetailRow label="Summa" value={formatSom(detail.amount)} />
+              {Number(detail.paid_amount) > 0 && (
+                <DetailRow label="To'langan" value={formatSom(detail.paid_amount)} />
+              )}
+              {remainingOf(detail) > 0 && detail.status !== "cancelled" && (
+                <DetailRow label="Qolgan qarz" value={formatSom(String(remainingOf(detail)))} />
+              )}
               <DetailRow label="Holat" value={STATUS_LABELS[detail.status] ?? detail.status} />
               <DetailRow label="Yaratilgan" value={formatDateTime(detail.created_at)} />
               {detail.paid_at && <DetailRow label="To'langan" value={formatDateTime(detail.paid_at)} />}
@@ -798,24 +878,63 @@ export default function InvoicesPage() {
               <DetailRow label="№" value={detail.id.slice(0, 8).toUpperCase()} />
             </div>
 
-            <div className="flex flex-wrap gap-2 border-t border-[var(--color-panel-border)] pt-6 dark:border-zinc-800">
-              {isParent && detail.status === "pending" && (
-                <button
-                  onClick={() => handlePay(detail.id)}
-                  disabled={payLoadingId === detail.id}
-                  className="flex-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
-                >
-                  {payLoadingId === detail.id ? "..." : "To'lash"}
-                </button>
+            {detail.payments.length > 0 && (
+              <div className="mt-6 border-t border-[var(--color-panel-border)] pt-4 dark:border-zinc-800">
+                <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovlar tarixi</h3>
+                <ul className="mt-3 flex flex-col gap-2">
+                  {detail.payments.map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex items-start justify-between gap-3 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-sm dark:bg-zinc-900"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-black dark:text-zinc-100">{formatSom(p.amount)}</p>
+                        <p className="text-xs text-[var(--color-muted)]">
+                          {METHOD_LABELS[p.gateway] ?? p.gateway} · {formatDateTime(p.created_at)}
+                          {p.recorded_by_name ? ` · ${p.recorded_by_name}` : ""}
+                        </p>
+                        {p.note && <p className="mt-0.5 text-xs text-[var(--color-muted)]">{p.note}</p>}
+                        {p.review_comment && (
+                          <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{p.review_comment}</p>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-xs text-[var(--color-muted)]">
+                        {PAYMENT_STATUS_LABELS[p.status] ?? p.status}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap gap-2 border-t border-[var(--color-panel-border)] pt-6 dark:border-zinc-800">
+              {isParent && (detail.status === "pending" || detail.status === "partially_paid") && (
+                <>
+                  <button
+                    onClick={() => handlePay(detail.id)}
+                    disabled={payLoadingId === detail.id}
+                    className="flex-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+                  >
+                    {payLoadingId === detail.id ? "..." : "To'lash"}
+                  </button>
+                  <button
+                    onClick={() => openPartial(detail)}
+                    disabled={payLoadingId === detail.id}
+                    className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900"
+                  >
+                    Bo&apos;lib to&apos;lash
+                  </button>
+                </>
               )}
-              {(isAdmin || isTeacher) && detail.status === "pending" && (
-                <button
-                  onClick={() => openRecord(detail)}
-                  className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
-                >
-                  Naqd/bank qayd etish
-                </button>
-              )}
+              {(isAdmin || isTeacher) &&
+                (detail.status === "pending" || detail.status === "partially_paid") && (
+                  <button
+                    onClick={() => openRecord(detail)}
+                    className="flex-1 rounded-lg border border-[var(--color-panel-border)] bg-[var(--color-panel)] px-4 py-2 text-sm font-medium text-[var(--color-muted)] hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
+                  >
+                    Naqd/bank qayd etish
+                  </button>
+                )}
               {isAdmin && detail.status === "pending_confirmation" && (
                 <>
                   <button
@@ -925,6 +1044,51 @@ export default function InvoicesPage() {
         </form>
       </Modal>
 
+      <Modal open={partialTarget !== null} onClose={() => setPartialTarget(null)}>
+        <h3 className="text-sm font-medium text-black dark:text-white">Bo&apos;lib to&apos;lash</h3>
+        {partialTarget && (
+          <>
+            <p className="mt-1 text-xs text-[var(--color-muted)]">
+              Qolgan qarz: <b>{formatSom(String(remainingOf(partialTarget)))}</b>. Hozir qancha
+              to&apos;lay olsangiz, shu summani kiriting — qolgani keyinroq to&apos;lanadi.
+            </p>
+            <form onSubmit={submitPartial} className="mt-4 flex flex-col gap-2">
+              <input
+                type="number"
+                required
+                autoFocus
+                min="1"
+                max={remainingOf(partialTarget)}
+                step="1"
+                value={partialAmount}
+                onChange={(e) => setPartialAmount(e.target.value)}
+                placeholder="Masalan: 1000000"
+                className={inputClass}
+              />
+              {partialError && (
+                <p className="text-xs text-red-600 dark:text-red-400">{partialError}</p>
+              )}
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={payLoadingId === partialTarget.id}
+                  className="flex-1 rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  {payLoadingId === partialTarget.id ? "..." : "To'lovga o'tish"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPartialTarget(null)}
+                  className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                >
+                  Bekor qilish
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+      </Modal>
+
       <Modal open={recordTarget !== null} onClose={() => setRecordTarget(null)}>
         <h3 className="text-sm font-medium text-black dark:text-white">To&apos;lovni qayd etish</h3>
         <p className="mt-1 text-xs text-[var(--color-muted)]">
@@ -933,6 +1097,27 @@ export default function InvoicesPage() {
             : "Admin tasdiqlagach invoys \"to'landi\" holatiga o'tadi."}
         </p>
         <form onSubmit={submitRecord} className="mt-4 flex flex-col gap-2">
+          {recordTarget && (
+            <>
+              <label className="text-sm font-medium text-black dark:text-zinc-200">
+                To&apos;lanayotgan summa
+              </label>
+              <input
+                type="number"
+                required
+                min="1"
+                max={remainingOf(recordTarget)}
+                step="1"
+                value={recordAmount}
+                onChange={(e) => setRecordAmount(e.target.value)}
+                className={inputClass}
+              />
+              <p className="-mt-1 text-xs text-[var(--color-muted)]">
+                Qolgan qarz: {formatSom(String(remainingOf(recordTarget)))}. Kamroq kiritsangiz,
+                invoys &quot;qisman to&apos;langan&quot; bo&apos;lib qoladi.
+              </p>
+            </>
+          )}
           <label className="text-sm font-medium text-black dark:text-zinc-200">To&apos;lov usuli</label>
           <div className="flex gap-2">
             <button

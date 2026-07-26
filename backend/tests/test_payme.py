@@ -75,11 +75,13 @@ async def test_check_perform_rejects_malformed_invoice_id(db):
     assert exc.value.code == ERR_INVOICE_NOT_FOUND
 
 
-async def test_check_perform_rejects_wrong_amount(db, tenant, child):
+async def test_check_perform_rejects_amount_above_invoice(db, tenant, child):
+    """Invoysdan katta summa rad etiladi. Kichikroq summa endi qonuniy —
+    invoys bo'lib to'lanishi mumkin (test_partial_payments.py ga qarang)."""
     invoice = await _make_invoice(db, tenant, child)
 
     with pytest.raises(PaymeError) as exc:
-        await check_perform_transaction(db, _account(invoice, amount=Decimal("1000")))
+        await check_perform_transaction(db, _account(invoice, amount=AMOUNT + Decimal("1")))
     assert exc.value.code == ERR_INCORRECT_AMOUNT
 
 
@@ -132,12 +134,13 @@ async def test_create_second_transaction_for_same_invoice_is_rejected(db, tenant
     assert exc.value.code == ERR_INVOICE_HAS_PENDING_TRANSACTION
 
 
-async def test_create_transaction_rejects_wrong_amount(db, tenant, child):
+async def test_create_transaction_rejects_amount_above_invoice(db, tenant, child):
     invoice = await _make_invoice(db, tenant, child)
 
     with pytest.raises(PaymeError) as exc:
         await create_transaction(
-            db, {"id": "txn-4", **_account(invoice, amount=Decimal("1")), "time": 1700000000000}
+            db,
+            {"id": "txn-4", **_account(invoice, amount=AMOUNT + Decimal("1")), "time": 1700000000000},
         )
     assert exc.value.code == ERR_INCORRECT_AMOUNT
 

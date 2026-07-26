@@ -210,7 +210,7 @@ async def test_delete_tenant_cascades_all_related_data(
     db.add(invoice)
     await db.flush()
 
-    payment = Payment(invoice_id=invoice.id, idempotency_key="test-idem-1")
+    payment = Payment(invoice_id=invoice.id, amount=invoice.amount, idempotency_key="test-idem-1")
     reminder = InvoiceReminder(invoice_id=invoice.id, chat_id="123", message_id=1)
     message = Message(
         tenant_id=tenant.id, sender_id=admin_user.id, scope="group", content="Salom", target_group_id=group.id

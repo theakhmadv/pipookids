@@ -546,6 +546,8 @@ export interface InvoiceOut {
   child_id: string;
   period: string;
   amount: string;
+  /** Tasdiqlangan to'lovlar yig'indisi; qoldiq = amount - paid_amount */
+  paid_amount: string;
   status: string;
   /** "bulk" — oylik generatsiya, "manual" — qo'lda qo'shilgan qo'shimcha xarajat */
   source: string;
@@ -557,6 +559,8 @@ export interface InvoiceOut {
 export interface PaymentOut {
   id: string;
   invoice_id: string;
+  /** Aynan shu to'lovda to'langan summa */
+  amount: string;
   gateway: string;
   external_id: string | null;
   status: string;
@@ -634,8 +638,14 @@ export function generateInvoices(
   );
 }
 
-export function getCheckout(token: string, invoiceId: string): Promise<{ checkout_url: string }> {
-  return request<{ checkout_url: string }>(`/invoices/${invoiceId}/checkout`, authed(token));
+export function getCheckout(
+  token: string,
+  invoiceId: string,
+  /** Bo'lib to'lash uchun summa. Ko'rsatilmasa qolgan qarzning hammasi olinadi. */
+  amount?: string
+): Promise<{ checkout_url: string }> {
+  const query = amount ? `?amount=${encodeURIComponent(amount)}` : "";
+  return request<{ checkout_url: string }>(`/invoices/${invoiceId}/checkout${query}`, authed(token));
 }
 
 export function cancelInvoice(token: string, invoiceId: string, comment: string): Promise<InvoiceOut> {
@@ -655,7 +665,7 @@ export function updateInvoiceAmount(token: string, invoiceId: string, amount: st
 export function recordManualPayment(
   token: string,
   invoiceId: string,
-  payload: { method: "cash" | "bank_transfer"; note?: string; paid_date?: string }
+  payload: { method: "cash" | "bank_transfer"; note?: string; paid_date?: string; amount?: string }
 ): Promise<InvoiceOut> {
   return request<InvoiceOut>(
     `/invoices/${invoiceId}/record-payment`,

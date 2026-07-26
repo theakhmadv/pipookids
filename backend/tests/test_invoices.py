@@ -141,6 +141,7 @@ async def test_cancel_invoice_with_pending_payme_transaction_fails(
     await create_payment(
         db,
         invoice_id=invoice.id,
+        amount=invoice.amount,
         gateway="payme",
         external_id="test-payme-txn",
         status="pending",
