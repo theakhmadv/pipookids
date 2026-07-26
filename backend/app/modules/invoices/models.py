@@ -34,9 +34,14 @@ class Invoice(Base):
     child_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("children.id"), nullable=False)
     period: Mapped[str] = mapped_column(String(20), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    # pending → partially_paid → paid; qo'lda to'lovda oraliqda pending_confirmation
     status: Mapped[str] = mapped_column(String(50), default="pending")
     # "bulk" — oylik generatsiya (bir davrga bitta), "manual" — admin qo'lda yaratgan
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual", server_default="manual")
+    # Tasdiqlangan to'lovlar yig'indisi. Qoldiq = amount - paid_amount.
+    paid_amount: Mapped[float] = mapped_column(
+        Numeric(12, 2), nullable=False, default=0, server_default="0"
+    )
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancel_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -49,6 +54,9 @@ class Payment(Base):
     invoice_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=False, index=True
     )
+    # Aynan shu to'lovda to'langan summa — invoysning to'liq summasi emas, chunki
+    # invoys bir necha qismga bo'lib to'lanishi mumkin.
+    amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     gateway: Mapped[str] = mapped_column(String(50), default="payme")
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="pending")

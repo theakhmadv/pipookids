@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -211,6 +212,7 @@ async def record_manual_payment_route(
             method=payload.method,
             note=payload.note,
             paid_date=payload.paid_date,
+            amount=payload.amount,
             background_tasks=background_tasks,
         )
     except InvoiceError as exc:
@@ -270,6 +272,9 @@ async def reject_manual_payment_route(
 )
 async def get_checkout_route(
     invoice_id: uuid.UUID,
+    # Bo'lib to'lash uchun: ota-ona to'lamoqchi bo'lgan summa. Ko'rsatilmasa
+    # qolgan qarzning hammasi olinadi.
+    amount: Decimal | None = Query(None, gt=0),
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> CheckoutOut:
@@ -287,5 +292,18 @@ async def get_checkout_route(
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
-    url = build_checkout_url(invoice_id=detail.id, amount=detail.amount)
+    remaining = detail.amount - detail.paid_amount
+    if remaining <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Bu invoys bo'yicha qarz qolmagan"
+        )
+
+    pay_amount = remaining if amount is None else amount
+    if pay_amount > remaining:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"To'lov summasi qoldiqdan ({remaining:.0f} so'm) katta bo'lishi mumkin emas",
+        )
+
+    url = build_checkout_url(invoice_id=detail.id, amount=pay_amount)
     return CheckoutOut(checkout_url=url)

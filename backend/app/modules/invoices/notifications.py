@@ -74,10 +74,23 @@ def _created_message(invoice: Invoice, child: Child) -> tuple[str, str | None, s
 
 
 def _reminder_message(invoice: Invoice, child: Child) -> tuple[str, str | None, str | None]:
+    remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
+
+    if Decimal(invoice.paid_amount) > 0:
+        # Qisman to'langan — ota-ona qancha to'laganini ko'rsa, qolgan qarz
+        # tushunarli bo'ladi.
+        body = (
+            f"📅 Davr: {invoice.period}\n"
+            f"💰 Jami: {_format_som(invoice.amount)}\n"
+            f"✅ To'langan: {_format_som(invoice.paid_amount)}\n"
+            f"📌 Qolgan qarz: <b>{_format_som(remaining)}</b>"
+        )
+    else:
+        body = f"📅 Davr: {invoice.period}\n💰 Summa: {_format_som(remaining)}"
+
     text = (
         f"⏰ <b>Eslatma:</b> {_child_name(child)} uchun to'lov hali amalga oshirilmagan\n\n"
-        f"📅 Davr: {invoice.period}\n"
-        f"💰 Summa: {_format_som(invoice.amount)}\n\n"
+        f"{body}\n\n"
         "Iltimos, imkon qadar tezroq to'lovni amalga oshiring."
     )
 
@@ -85,20 +98,35 @@ def _reminder_message(invoice: Invoice, child: Child) -> tuple[str, str | None, 
     button_url = None
     if settings.payme_merchant_id:
         button_text = "💳 To'lash"
-        button_url = build_checkout_url(invoice_id=invoice.id, amount=invoice.amount)
+        button_url = build_checkout_url(invoice_id=invoice.id, amount=remaining)
 
     return text, button_text, button_url
 
 
-def _paid_message(invoice: Invoice, child: Child, method: str) -> str:
-    return (
-        "✅ <b>To'lov qabul qilindi</b>\n\n"
-        f"👶 Farzand: {_child_name(child)}\n"
-        f"📅 Davr: {invoice.period}\n"
-        f"💰 Summa: {_format_som(invoice.amount)}\n"
-        f"💳 Usul: {METHOD_LABELS.get(method, method)}\n\n"
-        "Rahmat!"
-    )
+def _paid_message(invoice: Invoice, child: Child, method: str, paid_amount: Decimal | None) -> str:
+    """To'lov qabul qilingani haqidagi xabar.
+
+    Invoys bo'lib to'lanayotgan bo'lsa, ota-ona qancha to'laganini va qancha
+    qolganini ko'rishi kerak — aks holda "to'lov qabul qilindi" xabari qarz
+    yopilgandek tuyuladi.
+    """
+    amount = invoice.amount if paid_amount is None else paid_amount
+    remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
+
+    lines = [
+        "✅ <b>To'lov qabul qilindi</b>\n",
+        f"👶 Farzand: {_child_name(child)}",
+        f"📅 Davr: {invoice.period}",
+        f"💰 To'landi: {_format_som(amount)}",
+        f"💳 Usul: {METHOD_LABELS.get(method, method)}",
+    ]
+
+    if remaining > 0:
+        lines.append(f"\n📌 Qolgan qarz: <b>{_format_som(remaining)}</b>")
+    else:
+        lines.append("\nQarz to'liq yopildi. Rahmat!")
+
+    return "\n".join(lines)
 
 
 async def notify_invoice_created(db: AsyncSession, *, invoice: Invoice, child: Child) -> None:
@@ -109,11 +137,18 @@ async def notify_invoice_created(db: AsyncSession, *, invoice: Invoice, child: C
     await _send_to_chats(chat_ids, text, button_text=button_text, button_url=button_url)
 
 
-async def notify_invoice_paid(db: AsyncSession, *, invoice: Invoice, child: Child, method: str) -> None:
+async def notify_invoice_paid(
+    db: AsyncSession,
+    *,
+    invoice: Invoice,
+    child: Child,
+    method: str,
+    paid_amount: Decimal | None = None,
+) -> None:
     chat_ids = await _parent_chat_ids(db, child_id=child.id)
     if not chat_ids:
         return
-    text = _paid_message(invoice, child, method)
+    text = _paid_message(invoice, child, method, paid_amount)
     await _send_to_chats(chat_ids, text)
 
 
@@ -130,7 +165,9 @@ async def notify_invoice_created_background(*, invoice_id: uuid.UUID) -> None:
         await notify_invoice_created(db, invoice=invoice, child=child)
 
 
-async def notify_invoice_paid_background(*, invoice_id: uuid.UUID, method: str) -> None:
+async def notify_invoice_paid_background(
+    *, invoice_id: uuid.UUID, method: str, paid_amount: Decimal | None = None
+) -> None:
     """FastAPI BackgroundTasks orqali chaqiriladi — o'z DB sessiyasini ochadi."""
     async with async_session_maker() as db:
         invoice = await get_invoice_by_id_only(db, invoice_id=invoice_id)
@@ -139,7 +176,9 @@ async def notify_invoice_paid_background(*, invoice_id: uuid.UUID, method: str) 
         child = await get_child(db, tenant_id=invoice.tenant_id, child_id=invoice.child_id)
         if child is None:
             return
-        await notify_invoice_paid(db, invoice=invoice, child=child, method=method)
+        await notify_invoice_paid(
+            db, invoice=invoice, child=child, method=method, paid_amount=paid_amount
+        )
 
 
 async def send_invoice_reminders() -> None:

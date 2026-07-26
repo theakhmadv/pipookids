@@ -76,6 +76,49 @@ async def list_invoices(
     return list(result.scalars().all())
 
 
+def remaining_amount(invoice: Invoice) -> Decimal:
+    """Invoys bo'yicha to'lanishi qolgan summa."""
+    return Decimal(invoice.amount) - Decimal(invoice.paid_amount)
+
+
+def status_for_balance(invoice: Invoice) -> str:
+    """To'langan qismga qarab invoys holatini aniqlaydi.
+
+    Bekor qilingan invoys holati o'zgarmaydi — unga to'lov qaytarilsa ham u
+    bekor qilinganligicha qoladi.
+    """
+    if invoice.status == "cancelled":
+        return "cancelled"
+    if remaining_amount(invoice) <= 0:
+        return "paid"
+    if Decimal(invoice.paid_amount) > 0:
+        return "partially_paid"
+    return "pending"
+
+
+async def apply_payment_to_invoice(db: AsyncSession, *, invoice: Invoice, amount: Decimal) -> Invoice:
+    """To'langan summani invoysga qo'shadi va holatini yangilaydi.
+
+    Pul hisobi faqat shu yerda va revert_payment_from_invoice'da o'zgaradi —
+    shunda qoida bir joyda turadi va servislar orasida ikkiga bo'linib ketmaydi.
+    """
+    invoice.paid_amount = Decimal(invoice.paid_amount) + Decimal(amount)
+    invoice.status = status_for_balance(invoice)
+    await db.flush()
+    return invoice
+
+
+async def revert_payment_from_invoice(db: AsyncSession, *, invoice: Invoice, amount: Decimal) -> Invoice:
+    """To'lov bekor qilinganda summani invoysdan ayiradi."""
+    reverted = Decimal(invoice.paid_amount) - Decimal(amount)
+    # Manfiy qoldiqqa tushib ketmaslik uchun — masalan, bir to'lov ikki marta
+    # bekor qilinishga urinilsa.
+    invoice.paid_amount = reverted if reverted > 0 else Decimal("0")
+    invoice.status = status_for_balance(invoice)
+    await db.flush()
+    return invoice
+
+
 async def update_invoice_status(db: AsyncSession, *, invoice: Invoice, status: str) -> Invoice:
     invoice.status = status
     await db.flush()
@@ -99,6 +142,7 @@ async def create_payment(
     db: AsyncSession,
     *,
     invoice_id: uuid.UUID,
+    amount: Decimal,
     gateway: str,
     external_id: str | None,
     status: str,
@@ -108,6 +152,7 @@ async def create_payment(
 ) -> Payment:
     payment = Payment(
         invoice_id=invoice_id,
+        amount=amount,
         gateway=gateway,
         external_id=external_id,
         status=status,
@@ -157,21 +202,27 @@ async def update_payment_status(db: AsyncSession, *, payment: Payment, status: s
     return payment
 
 
-async def list_payments_in_range(
-    db: AsyncSession, *, from_ms: int, to_ms: int
-) -> list[tuple[Payment, Decimal]]:
+async def list_payments_in_range(db: AsyncSession, *, from_ms: int, to_ms: int) -> list[Payment]:
+    """Payme GetStatement uchun. Summa Payment.amount'dan olinadi — invoysning
+    to'liq summasidan emas, chunki invoys bo'lib to'langan bo'lishi mumkin va
+    u holda Payme bilan hisob-kitob mos kelmay qolardi."""
     result = await db.execute(
-        select(Payment, Invoice.amount)
-        .join(Invoice, Invoice.id == Payment.invoice_id)
+        select(Payment)
         .where(Payment.create_time_ms.is_not(None), Payment.create_time_ms >= from_ms, Payment.create_time_ms <= to_ms)
         .order_by(Payment.create_time_ms)
     )
-    return [(row[0], row[1]) for row in result.all()]
+    return list(result.scalars().all())
 
 
 async def list_all_pending_invoices(db: AsyncSession) -> list[Invoice]:
-    """Tenant cheklovisiz — kunlik eslatma yuborish vazifasi barcha tenantlar bo'yicha ishlaydi."""
-    result = await db.execute(select(Invoice).where(Invoice.status == "pending"))
+    """Tenant cheklovisiz — kunlik eslatma yuborish vazifasi barcha tenantlar bo'yicha ishlaydi.
+
+    Qisman to'langan invoyslar ham kiradi: ular bo'yicha qarz qolgan, ya'ni
+    eslatma kerak.
+    """
+    result = await db.execute(
+        select(Invoice).where(Invoice.status.in_(("pending", "partially_paid")))
+    )
     return list(result.scalars().all())
 
 

@@ -23,6 +23,7 @@ from app.modules.invoices.notifications import (
     notify_invoices_created_bulk_background,
 )
 from app.modules.invoices.repository import (
+    apply_payment_to_invoice,
     cancel_invoice,
     create_invoice,
     create_payment,
@@ -31,6 +32,8 @@ from app.modules.invoices.repository import (
     get_pending_review_payment,
     list_invoices,
     list_payments_for_invoice,
+    remaining_amount,
+    status_for_balance,
     update_invoice_amount,
 )
 from app.modules.invoices.schemas import (
@@ -198,6 +201,11 @@ async def cancel_invoice_by_id(
         raise InvoiceError("To'langan invoysni bekor qilib bo'lmaydi")
     if invoice.status == "cancelled":
         raise InvoiceError("Invoys allaqachon bekor qilingan")
+    if Decimal(invoice.paid_amount) > 0:
+        raise InvoiceError(
+            f"Bu invoys bo'yicha {invoice.paid_amount:.0f} so'm to'langan — "
+            "qisman to'langan invoysni bekor qilib bo'lmaydi"
+        )
     if invoice.status == "pending_confirmation":
         raise InvoiceError(
             "Tasdiqlanishini kutayotgan to'lovli invoysni bekor qilib bo'lmaydi — avval to'lovni tasdiqlang yoki rad eting"
@@ -235,11 +243,17 @@ async def update_invoice_amount_by_id(
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
-    if invoice.status != "pending":
-        raise InvoiceError("Faqat kutilayotgan invoysning summasini o'zgartirish mumkin")
+    if invoice.status not in ("pending", "partially_paid"):
+        raise InvoiceError("Faqat to'lanmagan invoysning summasini o'zgartirish mumkin")
+    if amount < Decimal(invoice.paid_amount):
+        raise InvoiceError(
+            f"Yangi summa allaqachon to'langan {invoice.paid_amount:.0f} so'mdan kam bo'lishi mumkin emas"
+        )
 
     old_amount = invoice.amount
     await update_invoice_amount(db, invoice=invoice, amount=amount)
+    # Summa to'langan qismga tenglashtirilsa, invoys yopilgan bo'ladi.
+    invoice.status = status_for_balance(invoice)
     await create_audit_log(
         db,
         tenant_id=tenant_id,
@@ -318,6 +332,7 @@ async def get_invoice_detail(
             PaymentOut(
                 id=payment.id,
                 invoice_id=payment.invoice_id,
+                amount=payment.amount,
                 gateway=payment.gateway,
                 external_id=payment.external_id,
                 status=payment.status,
@@ -351,22 +366,34 @@ async def record_manual_payment(
     note: str | None,
     paid_date: date | None,
     background_tasks: BackgroundTasks,
+    amount: Decimal | None = None,
 ) -> Invoice:
     invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
     if invoice is None:
         raise InvoiceError("Invoys topilmadi")
-    if invoice.status != "pending":
-        raise InvoiceError("Faqat kutilayotgan invoyslar uchun to'lov qayd etish mumkin")
+    if invoice.status not in ("pending", "partially_paid"):
+        raise InvoiceError("Faqat to'lanmagan invoyslar uchun to'lov qayd etish mumkin")
 
     if role == Role.TEACHER.value:
         child_ids = await _teacher_child_ids(db, tenant_id=tenant_id, teacher_id=user_id)
         if invoice.child_id not in child_ids:
             raise InvoiceError("Bu invoys sizga tegishli emas")
 
+    # Summa ko'rsatilmasa — qolgan qarzning hammasi to'langan deb hisoblanadi.
+    remaining = remaining_amount(invoice)
+    paid_now = remaining if amount is None else Decimal(amount)
+    if paid_now <= 0:
+        raise InvoiceError("To'lov summasi noldan katta bo'lishi kerak")
+    if paid_now > remaining:
+        raise InvoiceError(
+            f"To'lov summasi qoldiqdan ({remaining:.0f} so'm) katta bo'lishi mumkin emas"
+        )
+
     is_admin = role == Role.TENANT_ADMIN.value
     payment = await create_payment(
         db,
         invoice_id=invoice.id,
+        amount=paid_now,
         gateway=method,
         external_id=None,
         status="paid" if is_admin else "pending_review",
@@ -381,8 +408,10 @@ async def record_manual_payment(
         payment.perform_time_ms = _now_ms()
 
     if is_admin:
-        invoice.status = "paid"
+        # Admin o'zi qayd etgan to'lov darhol hisobga olinadi.
+        await apply_payment_to_invoice(db, invoice=invoice, amount=paid_now)
     else:
+        # Tarbiyachi qayd etgan to'lov admin tasdiqlagunicha hisobga olinmaydi.
         invoice.status = "pending_confirmation"
 
     await delete_reminders_for_invoice(db, invoice_id=invoice.id)
@@ -393,12 +422,22 @@ async def record_manual_payment(
         action="invoice.record_payment",
         entity_type="invoice",
         entity_id=invoice.id,
-        details={"method": method, "resulting_status": invoice.status, "note": note},
+        details={
+            "method": method,
+            "amount": str(paid_now),
+            "resulting_status": invoice.status,
+            "note": note,
+        },
     )
     await db.commit()
 
     if is_admin:
-        background_tasks.add_task(notify_invoice_paid_background, invoice_id=invoice.id, method=method)
+        background_tasks.add_task(
+            notify_invoice_paid_background,
+            invoice_id=invoice.id,
+            method=method,
+            paid_amount=paid_now,
+        )
 
     return invoice
 
@@ -424,7 +463,9 @@ async def confirm_manual_payment(
     payment.status = "paid"
     if payment.perform_time_ms is None:
         payment.perform_time_ms = _now_ms()
-    invoice.status = "paid"
+    # Tarbiyachi qayd etgan summa endi hisobga olinadi. Invoys to'liq yopilmasa
+    # "qisman to'langan" holatida qoladi.
+    await apply_payment_to_invoice(db, invoice=invoice, amount=Decimal(payment.amount))
 
     await create_audit_log(
         db,
@@ -433,11 +474,16 @@ async def confirm_manual_payment(
         action="invoice.confirm_payment",
         entity_type="invoice",
         entity_id=invoice.id,
-        details={"method": payment.gateway},
+        details={"method": payment.gateway, "amount": str(payment.amount)},
     )
     await db.commit()
 
-    background_tasks.add_task(notify_invoice_paid_background, invoice_id=invoice.id, method=payment.gateway)
+    background_tasks.add_task(
+        notify_invoice_paid_background,
+        invoice_id=invoice.id,
+        method=payment.gateway,
+        paid_amount=Decimal(payment.amount),
+    )
 
     return invoice
 
@@ -457,7 +503,9 @@ async def reject_manual_payment(
 
     payment.status = "rejected"
     payment.review_comment = comment
-    invoice.status = "pending"
+    # Rad etilgan to'lov hech qachon hisobga olinmagan edi, shuning uchun faqat
+    # holat qaytariladi — oldin to'langan qismlar bo'lsa "qisman to'langan"ga.
+    invoice.status = status_for_balance(invoice)
 
     await create_audit_log(
         db,
@@ -466,7 +514,7 @@ async def reject_manual_payment(
         action="invoice.reject_payment",
         entity_type="invoice",
         entity_id=invoice.id,
-        details={"comment": comment, "method": payment.gateway},
+        details={"comment": comment, "method": payment.gateway, "amount": str(payment.amount)},
     )
     await db.commit()
     return invoice
