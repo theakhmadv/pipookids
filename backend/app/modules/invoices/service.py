@@ -1,8 +1,10 @@
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
 from fastapi import BackgroundTasks
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
@@ -18,7 +20,7 @@ from app.modules.invoices.models import Invoice
 from app.modules.invoices.notifications import (
     notify_invoice_created_background,
     notify_invoice_paid_background,
-    notify_invoices_created_bulk,
+    notify_invoices_created_bulk_background,
 )
 from app.modules.invoices.repository import (
     cancel_invoice,
@@ -42,6 +44,15 @@ from app.modules.users.repository import get_by_id as get_user_by_id
 
 class InvoiceError(Exception):
     pass
+
+
+@dataclass
+class BulkGenerateResult:
+    """Yaratilgan invoyslar va o'tkazib yuborilganlar soni — admin "150 tadan 12 tasi
+    allaqachon mavjud edi" degan aniq javob olishi uchun."""
+
+    created: list[Invoice]
+    skipped: int
 
 
 def _now_ms() -> int:
@@ -95,11 +106,27 @@ async def add_invoice(
 
 
 async def generate_monthly_invoices(
-    db: AsyncSession, *, tenant_id: uuid.UUID, payload: InvoiceBulkGenerateRequest, actor_user_id: uuid.UUID
-) -> list[Invoice]:
-    children = await list_children(db, tenant_id=tenant_id, group_id=payload.group_id)
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    payload: InvoiceBulkGenerateRequest,
+    actor_user_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+) -> BulkGenerateResult:
+    # Faqat faol bolalar: bog'chadan ketgan bolaga invoys chiqarilib, ota-onasiga
+    # to'lov talabi yuborilmasligi kerak.
+    children = await list_children(db, tenant_id=tenant_id, group_id=payload.group_id, is_active=True)
+
+    # Shu davr uchun allaqachon invoysi bor bolalar o'tkazib yuboriladi — generatsiya
+    # ikki marta ishga tushirilsa ham dublikat yaratilmaydi. Bazadagi qisman unique
+    # indeks buni oxirgi himoya sifatida ham kafolatlaydi.
+    existing = await list_invoices(db, tenant_id=tenant_id, period=payload.period)
+    already_invoiced = {inv.child_id for inv in existing if inv.status != "cancelled"}
+
     created: list[Invoice] = []
     for child in children:
+        if child.id in already_invoiced:
+            continue
         invoice = await create_invoice(
             db,
             tenant_id=tenant_id,
@@ -109,6 +136,8 @@ async def generate_monthly_invoices(
             comment=payload.comment,
         )
         created.append(invoice)
+
+    skipped = len(children) - len(created)
 
     await create_audit_log(
         db,
@@ -121,14 +150,27 @@ async def generate_monthly_invoices(
             "period": payload.period,
             "amount": str(payload.amount),
             "count": len(created),
+            "skipped": skipped,
             "group_id": str(payload.group_id) if payload.group_id else None,
         },
     )
-    await db.commit()
 
-    await notify_invoices_created_bulk(db, pairs=list(zip(created, children)))
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # Ikki admin bir vaqtda generatsiya qilsa, qisman unique indeks ishga tushadi.
+        await db.rollback()
+        raise InvoiceError(
+            "Bu davr uchun invoyslar allaqachon yaratilgan. Sahifani yangilab, ro'yxatni tekshiring."
+        ) from exc
 
-    return created
+    invoice_ids = [invoice.id for invoice in created]
+    if invoice_ids:
+        # Xabarnomalar javob qaytarilgandan keyin yuboriladi — 150 bola uchun bu
+        # ~250 ta Telegram xabari va bir necha daqiqa vaqt oladi.
+        background_tasks.add_task(notify_invoices_created_bulk_background, invoice_ids=invoice_ids)
+
+    return BulkGenerateResult(created=created, skipped=skipped)
 
 
 async def cancel_invoice_by_id(

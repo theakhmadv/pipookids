@@ -15,6 +15,7 @@ from app.modules.children.repository import (
     get_child,
     get_group,
     get_group_for_teacher,
+    has_father_link,
     is_parent_of_child,
     link_parent,
     list_children,
@@ -198,7 +199,14 @@ async def remove_child(
         ) from exc
 
 
-async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: uuid.UUID, parent_pinfl: str) -> None:
+async def add_parent_link(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    child_id: uuid.UUID,
+    parent_pinfl: str,
+    relation: str | None = None,
+) -> None:
     child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
     if child is None:
         raise ChildrenError("Bola topilmadi")
@@ -207,5 +215,18 @@ async def add_parent_link(db: AsyncSession, *, tenant_id: uuid.UUID, child_id: u
     if parent is None:
         raise ChildrenError("Ushbu tenant ichida bunday ota-ona foydalanuvchisi topilmadi")
 
-    await link_parent(db, parent_id=parent.id, child_id=child.id)
-    await db.commit()
+    # Takroriy bog'lash oldin ushlanmagan xato bilan 500 qaytarardi (parent_child
+    # jadvalining birlamchi kaliti (parent_id, child_id)) — endi tushunarli xabar.
+    if await is_parent_of_child(db, parent_id=parent.id, child_id=child.id):
+        raise ChildrenError("Bu ota-ona allaqachon shu bolaga bog'langan")
+
+    if relation == "father" and await has_father_link(db, child_id=child.id):
+        raise ChildrenError("Bu farzandga allaqachon otasi biriktirilgan")
+
+    try:
+        await link_parent(db, parent_id=parent.id, child_id=child.id, relation=relation)
+        await db.commit()
+    except IntegrityError as exc:
+        # Ikkita so'rov bir vaqtda kelgan holat.
+        await db.rollback()
+        raise ChildrenError("Bu ota-ona allaqachon shu bolaga bog'langan") from exc

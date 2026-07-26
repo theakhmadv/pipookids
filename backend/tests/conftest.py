@@ -8,6 +8,7 @@ import pytest
 import pytest_asyncio
 from fastapi import BackgroundTasks
 from psycopg2 import errors as pg_errors
+from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
@@ -37,12 +38,29 @@ def _ensure_test_database_exists() -> None:
 
 
 def _reset_schema() -> None:
+    """Testlar sxemasini alembic migratsiyalari orqali quradi.
+
+    Ilgari bu yerda Base.metadata.create_all() ishlatilardi — bu esa migratsiyalarni
+    umuman test qilmasdan chetlab o'tardi: buzuq yoki tushib qolgan migratsiya CI'dan
+    bemalol o'tib, faqat production'da ma'lum bo'lardi. Endi testlar aynan
+    production'dagi sxema ustida ishlaydi.
+    """
+    from alembic import command
+    from alembic.config import Config
     from sqlalchemy import create_engine
 
-    sync_engine = create_engine(f"postgresql+psycopg2://pipookids:pipookids@postgres:5432/{TEST_DB_NAME}")
+    sync_url = f"postgresql+psycopg2://pipookids:pipookids@postgres:5432/{TEST_DB_NAME}"
+
+    sync_engine = create_engine(sync_url)
     Base.metadata.drop_all(sync_engine)
-    Base.metadata.create_all(sync_engine)
+    with sync_engine.connect() as conn:
+        conn.execute(sa_text("DROP TABLE IF EXISTS alembic_version"))
+        conn.commit()
     sync_engine.dispose()
+
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", sync_url)
+    command.upgrade(cfg, "head")
 
 
 # Modul import qilinganda bir marta bajariladi — sinxron, event loop'ga bog'liq emas.

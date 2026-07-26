@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,6 +53,12 @@ async def list_attendance_route(
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),
 ) -> list[AttendanceOut]:
+    # Sana oralig'isiz so'rov butun tarixni qaytarardi — 150 bola uchun yiliga
+    # ~37 000 qator. Ko'rsatilmagan bo'lsa, oxirgi bir oy bilan cheklaymiz.
+    if date_from is None and date_to is None:
+        date_to = date.today()
+        date_from = date_to - timedelta(days=31)
+
     try:
         return await get_history_for_claims(
             db,

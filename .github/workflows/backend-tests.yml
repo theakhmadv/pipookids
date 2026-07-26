@@ -15,6 +15,7 @@ jobs:
       - name: Create backend .env for CI
         run: |
           cat > backend/.env <<'EOF'
+          ENVIRONMENT=development
           JWT_SECRET_KEY=ci-only-secret-key-not-for-production-use
           DATABASE_URL=postgresql+asyncpg://pipookids:pipookids@postgres:5432/pipookids
           REDIS_URL=redis://redis:6379/0

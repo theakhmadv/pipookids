@@ -7,6 +7,11 @@ INSECURE_JWT_SECRET_DEFAULT = "change-me-in-production"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # "production" bo'lganda test rejimiga xos yumshoq yo'llar (masalan, Payme sinov
+    # kaliti) o'chiriladi. Standart qiymat ataylab "production" — sozlash unutilgan
+    # muhit xavfsiz tomonga og'ishi kerak, aksincha emas.
+    environment: str = "production"
+
     database_url: str = "postgresql+asyncpg://pipookids:pipookids@localhost:5432/pipookids"
     redis_url: str = "redis://localhost:6379/0"
 
@@ -40,6 +45,10 @@ class Settings(BaseSettings):
                 "backend/.env faylida tasodifiy, kamida 16 belgili maxfiy qiymat o'rnating"
             )
         return value
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() == "production"
 
     @property
     def sync_database_url(self) -> str:

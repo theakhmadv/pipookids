@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -11,6 +11,18 @@ from app.core.database import Base
 
 class Invoice(Base):
     __tablename__ = "invoices"
+    # Bitta bolaga bitta davr uchun faqat bitta faol invoys. Bekor qilinganlar
+    # cheklovdan tashqarida — xato invoysni bekor qilib, qaytadan chiqarish mumkin.
+    __table_args__ = (
+        Index(
+            "uq_invoice_tenant_child_period_active",
+            "tenant_id",
+            "child_id",
+            "period",
+            unique=True,
+            postgresql_where=text("status <> 'cancelled'"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[uuid.UUID] = mapped_column(

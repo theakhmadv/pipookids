@@ -34,16 +34,20 @@ async def test_new_invoice_is_pending(db, tenant, child, admin_user, background_
     assert invoice.amount == amount("100000")
 
 
-async def test_generate_monthly_invoices_creates_one_per_child_in_group(db, tenant, group, child, admin_user):
-    created = await generate_monthly_invoices(
+async def test_generate_monthly_invoices_creates_one_per_child_in_group(
+    db, tenant, group, child, admin_user, background_tasks
+):
+    result = await generate_monthly_invoices(
         db,
         tenant_id=tenant.id,
         payload=InvoiceBulkGenerateRequest(period="2026-02", amount=amount("50000"), group_id=group.id),
         actor_user_id=admin_user.id,
+        background_tasks=background_tasks,
     )
-    assert len(created) == 1
-    assert created[0].child_id == child.id
-    assert created[0].status == "pending"
+    assert len(result.created) == 1
+    assert result.skipped == 0
+    assert result.created[0].child_id == child.id
+    assert result.created[0].status == "pending"
 
 
 async def test_add_invoice_creates_audit_log(db, tenant, child, admin_user, background_tasks):
@@ -53,12 +57,15 @@ async def test_add_invoice_creates_audit_log(db, tenant, child, admin_user, back
     assert any(log.action == "invoice.create" and log.entity_id == invoice.id for log in logs)
 
 
-async def test_generate_monthly_invoices_creates_single_bulk_audit_log(db, tenant, group, child, admin_user):
+async def test_generate_monthly_invoices_creates_single_bulk_audit_log(
+    db, tenant, group, child, admin_user, background_tasks
+):
     await generate_monthly_invoices(
         db,
         tenant_id=tenant.id,
         payload=InvoiceBulkGenerateRequest(period="2026-03", amount=amount("50000"), group_id=group.id),
         actor_user_id=admin_user.id,
+        background_tasks=background_tasks,
     )
 
     logs = await list_audit_logs(db, tenant_id=tenant.id)

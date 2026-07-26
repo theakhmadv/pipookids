@@ -101,6 +101,7 @@ export default function InvoicesPage() {
   const [genAmount, setGenAmount] = useState("");
   const [genGroupId, setGenGroupId] = useState("");
   const [genComment, setGenComment] = useState("");
+  const [generating, setGenerating] = useState(false);
 
   const [showCreatePanel, setShowCreatePanel] = useState(false);
   const [showGeneratePanel, setShowGeneratePanel] = useState(false);
@@ -380,10 +381,11 @@ export default function InvoicesPage() {
 
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || generating) return;
     setError(null);
+    setGenerating(true);
     try {
-      const created = await generateInvoices(token, {
+      const { created, skipped } = await generateInvoices(token, {
         period: genPeriod,
         amount: genAmount,
         group_id: genGroupId || undefined,
@@ -394,10 +396,17 @@ export default function InvoicesPage() {
       setGenGroupId("");
       setGenComment("");
       setShowGeneratePanel(false);
-      setNotice(`${created.length} ta invoys yaratildi`);
+      setNotice(
+        skipped > 0
+          ? `${created.length} ta invoys yaratildi. ${skipped} ta bola o'tkazib yuborildi — ` +
+            "ular uchun bu davrga invoys allaqachon mavjud."
+          : `${created.length} ta invoys yaratildi. Ota-onalarga xabar fon rejimida yuborilmoqda.`
+      );
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invoyslarni generatsiya qilishda xatolik");
+    } finally {
+      setGenerating(false);
     }
   }
 
@@ -684,13 +693,17 @@ export default function InvoicesPage() {
             />
           </Field>
           <div className="mt-2 flex gap-2">
-            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110">
-              Generatsiya qilish
+            <button
+              disabled={generating}
+              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {generating ? "Generatsiya qilinmoqda..." : "Generatsiya qilish"}
             </button>
             <button
               type="button"
+              disabled={generating}
               onClick={() => setShowGeneratePanel(false)}
-              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               Bekor qilish
             </button>

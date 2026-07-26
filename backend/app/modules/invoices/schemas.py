@@ -65,6 +65,12 @@ class PaymentOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class InvoiceBulkGenerateOut(BaseModel):
+    created: list[InvoiceOut]
+    # Shu davr uchun invoysi allaqachon mavjud bo'lgani uchun o'tkazib yuborilgan bolalar
+    skipped: int
+
+
 class InvoiceDetailOut(InvoiceOut):
     child_first_name: str
     child_last_name: str

@@ -245,8 +245,12 @@ async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
         raise AuthError("Refresh token talab qilinadi")
 
     user = await get_by_id(db, uuid.UUID(claims["sub"]))
-    if user is None:
-        raise AuthError("Foydalanuvchi topilmadi")
+    # is_active bu yerda ham tekshirilishi shart: aks holda hisobi nofaol qilingan
+    # (masalan, ishdan bo'shagan tarbiyachi) foydalanuvchi refresh token muddati
+    # tugagunicha — 30 kun davomida — yangi access token olib, tizimdan foydalanishda
+    # davom etadi.
+    if user is None or not user.is_active:
+        raise AuthError("Foydalanuvchi topilmadi yoki hisobi faol emas")
 
     return _issue_tokens(user)["access_token"]
 

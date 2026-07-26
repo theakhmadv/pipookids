@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -56,6 +57,9 @@ class ChildUpdate(BaseModel):
 
 class LinkParentRequest(BaseModel):
     parent_pinfl: str = Field(min_length=14, max_length=14)
+    # Bo'sh qoldirilsa munosabat ko'rsatilmaydi; "father" bo'lsa bolaga bitta ota
+    # cheklovi tekshiriladi.
+    relation: Literal["father", "mother"] | None = None
 
 
 class ChildParentOut(BaseModel):

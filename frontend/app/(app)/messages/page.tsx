@@ -37,6 +37,7 @@ export default function MessagesPage() {
   const [content, setContent] = useState("");
   const [groupId, setGroupId] = useState("");
   const [parentPhone, setParentPhone] = useState("");
+  const [sending, setSending] = useState(false);
 
   const ownGroup = useMemo(
     () => (isTeacher && user ? groups.find((g) => g.teacher_id === user.id) : undefined),
@@ -86,8 +87,9 @@ export default function MessagesPage() {
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || sending) return;
     setError(null);
+    setSending(true);
     try {
       await createMessage(token, {
         scope,
@@ -97,10 +99,16 @@ export default function MessagesPage() {
       });
       setContent("");
       setParentPhone("");
-      setNotice("Xabar yuborildi");
+      setNotice(
+        scope === "individual"
+          ? "Xabar yuborildi"
+          : "Xabar qabul qilindi — ota-onalarga Telegram orqali yuborilmoqda."
+      );
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Xabar yuborishda xatolik");
+    } finally {
+      setSending(false);
     }
   }
 
@@ -188,8 +196,11 @@ export default function MessagesPage() {
                 className="rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
               />
 
-              <button className="mt-1 self-start rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">
-                Yuborish
+              <button
+                disabled={sending}
+                className="mt-1 self-start rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
+              >
+                {sending ? "Yuborilmoqda..." : "Yuborish"}
               </button>
             </form>
           </section>
