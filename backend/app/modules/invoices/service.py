@@ -37,6 +37,7 @@ from app.modules.invoices.schemas import (
     InvoiceBulkGenerateRequest,
     InvoiceCreate,
     InvoiceDetailOut,
+    InvoiceOut,
     PaymentOut,
 )
 from app.modules.users.repository import get_by_id as get_user_by_id
@@ -327,15 +328,11 @@ async def get_invoice_detail(
             )
         )
 
+    # Invoysning umumiy maydonlari InvoiceOut orqali ko'chiriladi, qo'lda emas:
+    # aks holda InvoiceOut'ga yangi maydon qo'shilganda uni shu yerda ham qo'shish
+    # esdan chiqadi va endpoint ValidationError bilan qulaydi (aynan shunday bo'lgan).
     return InvoiceDetailOut(
-        id=invoice.id,
-        child_id=invoice.child_id,
-        period=invoice.period,
-        amount=invoice.amount,
-        status=invoice.status,
-        comment=invoice.comment,
-        cancel_comment=invoice.cancel_comment,
-        created_at=invoice.created_at,
+        **InvoiceOut.model_validate(invoice).model_dump(),
         child_first_name=child.first_name if child else "",
         child_last_name=child.last_name if child else "",
         paid_at=paid_at,
