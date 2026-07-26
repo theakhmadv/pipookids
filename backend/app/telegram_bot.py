@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -11,6 +12,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     BotCommand,
     BotCommandScopeChat,
+    CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
@@ -21,6 +23,8 @@ from aiogram.types import (
     WebAppInfo,
 )
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
 from app.core.config import settings
 from app.core.database import async_session_maker
@@ -28,10 +32,14 @@ from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.roles import Role
 from app.modules.attendance.repository import list_attendance
-from app.modules.children.repository import list_children_for_parent
+from app.modules.children.repository import (
+    get_child,
+    is_parent_of_child,
+    list_children_for_parent,
+)
 from app.modules.invoices.notifications import send_invoice_reminders
 from app.modules.invoices.payme_service import build_checkout_url
-from app.modules.invoices.repository import list_invoices
+from app.modules.invoices.repository import get_invoice_by_id_only, list_invoices
 from app.modules.users.repository import (
     get_by_telegram_chat_id,
     list_linked_chat_ids,
@@ -181,9 +189,8 @@ async def handle_invoices_command(message: Message) -> None:
 
         reply_markup = None
         if invoice.status in ("pending", "partially_paid") and settings.payme_merchant_id:
-            # "To'lash" qolgan qarzni to'liq yopadi. Bo'lib to'lash uchun summa
-            # kiritish kerak — buni inline tugma qila olmaydi, shuning uchun
-            # ota-ona ilovaga o'tadi ("Open" tugmasi orqali).
+            # "To'lash" qolgan qarzni to'liq yopadi. "Bo'lib to'lash" bosilganda
+            # bot shu chatning o'zida summani so'raydi — ilova ochilmaydi.
             buttons = [
                 [
                     InlineKeyboardButton(
@@ -194,15 +201,157 @@ async def handle_invoices_command(message: Message) -> None:
                 [
                     InlineKeyboardButton(
                         text="✂️ Bo'lib to'lash",
-                        web_app=WebAppInfo(
-                            url=f"{settings.frontend_base_url}/telegram-app?invoice={invoice.id}"
-                        ),
+                        callback_data=f"{PARTIAL_CALLBACK_PREFIX}{invoice.id}",
                     )
                 ],
             ]
             reply_markup = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         await message.answer("\n".join(lines), reply_markup=reply_markup)
+
+
+# "Bo'lib to'lash" bosilgandan keyin bot summani kutadi. Qaysi invoys uchun
+# kutayotgani shu kalitda saqlanadi — ota-ona javob bermay ketsa, kalit o'zi
+# eskiradi va keyingi xabarlar oddiy matn sifatida qabul qilinadi.
+PARTIAL_CALLBACK_PREFIX = "partial:"
+PARTIAL_WAIT_KEY_PREFIX = "bot:partial_wait:"
+PARTIAL_WAIT_TTL_SECONDS = 15 * 60
+
+
+def parse_amount(text: str | None) -> Decimal | None:
+    """Ota-ona yozgan matndan summani ajratadi.
+
+    "1 000 000", "1,000,000", "1000000 so'm" — hammasi bir xil tushuniladi,
+    chunki odamlar summani turlicha yozadi. Raqam topilmasa None qaytadi.
+    """
+    digits = re.sub(r"[^\d]", "", text or "")
+    if not digits:
+        return None
+    return Decimal(digits)
+
+
+async def load_parent_invoice(db: AsyncSession, user, invoice_id: uuid.UUID):
+    """Invoysni yuklaydi va u shu ota-onaga tegishli ekanini tekshiradi.
+
+    Callback ma'lumoti mijoz tomonidan o'zgartirilishi mumkin, shuning uchun
+    invoys egasi har safar qaytadan tekshiriladi — boshqa oilaning yoki boshqa
+    bog'chaning invoysi ochilmasligi kerak.
+
+    Qaytadi: (invoice, child) yoki (None, None) — begona/topilmagan invoys uchun.
+    """
+    invoice = await get_invoice_by_id_only(db, invoice_id=invoice_id)
+    if invoice is None or invoice.tenant_id != user.tenant_id:
+        return None, None
+    if not await is_parent_of_child(db, parent_id=user.id, child_id=invoice.child_id):
+        return None, None
+    child = await get_child(db, tenant_id=invoice.tenant_id, child_id=invoice.child_id)
+    return invoice, child
+
+
+async def handle_partial_payment_callback(callback: CallbackQuery) -> None:
+    """"Bo'lib to'lash" bosilganda — summani shu chatda so'raydi."""
+    await callback.answer()
+
+    if callback.message is None:
+        return
+
+    user = await _require_linked_parent(callback.message)
+    if user is None:
+        return
+
+    try:
+        invoice_id = uuid.UUID(callback.data.removeprefix(PARTIAL_CALLBACK_PREFIX))
+    except ValueError:
+        return
+
+    async with async_session_maker() as db:
+        invoice, child = await load_parent_invoice(db, user, invoice_id)
+    if invoice is None:
+        await callback.message.answer("Bu invoys topilmadi.")
+        return
+
+    remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
+    if invoice.status not in ("pending", "partially_paid") or remaining <= 0:
+        await callback.message.answer("Bu invoys bo'yicha qarz qolmagan.")
+        return
+
+    await redis_client.set(
+        f"{PARTIAL_WAIT_KEY_PREFIX}{callback.message.chat.id}",
+        str(invoice.id),
+        ex=PARTIAL_WAIT_TTL_SECONDS,
+    )
+
+    child_name = f"{child.first_name} {child.last_name}" if child else ""
+    await callback.message.answer(
+        f"✂️ <b>{html_escape(child_name)}</b> — {invoice.period}\n"
+        f"📌 Qolgan qarz: <b>{_format_som(remaining)}</b>\n\n"
+        "Qancha to'lamoqchisiz? Summani raqamlarda yozib yuboring.\n"
+        f"Masalan: <code>{int(remaining) // 2}</code>\n\n"
+        "Bekor qilish uchun /tolov bosing.",
+        parse_mode="HTML",
+    )
+
+
+async def handle_partial_amount(message: Message) -> None:
+    """Ota-ona summani yozganda — o'sha summa uchun to'lov havolasini beradi.
+
+    Bot summa kutmayotgan bo'lsa, xabar e'tiborsiz qoldiriladi.
+    """
+    key = f"{PARTIAL_WAIT_KEY_PREFIX}{message.chat.id}"
+    raw_invoice_id = await redis_client.get(key)
+    if raw_invoice_id is None:
+        return
+
+    user = await _require_linked_parent(message)
+    if user is None:
+        return
+
+    amount = parse_amount(message.text)
+    if amount is None:
+        await message.answer("Summani faqat raqamlarda yozing. Masalan: 500000")
+        return
+
+    async with async_session_maker() as db:
+        invoice, _ = await load_parent_invoice(db, user, uuid.UUID(raw_invoice_id))
+    if invoice is None:
+        await redis_client.delete(key)
+        await message.answer("Bu invoys topilmadi.")
+        return
+
+    # Qoldiq oradan o'tgan vaqtda o'zgargan bo'lishi mumkin — qaytadan tekshiriladi.
+    remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
+    if invoice.status not in ("pending", "partially_paid") or remaining <= 0:
+        await redis_client.delete(key)
+        await message.answer("Bu invoys bo'yicha qarz qolmagan.")
+        return
+
+    if amount <= 0:
+        await message.answer("Summa noldan katta bo'lishi kerak.")
+        return
+    if amount > remaining:
+        await message.answer(
+            f"Summa qolgan qarzdan ({_format_som(remaining)}) katta bo'lishi mumkin emas.\n"
+            "Kichikroq summa yozing."
+        )
+        return
+
+    await redis_client.delete(key)
+
+    await message.answer(
+        f"💳 To'lov: <b>{_format_som(amount)}</b>\n"
+        f"To'lagandan keyin qoldiq: {_format_som(remaining - amount)}",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=f"💳 {_format_som(amount)} to'lash",
+                        url=build_checkout_url(invoice_id=invoice.id, amount=amount),
+                    )
+                ]
+            ]
+        ),
+    )
 
 
 async def handle_attendance_command(message: Message) -> None:
@@ -366,6 +515,14 @@ async def main() -> None:
     dp.message.register(handle_invoices_command, F.text == BTN_INVOICES)
     dp.message.register(handle_attendance_command, F.text == BTN_ATTENDANCE)
     dp.message.register(handle_me_command, F.text == BTN_ME)
+
+    dp.callback_query.register(
+        handle_partial_payment_callback, F.data.startswith(PARTIAL_CALLBACK_PREFIX)
+    )
+    # Eng oxirida: yuqoridagi tugma matnlari va buyruqlar allaqachon ushlangan
+    # bo'ladi, bu yerga faqat erkin matn yetib keladi. Bot summa kutmayotgan
+    # bo'lsa, handler jimgina qaytadi.
+    dp.message.register(handle_partial_amount, F.text)
 
     try:
         await bot.set_chat_menu_button(
