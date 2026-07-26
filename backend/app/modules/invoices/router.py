@@ -102,7 +102,9 @@ async def generate_invoices_route(
 async def list_invoices_route(
     period: str | None = Query(None),
     child_id: uuid.UUID | None = Query(None),
-    limit: int = Query(200, ge=1, le=500),
+    # "Barcha oylar" ko'rinishi uchun yuqori chegara kerak: 150 bola × 12 oy ≈ 1800
+    # invoys. Frontend qaytgan son limitga teng bo'lsa foydalanuvchini ogohlantiradi.
+    limit: int = Query(200, ge=1, le=3000),
     offset: int = Query(0, ge=0),
     claims: dict = Depends(get_current_claims),
     db: AsyncSession = Depends(get_db),

@@ -44,6 +44,8 @@ class InvoiceOut(BaseModel):
     period: str
     amount: Decimal
     status: str
+    # "bulk" — oylik generatsiya, "manual" — qo'lda qo'shilgan qo'shimcha xarajat
+    source: str
     comment: str | None
     cancel_comment: str | None
     created_at: datetime

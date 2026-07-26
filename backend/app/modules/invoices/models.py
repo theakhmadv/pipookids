@@ -11,16 +11,19 @@ from app.core.database import Base
 
 class Invoice(Base):
     __tablename__ = "invoices"
-    # Bitta bolaga bitta davr uchun faqat bitta faol invoys. Bekor qilinganlar
-    # cheklovdan tashqarida — xato invoysni bekor qilib, qaytadan chiqarish mumkin.
+    # Cheklov faqat oylik generatsiya orqali yaratilgan invoyslarga tegishli: bir
+    # bolaga bir davr uchun bitta "bulk" invoys. Qo'lda yaratilganlar (ovqat,
+    # ekskursiya, qo'shimcha mashg'ulot) cheklanmaydi — bir oyda bir nechta bo'lishi
+    # normal holat. Bekor qilinganlar ham hisobga olinmaydi, shunda xato invoysni
+    # bekor qilib, o'sha davr uchun qaytadan generatsiya qilish mumkin.
     __table_args__ = (
         Index(
-            "uq_invoice_tenant_child_period_active",
+            "uq_invoice_bulk_tenant_child_period",
             "tenant_id",
             "child_id",
             "period",
             unique=True,
-            postgresql_where=text("status <> 'cancelled'"),
+            postgresql_where=text("source = 'bulk' AND status <> 'cancelled'"),
         ),
     )
 
@@ -32,6 +35,8 @@ class Invoice(Base):
     period: Mapped[str] = mapped_column(String(20), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(50), default="pending")
+    # "bulk" — oylik generatsiya (bir davrga bitta), "manual" — admin qo'lda yaratgan
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual", server_default="manual")
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancel_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

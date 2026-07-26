@@ -18,9 +18,16 @@ async def create_invoice(
     period: str,
     amount: Decimal,
     comment: str | None = None,
+    source: str = "manual",
 ) -> Invoice:
     invoice = Invoice(
-        tenant_id=tenant_id, child_id=child_id, period=period, amount=amount, status="pending", comment=comment
+        tenant_id=tenant_id,
+        child_id=child_id,
+        period=period,
+        amount=amount,
+        status="pending",
+        comment=comment,
+        source=source,
     )
     db.add(invoice)
     await db.flush()
