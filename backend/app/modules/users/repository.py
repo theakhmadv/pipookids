@@ -43,6 +43,15 @@ async def get_by_id(db: AsyncSession, user_id: uuid.UUID) -> User | None:
     return result.scalar_one_or_none()
 
 
+async def list_by_ids(db: AsyncSession, *, user_ids: list[uuid.UUID]) -> list[User]:
+    """Bir nechta foydalanuvchini bitta so'rovda oladi — ismlarni ro'yxatga
+    qo'shishda har bir qator uchun alohida so'rov ketmasligi uchun."""
+    if not user_ids:
+        return []
+    result = await db.execute(select(User).where(User.id.in_(user_ids)))
+    return list(result.scalars().all())
+
+
 async def create_user(
     db: AsyncSession,
     *,

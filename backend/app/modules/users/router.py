@@ -40,6 +40,7 @@ from app.modules.users.service import (
     remove_user,
     request_otp,
     request_password_reset,
+    revoke_user_sessions,
     update_user_detail,
     verify_login_code,
     verify_otp,
@@ -136,6 +137,16 @@ async def telegram_webapp_route(
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     return TokenResponse(**tokens)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_route(claims: dict = Depends(get_current_claims)) -> None:
+    """Chiqishda foydalanuvchining refresh tokenlarini bekor qiladi.
+
+    Bunisiz "Chiqish" faqat brauzer xotirasini tozalardi — o'g'irlangan token
+    30 kun davomida ishlayverardi.
+    """
+    await revoke_user_sessions(uuid.UUID(claims["sub"]))
 
 
 @router.get("/me", response_model=UserOut)
