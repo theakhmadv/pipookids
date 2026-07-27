@@ -21,6 +21,8 @@ from app.modules.children.repository import (
     get_child,
     get_group,
     get_group_for_teacher,
+    group_names_by_parent,
+    group_names_by_teacher,
     has_father_link,
     link_parent,
     list_children_for_parent,
@@ -34,9 +36,17 @@ from app.modules.users.repository import (
     get_by_id,
     get_by_phone,
     get_by_telegram_chat_id,
+    list_by_tenant,
     update_user,
 )
-from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest, UserChildOut, UserDetailOut, UserUpdate
+from app.modules.users.schemas import (
+    ParentCreateRequest,
+    TeacherCreateRequest,
+    UserChildOut,
+    UserDetailOut,
+    UserOut,
+    UserUpdate,
+)
 
 
 logger = logging.getLogger("pipookids.users")
@@ -458,6 +468,47 @@ async def authenticate_telegram_webapp(db: AsyncSession, *, init_data: str) -> d
         )
 
     return _issue_tokens(user)
+
+
+async def list_users_with_groups(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    role: str | None = None,
+    is_active: bool | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[UserOut]:
+    """Foydalanuvchilar ro'yxati, har biriga tegishli guruh nomlari bilan.
+
+    Guruhlar ikkita qo'shimcha so'rovda olinadi va xotirada biriktiriladi — har bir
+    qator uchun alohida so'rov yuborilsa 250 ta ota-onali ro'yxat 250 ta so'rovga
+    aylanardi.
+    """
+    users = await list_by_tenant(
+        db, tenant_id=tenant_id, role=role, is_active=is_active, limit=limit, offset=offset
+    )
+    if not users:
+        return []
+
+    roles_present = {user.role for user in users}
+    by_teacher: dict[uuid.UUID, list[str]] = {}
+    by_parent: dict[uuid.UUID, list[str]] = {}
+    if Role.TEACHER.value in roles_present:
+        by_teacher = await group_names_by_teacher(db, tenant_id=tenant_id)
+    if Role.PARENT.value in roles_present:
+        by_parent = await group_names_by_parent(db, tenant_id=tenant_id)
+
+    results: list[UserOut] = []
+    for user in users:
+        if user.role == Role.TEACHER.value:
+            group_names = by_teacher.get(user.id, [])
+        elif user.role == Role.PARENT.value:
+            group_names = by_parent.get(user.id, [])
+        else:
+            group_names = []
+        results.append(UserOut.model_validate(user).model_copy(update={"group_names": sorted(group_names)}))
+    return results
 
 
 class UserDetailError(Exception):

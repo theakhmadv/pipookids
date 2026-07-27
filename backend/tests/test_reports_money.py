@@ -14,7 +14,7 @@ from app.modules.invoices.repository import (
     create_invoice,
     create_payment,
 )
-from app.modules.reports.service import TASHKENT_TZ, get_today_summary
+from app.modules.reports.service import TASHKENT_TZ, get_period_summary
 from app.modules.tenants.repository import sum_platform_revenue
 
 
@@ -47,7 +47,7 @@ async def test_today_summary_counts_paid_amount_not_invoice_amount(db, tenant, g
     await db.commit()
     await _pay(db, invoice, Decimal("400000"), key="partial-report-1")
 
-    summary = await get_today_summary(db, tenant_id=tenant.id)
+    summary = await get_period_summary(db, tenant_id=tenant.id)
 
     assert summary.total_payment == Decimal("400000"), (
         "Dashboard invoysning to'liq qiymatini emas, to'langan summani ko'rsatishi kerak"
@@ -63,7 +63,7 @@ async def test_today_summary_sums_several_partial_payments(db, tenant, group, ch
     await _pay(db, invoice, Decimal("300000"), key="partial-report-2a")
     await _pay(db, invoice, Decimal("250000"), key="partial-report-2b")
 
-    summary = await get_today_summary(db, tenant_id=tenant.id)
+    summary = await get_period_summary(db, tenant_id=tenant.id)
 
     # Ilgari bu 2 000 000 chiqardi: har bir to'lov uchun invoys qiymati qo'shilardi
     assert summary.total_payment == Decimal("550000")
@@ -86,7 +86,7 @@ async def test_today_summary_matches_across_several_invoices(db, tenant, group, 
     await db.commit()
     await _pay(db, half, Decimal("500"), key="half-1")
 
-    summary = await get_today_summary(db, tenant_id=tenant.id)
+    summary = await get_period_summary(db, tenant_id=tenant.id)
 
     # 1000 + 1000 + 1000 + 500 = 3500 (ilgari 4000 chiqardi)
     assert summary.total_payment == Decimal("3500")
@@ -125,6 +125,6 @@ async def test_rejected_payment_is_not_counted(db, tenant, group, child):
     payment.perform_time_ms = _now_ms()
     await db.commit()
 
-    summary = await get_today_summary(db, tenant_id=tenant.id)
+    summary = await get_period_summary(db, tenant_id=tenant.id)
 
     assert summary.total_payment == Decimal("0")

@@ -7,11 +7,15 @@ import { useAuth } from "@/components/AuthProvider";
 import {
   ApiError,
   type PlatformSummaryOut,
+  type ReportPeriod,
   type TodaySummaryOut,
+  getPeriodSummary,
   getPlatformSummary,
   getTelegramBotUsername,
-  getTodaySummary,
 } from "@/lib/api";
+
+const pickerClass =
+  "rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50";
 
 const MONTH_LABELS = [
   "yanvar",
@@ -42,6 +46,46 @@ function formatMonth(value: string): string {
   return `${MONTH_LABELS[month - 1]} ${year}`;
 }
 
+const PERIOD_TABS: { key: ReportPeriod; label: string }[] = [
+  { key: "day", label: "Kunlik" },
+  { key: "week", label: "Haftalik" },
+  { key: "month", label: "Oylik" },
+  { key: "year", label: "Yillik" },
+];
+
+const PERIOD_TITLES: Record<ReportPeriod, string> = {
+  day: "Kunlik hisobot",
+  week: "Haftalik hisobot",
+  month: "Oylik hisobot",
+  year: "Yillik hisobot",
+};
+
+/** Bugungi sana `YYYY-MM-DD` ko'rinishida, mahalliy vaqt bo'yicha.
+ * `toISOString()` UTC'ga o'tkazadi — O'zbekistonda kechqurun bu ertangi sanani
+ * beradi, shuning uchun ishlatilmaydi. */
+function todayValue(): string {
+  const now = new Date();
+  const month = `${now.getMonth() + 1}`.padStart(2, "0");
+  const day = `${now.getDate()}`.padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** Davr uchun tanlangan qiymatni backend kutgan sanaga aylantiradi. Oy uchun
+ * oyning birinchi kuni, yil uchun 1-yanvar yuboriladi — backend chegaralarni
+ * o'zi kengaytiradi. */
+function anchorFor(period: ReportPeriod, value: string): string {
+  if (period === "month") return `${value}-01`;
+  if (period === "year") return `${value}-01-01`;
+  return value;
+}
+
+function describeRange(summary: TodaySummaryOut): string {
+  if (summary.period === "day") return formatDate(summary.date_from);
+  if (summary.period === "year") return `${summary.date_from.slice(0, 4)}-yil`;
+  if (summary.period === "month") return formatMonth(summary.date_from.slice(0, 7));
+  return `${formatDate(summary.date_from)} — ${formatDate(summary.date_to)}`;
+}
+
 export default function DashboardPage() {
   const { user, token, loading } = useAuth();
   const [botLink, setBotLink] = useState<string | null>(null);
@@ -49,18 +93,30 @@ export default function DashboardPage() {
   const [platformSummary, setPlatformSummary] = useState<PlatformSummaryOut | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [period, setPeriod] = useState<ReportPeriod>("day");
+  // Har bir davr o'z tanlovini eslab qoladi, shunda kunlikdan oylikka o'tib
+  // qaytganda avval tanlangan sana yo'qolmaydi.
+  const [dayValue, setDayValue] = useState(todayValue);
+  const [weekValue, setWeekValue] = useState(todayValue);
+  const [monthValue, setMonthValue] = useState(() => todayValue().slice(0, 7));
+  const [yearValue, setYearValue] = useState(() => todayValue().slice(0, 4));
+
   const isTenantAdmin = user?.role === "tenant_admin";
   const isSuperAdmin = user?.role === "super_admin";
   const showTelegramInfo = user?.role === "parent" || user?.role === "teacher";
 
+  const selectedValue =
+    period === "day" ? dayValue : period === "week" ? weekValue : period === "month" ? monthValue : yearValue;
+
   const reload = useCallback(async () => {
     if (!token || !isTenantAdmin) return;
     try {
-      setSummary(await getTodaySummary(token));
+      setError(null);
+      setSummary(await getPeriodSummary(token, { period, onDate: anchorFor(period, selectedValue) }));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, isTenantAdmin]);
+  }, [token, isTenantAdmin, period, selectedValue]);
 
   useEffect(() => {
     reload();
@@ -106,10 +162,70 @@ export default function DashboardPage() {
           </p>
         )}
 
-        <div className="flex items-center justify-between pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 pb-4">
           <div>
-            <h1 className="text-2xl font-medium text-black dark:text-white">Bugungi hisobot</h1>
-            {summary && <p className="mt-1 text-sm text-[var(--color-muted)]">{formatDate(summary.date)}</p>}
+            <h1 className="text-2xl font-medium text-black dark:text-white">{PERIOD_TITLES[period]}</h1>
+            {summary && <p className="mt-1 text-sm text-[var(--color-muted)]">{describeRange(summary)}</p>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-[var(--color-panel-border)] p-0.5 dark:border-zinc-800">
+              {PERIOD_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setPeriod(tab.key)}
+                  className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+                    period === tab.key
+                      ? "bg-[var(--color-brand)] font-medium text-white"
+                      : "text-[var(--color-muted)] hover:text-black dark:hover:text-white"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {period === "day" && (
+              <input
+                type="date"
+                value={dayValue}
+                max={todayValue()}
+                onChange={(e) => e.target.value && setDayValue(e.target.value)}
+                className={pickerClass}
+              />
+            )}
+            {period === "week" && (
+              <input
+                type="date"
+                value={weekValue}
+                max={todayValue()}
+                onChange={(e) => e.target.value && setWeekValue(e.target.value)}
+                title="Haftaning istalgan kunini tanlang"
+                className={pickerClass}
+              />
+            )}
+            {period === "month" && (
+              <input
+                type="month"
+                value={monthValue}
+                max={todayValue().slice(0, 7)}
+                onChange={(e) => e.target.value && setMonthValue(e.target.value)}
+                className={pickerClass}
+              />
+            )}
+            {period === "year" && (
+              <select
+                value={yearValue}
+                onChange={(e) => setYearValue(e.target.value)}
+                className={pickerClass}
+              >
+                {Array.from({ length: 6 }, (_, i) => Number(todayValue().slice(0, 4)) - i).map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}-yil
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
@@ -119,7 +235,9 @@ export default function DashboardPage() {
               <Baby className="size-5" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="text-sm text-[var(--color-muted)]">Bugun kelgan bolalar</p>
+              <p className="text-sm text-[var(--color-muted)]">
+                {period === "day" ? "Kelgan bolalar" : "Davomat (kelgan kunlar)"}
+              </p>
               <p className="text-2xl font-medium text-black dark:text-white">{summary?.total_present ?? 0}</p>
             </div>
           </div>
@@ -129,7 +247,7 @@ export default function DashboardPage() {
               <Landmark className="size-5" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="text-sm text-[var(--color-muted)]">Bugun tushgan pul</p>
+              <p className="text-sm text-[var(--color-muted)]">Tushgan pul</p>
               <p className="text-2xl font-medium text-black dark:text-white">
                 {formatSum(summary?.total_payment ?? "0")}
               </p>
@@ -143,8 +261,10 @@ export default function DashboardPage() {
               <thead>
                 <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                   <th className="px-4 py-2 font-normal">Guruh</th>
-                  <th className="px-4 py-2 font-normal">Bugun kelgan bolalar</th>
-                  <th className="px-4 py-2 font-normal">Bugun tushgan pul</th>
+                  <th className="px-4 py-2 font-normal">
+                    {period === "day" ? "Kelgan bolalar" : "Davomat (kelgan kunlar)"}
+                  </th>
+                  <th className="px-4 py-2 font-normal">Tushgan pul</th>
                 </tr>
               </thead>
               <tbody>
@@ -161,7 +281,7 @@ export default function DashboardPage() {
                 {(!summary || summary.groups.length === 0) && (
                   <tr>
                     <td colSpan={3} className="px-4 py-6 text-center text-[var(--color-muted)]">
-                      Bugun hali harakat bo&apos;lmagan
+                      Bu davrda harakat bo&apos;lmagan
                     </td>
                   </tr>
                 )}

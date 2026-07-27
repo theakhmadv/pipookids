@@ -28,7 +28,12 @@ class TodayGroupSummary(BaseModel):
 
 
 class TodaySummaryOut(BaseModel):
+    # Davrning birinchi kuni. Bir kunlik hisobotda date_from bilan bir xil —
+    # eski "bugungi hisobot" javobi bilan mos qolishi uchun saqlanadi.
     date: date
+    period: str
+    date_from: date
+    date_to: date
     groups: list[TodayGroupSummary]
     total_present: int
     total_payment: Decimal

@@ -1,6 +1,5 @@
 "use client";
 
-import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -9,6 +8,12 @@ import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  EMPTY_FILTERS,
+  TableFilters,
+  type TableFilterState,
+  matchesFilters,
+} from "@/components/TableFilters";
 import {
   ApiError,
   type GroupOut,
@@ -45,7 +50,7 @@ export default function StaffPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<TableFilterState>(EMPTY_FILTERS);
 
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState(EMPTY_FORM);
@@ -89,10 +94,18 @@ export default function StaffPage() {
     let list = teachers;
     if (tab === "active") list = list.filter((t) => t.is_active);
     if (tab === "inactive") list = list.filter((t) => !t.is_active);
-    const q = search.trim();
-    if (q) list = list.filter((t) => (t.pinfl ?? "").includes(q));
-    return list;
-  }, [teachers, tab, search]);
+    return list.filter((t) =>
+      matchesFilters(filters, {
+        firstName: t.first_name,
+        middleName: t.middle_name,
+        lastName: t.last_name,
+        extra: [t.pinfl, t.phone],
+        groups: t.group_names,
+        createdAt: t.created_at,
+        birthDate: t.birth_date,
+      })
+    );
+  }, [teachers, tab, filters]);
 
   function groupNameFor(teacherId: string): string {
     return groups.find((g) => g.teacher_id === teacherId)?.name ?? "—";
@@ -258,18 +271,13 @@ export default function StaffPage() {
       />
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
-        <div className="flex items-center justify-between gap-4 px-4 pt-4">
-          <div className="flex w-full max-w-[400px] items-center rounded-lg border border-[var(--color-panel-border)] py-2 pl-4 pr-2 dark:border-zinc-800">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="PINFIL bo'yicha qidirish"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--color-muted)] dark:text-zinc-50"
-            />
-            <Search className="size-5 shrink-0 text-[var(--color-muted)]" strokeWidth={1.75} />
-          </div>
-          <p className="shrink-0 text-sm text-[var(--color-muted)]">{filtered.length} ta natija</p>
-        </div>
+        <TableFilters
+          filters={filters}
+          onChange={setFilters}
+          groupNames={groups.map((g) => g.name)}
+          resultCount={filtered.length}
+          searchPlaceholder="Ism, familya yoki PINFIL bo'yicha qidirish"
+        />
 
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">

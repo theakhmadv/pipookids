@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -41,6 +41,8 @@ class ChildOut(BaseModel):
     birth_certificate_number: str | None
     pinfl: str | None
     is_active: bool
+    # Ro'yxatni "qachon kiritilgan" bo'yicha filtrlash uchun kerak.
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 

@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
@@ -103,10 +103,16 @@ class UserOut(BaseModel):
     first_name: str | None
     last_name: str | None
     middle_name: str | None
+    birth_date: date | None = None
     pinfl: str | None
     email: str | None
     phone: str | None
     is_active: bool
+    created_at: datetime | None = None
+    # Ro'yxatni guruh bo'yicha filtrlash uchun. Tarbiyachida ko'pi bilan bitta,
+    # ota-onada esa farzandlari nechta guruhda bo'lsa shuncha bo'lishi mumkin.
+    # Ro'yxat endpoint'i to'ldiradi; boshqa joylarda bo'sh qoladi.
+    group_names: list[str] = []
 
     model_config = {"from_attributes": True}
 

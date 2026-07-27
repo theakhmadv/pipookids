@@ -32,9 +32,16 @@ async def attendance_breakdown_by_group(
     return list(result.all())
 
 
-async def attendance_present_today_by_group(
-    db: AsyncSession, *, tenant_id: uuid.UUID, day: date, present_statuses: set[str]
+async def attendance_present_by_group(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    date_from: date,
+    date_to: date,
+    present_statuses: set[str],
 ) -> list[tuple[uuid.UUID | None, str | None, int]]:
+    """Oraliqdagi "kelgan" belgilari soni. Bir kunlik hisobotda bu o'sha kuni
+    kelgan bolalar soniga teng; uzunroq davrda esa kelgan-kunlar yig'indisi."""
     query = (
         select(Group.id, Group.name, func.count(Attendance.id))
         .select_from(Attendance)
@@ -42,7 +49,8 @@ async def attendance_present_today_by_group(
         .outerjoin(Group, Group.id == Child.group_id)
         .where(
             Child.tenant_id == tenant_id,
-            Attendance.date == day,
+            Attendance.date >= date_from,
+            Attendance.date <= date_to,
             Attendance.status.in_(present_statuses),
         )
         .group_by(Group.id, Group.name)
@@ -51,7 +59,7 @@ async def attendance_present_today_by_group(
     return list(result.all())
 
 
-async def payments_today_by_group(
+async def payments_by_group(
     db: AsyncSession, *, tenant_id: uuid.UUID, ms_from: int, ms_to: int
 ) -> list[tuple[uuid.UUID | None, str | None, Decimal | None, int]]:
     query = (

@@ -1,15 +1,19 @@
 "use client";
 
-import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
-import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  EMPTY_FILTERS,
+  TableFilters,
+  type TableFilterState,
+  matchesFilters,
+} from "@/components/TableFilters";
 import {
   ApiError,
   type ChildDetailOut,
@@ -18,10 +22,8 @@ import {
   type InvoiceOut,
   createChild,
   createGroup,
-  createParent,
   deleteChild,
   getChild,
-  linkParent,
   listChildren,
   listGroups,
   listInvoices,
@@ -55,7 +57,7 @@ export default function ChildrenPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<TableFilterState>(EMPTY_FILTERS);
 
   const [groupName, setGroupName] = useState("");
   const [groupAgeRange, setGroupAgeRange] = useState("");
@@ -69,27 +71,8 @@ export default function ChildrenPage() {
   const [childPinfl, setChildPinfl] = useState("");
   const [childGroupId, setChildGroupId] = useState("");
 
-  const [linkChildId, setLinkChildId] = useState("");
-  const [linkParentPinfl, setLinkParentPinfl] = useState("");
-  const [linkRelation, setLinkRelation] = useState<"" | "father" | "mother">("");
-  const [linking, setLinking] = useState(false);
-
-  const [pFirstName, setPFirstName] = useState("");
-  const [pLastName, setPLastName] = useState("");
-  const [pMiddleName, setPMiddleName] = useState("");
-  const [pBirthDate, setPBirthDate] = useState("");
-  const [pPhone, setPPhone] = useState("");
-  const [pPassportSeries, setPPassportSeries] = useState("");
-  const [pPassportNumber, setPPassportNumber] = useState("");
-  const [pPinfl, setPPinfl] = useState("");
-  const [pChildId, setPChildId] = useState("");
-  const [pRelation, setPRelation] = useState<"father" | "mother" | "">("");
-  const [pChildHasFather, setPChildHasFather] = useState(false);
-
   const [showGroupPanel, setShowGroupPanel] = useState(false);
   const [showChildPanel, setShowChildPanel] = useState(false);
-  const [showParentPanel, setShowParentPanel] = useState(false);
-  const [showLinkPanel, setShowLinkPanel] = useState(false);
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ChildDetailOut | null>(null);
@@ -137,10 +120,19 @@ export default function ChildrenPage() {
     let list = children;
     if (tab === "active") list = list.filter((c) => c.is_active);
     if (tab === "inactive") list = list.filter((c) => !c.is_active);
-    const q = search.trim();
-    if (q) list = list.filter((c) => (c.pinfl ?? "").includes(q));
-    return list;
-  }, [children, tab, search]);
+    return list.filter((c) =>
+      matchesFilters(filters, {
+        firstName: c.first_name,
+        middleName: c.middle_name,
+        lastName: c.last_name,
+        extra: [c.pinfl, c.birth_certificate_number],
+        groups: [groupNameFor(c.group_id)],
+        createdAt: c.created_at,
+        birthDate: c.birth_date,
+      })
+    );
+    // groupNameFor `groups` ga tayanadi, shuning uchun u ham bog'liqlikda turadi.
+  }, [children, tab, filters, groups]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function toggleActive(id: string, nextActive: boolean) {
     if (!token) return;
@@ -281,79 +273,8 @@ export default function ChildrenPage() {
     }
   }
 
-  async function handleLinkParent(e: React.FormEvent) {
-    e.preventDefault();
-    if (!token || linking) return;
-    setError(null);
-    setLinking(true);
-    try {
-      await linkParent(token, linkChildId, linkParentPinfl, linkRelation || undefined);
-      setLinkParentPinfl("");
-      setLinkChildId("");
-      setLinkRelation("");
-      setShowLinkPanel(false);
-      setNotice("Ota-ona bolaga bog'landi");
-      await reload();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Bog'lashda xatolik");
-    } finally {
-      setLinking(false);
-    }
-  }
 
-  async function handlePChildChange(childId: string) {
-    setPChildId(childId);
-    setPRelation("");
-    setPChildHasFather(false);
-    if (!token || !childId) return;
-    try {
-      const detail = await getChild(token, childId);
-      const hasFather = detail.parents.some((p) => p.relation === "father");
-      setPChildHasFather(hasFather);
-      setPRelation(hasFather ? "mother" : "");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Farzand ma'lumotini yuklashda xatolik");
-    }
-  }
 
-  async function handleCreateParent(e: React.FormEvent) {
-    e.preventDefault();
-    if (!token) return;
-    if (!pRelation) {
-      setError("Ota yoki Onasini tanlang");
-      return;
-    }
-    setError(null);
-    try {
-      await createParent(token, {
-        first_name: pFirstName,
-        last_name: pLastName,
-        middle_name: pMiddleName,
-        birth_date: pBirthDate,
-        phone: pPhone,
-        passport_series: pPassportSeries + pPassportNumber,
-        pinfl: pPinfl,
-        child_id: pChildId,
-        relation: pRelation,
-      });
-      setPFirstName("");
-      setPLastName("");
-      setPMiddleName("");
-      setPBirthDate("");
-      setPPhone("");
-      setPPassportSeries("");
-      setPPassportNumber("");
-      setPPinfl("");
-      setPChildId("");
-      setPRelation("");
-      setPChildHasFather(false);
-      setShowParentPanel(false);
-      setNotice("Ota-ona yaratildi");
-      await reload();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Ota-ona yaratishda xatolik");
-    }
-  }
 
   if (loading) return null;
   if (!user) return null;
@@ -377,18 +298,6 @@ export default function ChildrenPage() {
         </h1>
         {isAdmin && (
           <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setShowLinkPanel(true)}
-              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
-            >
-              Ota-onani bog&apos;lash
-            </button>
-            <button
-              onClick={() => setShowParentPanel(true)}
-              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
-            >
-              Ota-ona qo&apos;shish
-            </button>
             <button
               onClick={() => setShowGroupPanel(true)}
               className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
@@ -416,18 +325,13 @@ export default function ChildrenPage() {
       />
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
-        <div className="flex items-center justify-between gap-4 px-4 pt-4">
-          <div className="flex w-full max-w-[400px] items-center rounded-lg border border-[var(--color-panel-border)] py-2 pl-4 pr-2 dark:border-zinc-800">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="PINFIL bo'yicha qidirish"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--color-muted)] dark:text-zinc-50"
-            />
-            <Search className="size-5 shrink-0 text-[var(--color-muted)]" strokeWidth={1.75} />
-          </div>
-          <p className="shrink-0 text-sm text-[var(--color-muted)]">{filtered.length} ta natija</p>
-        </div>
+        <TableFilters
+          filters={filters}
+          onChange={setFilters}
+          groupNames={groups.map((g) => g.name)}
+          resultCount={filtered.length}
+          searchPlaceholder="Ism, familya yoki PINFIL bo'yicha qidirish"
+        />
 
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">
@@ -611,151 +515,6 @@ export default function ChildrenPage() {
               type="button"
               onClick={() => setShowChildPanel(false)}
               className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-            >
-              Bekor qilish
-            </button>
-          </div>
-        </form>
-      </SidePanel>
-
-      <SidePanel open={showParentPanel} onClose={() => setShowParentPanel(false)} title="Ota-ona qo'shish">
-        <form onSubmit={handleCreateParent} className="flex flex-col gap-4">
-          <Field label="Ismi" required>
-            <input required value={pFirstName} onChange={(e) => setPFirstName(e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Familyasi" required>
-            <input required value={pLastName} onChange={(e) => setPLastName(e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Otasining ismi" required>
-            <input required value={pMiddleName} onChange={(e) => setPMiddleName(e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Tug'ilgan sana" required>
-            <input required type="date" value={pBirthDate} onChange={(e) => setPBirthDate(e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Telefon" required>
-            <PhoneInput required value={pPhone} onChange={setPPhone} />
-          </Field>
-          <Field label="Pasport seriya raqami" required>
-            <div className="flex gap-2">
-              <input
-                required
-                value={pPassportSeries}
-                onChange={(e) => setPPassportSeries(e.target.value.toUpperCase().slice(0, 2))}
-                placeholder="AD"
-                maxLength={2}
-                className={`w-20 ${inputClass}`}
-              />
-              <input
-                required
-                value={pPassportNumber}
-                onChange={(e) => setPPassportNumber(e.target.value.replace(/\D/g, "").slice(0, 7))}
-                placeholder="1234567"
-                maxLength={7}
-                className={`flex-1 ${inputClass}`}
-              />
-            </div>
-          </Field>
-          <Field label="PINFIL" required>
-            <input
-              required
-              value={pPinfl}
-              onChange={(e) => setPPinfl(e.target.value.replace(/\D/g, ""))}
-              maxLength={14}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Farzandi" required>
-            <select required value={pChildId} onChange={(e) => handlePChildChange(e.target.value)} className={inputClass}>
-              <option value="">Farzandni tanlang</option>
-              {children.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.first_name} {c.last_name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {pChildId && (
-            <Field label="Qarindoshligi" required>
-              <select
-                required
-                value={pRelation}
-                onChange={(e) => setPRelation(e.target.value as "father" | "mother")}
-                className={inputClass}
-              >
-                <option value="">Otasimi, onasimi?</option>
-                {!pChildHasFather && <option value="father">Otasi</option>}
-                <option value="mother">Onasi</option>
-              </select>
-            </Field>
-          )}
-          {pChildHasFather && (
-            <p className="text-xs text-[var(--color-muted)]">
-              Bu farzandga otasi allaqachon qo&apos;shilgan, shuning uchun faqat onasini qo&apos;sha olasiz.
-            </p>
-          )}
-          <div className="mt-2 flex gap-2">
-            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110">
-              Yaratish
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowParentPanel(false)}
-              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-            >
-              Bekor qilish
-            </button>
-          </div>
-        </form>
-      </SidePanel>
-
-      <SidePanel open={showLinkPanel} onClose={() => setShowLinkPanel(false)} title="Ota-onani bolaga bog'lash">
-        <p className="text-xs text-[var(--color-muted)]">
-          Agar ota-ona hisobi allaqachon mavjud bo&apos;lsa, uni yana bir farzandga shu yerdan bog&apos;lashingiz
-          mumkin.
-        </p>
-        <form onSubmit={handleLinkParent} className="flex flex-col gap-4">
-          <Field label="Bola" required>
-            <select required value={linkChildId} onChange={(e) => setLinkChildId(e.target.value)} className={inputClass}>
-              <option value="">Bolani tanlang</option>
-              {children.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.first_name} {c.last_name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Ota-onaning PINFIL" required>
-            <input
-              required
-              value={linkParentPinfl}
-              onChange={(e) => setLinkParentPinfl(e.target.value.replace(/\D/g, "").slice(0, 14))}
-              maxLength={14}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Munosabati">
-            <select
-              value={linkRelation}
-              onChange={(e) => setLinkRelation(e.target.value as "" | "father" | "mother")}
-              className={inputClass}
-            >
-              <option value="">Ko&apos;rsatilmagan</option>
-              <option value="father">Otasi</option>
-              <option value="mother">Onasi</option>
-            </select>
-          </Field>
-          <div className="mt-2 flex gap-2">
-            <button
-              disabled={linking}
-              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
-            >
-              {linking ? "Bog'lanmoqda..." : "Bog'lash"}
-            </button>
-            <button
-              type="button"
-              disabled={linking}
-              onClick={() => setShowLinkPanel(false)}
-              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               Bekor qilish
             </button>

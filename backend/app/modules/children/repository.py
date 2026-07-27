@@ -176,3 +176,36 @@ async def delete_parent_links_for_child(db: AsyncSession, *, child_id: uuid.UUID
 
 async def delete_parent_links_for_parent(db: AsyncSession, *, parent_id: uuid.UUID) -> None:
     await db.execute(sa_delete(ParentChild).where(ParentChild.parent_id == parent_id))
+
+
+async def group_names_by_teacher(db: AsyncSession, *, tenant_id: uuid.UUID) -> dict[uuid.UUID, list[str]]:
+    """Tarbiyachi -> guruh nomlari. Ro'yxatni guruh bo'yicha filtrlash uchun bitta
+    so'rovda olinadi, har bir qator uchun alohida so'rov ketmasligi kerak."""
+    result = await db.execute(
+        select(Group.teacher_id, Group.name).where(
+            Group.tenant_id == tenant_id, Group.teacher_id.is_not(None)
+        )
+    )
+    names: dict[uuid.UUID, list[str]] = {}
+    for teacher_id, name in result.all():
+        names.setdefault(teacher_id, []).append(name)
+    return names
+
+
+async def group_names_by_parent(db: AsyncSession, *, tenant_id: uuid.UUID) -> dict[uuid.UUID, list[str]]:
+    """Ota-ona -> farzandlari guruhlarining nomlari.
+
+    Ota-onaning o'z guruhi yo'q, u farzandi orqali guruhga tegishli bo'ladi va
+    farzandlari turli guruhlarda bo'lishi mumkin.
+    """
+    result = await db.execute(
+        select(ParentChild.parent_id, Group.name)
+        .join(Child, Child.id == ParentChild.child_id)
+        .join(Group, Group.id == Child.group_id)
+        .where(Child.tenant_id == tenant_id)
+        .distinct()
+    )
+    names: dict[uuid.UUID, list[str]] = {}
+    for parent_id, name in result.all():
+        names.setdefault(parent_id, []).append(name)
+    return names

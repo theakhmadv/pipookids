@@ -166,10 +166,14 @@ export interface UserOut {
   first_name: string | null;
   last_name: string | null;
   middle_name: string | null;
+  birth_date: string | null;
   pinfl: string | null;
   email: string | null;
   phone: string | null;
   is_active: boolean;
+  created_at: string | null;
+  /** Tarbiyachida o'z guruhi, ota-onada farzandlari guruhlari. Ro'yxatda to'ladi. */
+  group_names: string[];
 }
 
 export interface LoginResponse {
@@ -397,6 +401,7 @@ export interface ChildOut {
   birth_certificate_number: string | null;
   pinfl: string | null;
   is_active: boolean;
+  created_at: string;
 }
 
 export function listChildren(
@@ -799,13 +804,27 @@ export interface TodayGroupSummary {
   payment_count: number;
 }
 
+export type ReportPeriod = "day" | "week" | "month" | "year";
+
 export interface TodaySummaryOut {
   date: string;
+  period: ReportPeriod;
+  date_from: string;
+  date_to: string;
   groups: TodayGroupSummary[];
   total_present: number;
   total_payment: string;
 }
 
-export function getTodaySummary(token: string): Promise<TodaySummaryOut> {
-  return request<TodaySummaryOut>("/reports/today", authed(token));
+/** Tanlangan davr bo'yicha hisobot. `onDate` — davr ichidagi istalgan kun
+ * (kunlik uchun o'sha kun, oylik uchun o'sha oyning istalgan kuni). */
+export function getPeriodSummary(
+  token: string,
+  params?: { period?: ReportPeriod; onDate?: string }
+): Promise<TodaySummaryOut> {
+  const query = new URLSearchParams();
+  if (params?.period) query.set("period", params.period);
+  if (params?.onDate) query.set("on_date", params.onDate);
+  const suffix = query.toString() ? `?${query}` : "";
+  return request<TodaySummaryOut>(`/reports/summary${suffix}`, authed(token));
 }

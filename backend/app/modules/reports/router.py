@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +8,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_tenant_id, require_roles
 from app.core.roles import Role
 from app.modules.reports.schemas import AttendanceReportOut, TodaySummaryOut
-from app.modules.reports.service import ReportError, get_attendance_report, get_today_summary
+from app.modules.reports.service import ReportError, get_attendance_report, get_period_summary
 from app.modules.tenants.schemas import PlatformSummaryOut
 from app.modules.tenants.service import get_platform_summary
 
@@ -40,6 +41,27 @@ async def attendance_report_route(
 
 
 @router.get(
+    "/summary",
+    response_model=TodaySummaryOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def period_summary_route(
+    period: str = Query(default="day", pattern="^(day|week|month|year)$"),
+    # Davr ichidagi istalgan kun — undan oraliqning chegaralari hisoblanadi.
+    # Ko'rsatilmasa bugungi kun olinadi.
+    on_date: date | None = Query(default=None),
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> TodaySummaryOut:
+    try:
+        return await get_period_summary(
+            db, tenant_id=_require_tenant(tenant_id), period=period, anchor=on_date
+        )
+    except ReportError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get(
     "/today",
     response_model=TodaySummaryOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
@@ -48,7 +70,9 @@ async def today_summary_route(
     tenant_id: str | None = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> TodaySummaryOut:
-    return await get_today_summary(db, tenant_id=_require_tenant(tenant_id))
+    """Eski nom — /summary?period=day bilan bir xil. Deploy paytida ochiq turgan
+    sahifa xato bermasligi uchun saqlanadi."""
+    return await get_period_summary(db, tenant_id=_require_tenant(tenant_id), period="day")
 
 
 @router.get(

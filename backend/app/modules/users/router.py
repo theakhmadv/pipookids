@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
-from app.modules.users.repository import get_by_id, list_by_tenant
+from app.modules.users.repository import get_by_id
 from app.modules.users.schemas import (
     AccessTokenResponse,
     LoginRequest,
@@ -35,6 +35,7 @@ from app.modules.users.service import (
     create_parent,
     create_teacher,
     get_user_detail,
+    list_users_with_groups,
     login,
     refresh_access_token,
     remove_user,
@@ -221,7 +222,7 @@ async def list_users_route(
 ) -> list[UserOut]:
     if tenant_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant aniqlanmadi")
-    return await list_by_tenant(
+    return await list_users_with_groups(
         db, tenant_id=uuid.UUID(tenant_id), role=role, is_active=is_active, limit=limit, offset=offset
     )
 
