@@ -168,6 +168,7 @@ export interface UserOut {
   middle_name: string | null;
   birth_date: string | null;
   pinfl: string | null;
+  passport_series: string | null;
   email: string | null;
   phone: string | null;
   is_active: boolean;
@@ -378,6 +379,8 @@ export interface GroupOut {
   name: string;
   age_range: string | null;
   teacher_id: string | null;
+  teacher_name: string | null;
+  children_count: number;
 }
 
 export function listGroups(token: string): Promise<GroupOut[]> {
@@ -389,6 +392,21 @@ export function createGroup(token: string, name: string, ageRange?: string): Pro
     "/groups",
     authed(token, { method: "POST", body: JSON.stringify({ name, age_range: ageRange || null }) })
   );
+}
+
+export function updateGroup(
+  token: string,
+  groupId: string,
+  body: { name?: string; age_range?: string | null; teacher_id?: string | null }
+): Promise<GroupOut> {
+  return request<GroupOut>(
+    `/groups/${groupId}`,
+    authed(token, { method: "PATCH", body: JSON.stringify(body) })
+  );
+}
+
+export function deleteGroup(token: string, groupId: string): Promise<void> {
+  return request<void>(`/groups/${groupId}`, authed(token, { method: "DELETE" }));
 }
 
 export interface ChildOut {

@@ -8,6 +8,7 @@ import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SortableTh, useSort, useSorted } from "@/components/SortableTable";
 import {
   EMPTY_FILTERS,
   TableFilters,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/api";
 
 type Tab = "all" | "active" | "inactive";
+type SortKey = "name" | "phone" | "pinfl" | "group" | "status";
 
 const EMPTY_EDIT_FORM = {
   first_name: "",
@@ -53,6 +55,7 @@ export default function ParentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [filters, setFilters] = useState<TableFilterState>(EMPTY_FILTERS);
+  const { sort, toggle: toggleSort } = useSort<SortKey>();
 
   // Ota-ona yaratish va mavjud ota-onani yana bir farzandga bog'lash — ikkalasi
   // ham ota-ona ustidagi amal, shuning uchun shu sahifada turadi.
@@ -132,6 +135,14 @@ export default function ParentsPage() {
       })
     );
   }, [parents, tab, filters]);
+
+  const sorted = useSorted(filtered, sort, (p, key) => {
+    if (key === "name") return [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ");
+    if (key === "phone") return p.phone;
+    if (key === "pinfl") return p.pinfl;
+    if (key === "group") return p.group_names.join(", ") || null;
+    return p.is_active ? "Faol" : "Nofaol";
+  });
 
   async function toggleActive(id: string, nextActive: boolean) {
     if (!token) return;
@@ -358,16 +369,16 @@ export default function ParentsPage() {
           <table className="w-full min-w-[800px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <th className="px-4 py-2 font-normal">F.I.Sh.</th>
-                <th className="px-4 py-2 font-normal">Telefon</th>
-                <th className="px-4 py-2 font-normal">PINFIL</th>
-                <th className="px-4 py-2 font-normal">Guruh</th>
-                <th className="px-4 py-2 font-normal">Holat</th>
-                <th className="px-4 py-2 font-normal">Amal</th>
+                <SortableTh label="F.I.Sh." sortKey="name" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Telefon" sortKey="phone" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="PINFIL" sortKey="pinfl" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Holat" sortKey="status" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Amal" sort={sort} onToggle={toggleSort} />
               </tr>
             </thead>
             <tbody>
-              {filtered.map((p) => (
+              {sorted.map((p) => (
                 <tr
                   key={p.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
@@ -397,7 +408,7 @@ export default function ParentsPage() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {sorted.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Hozircha ota-ona yo&apos;q

@@ -8,6 +8,7 @@ import { PhoneInput } from "@/components/PhoneInput";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SortableTh, useSort, useSorted } from "@/components/SortableTable";
 import {
   EMPTY_FILTERS,
   TableFilters,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/api";
 
 type Tab = "all" | "active" | "inactive";
+type SortKey = "name" | "phone" | "passport" | "group" | "status";
 
 const EMPTY_FORM = {
   first_name: "",
@@ -51,6 +53,7 @@ export default function StaffPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [filters, setFilters] = useState<TableFilterState>(EMPTY_FILTERS);
+  const { sort, toggle: toggleSort } = useSort<SortKey>();
 
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState(EMPTY_FORM);
@@ -110,6 +113,14 @@ export default function StaffPage() {
   function groupNameFor(teacherId: string): string {
     return groups.find((g) => g.teacher_id === teacherId)?.name ?? "—";
   }
+
+  const sorted = useSorted(filtered, sort, (t, key) => {
+    if (key === "name") return [t.first_name, t.last_name].filter(Boolean).join(" ");
+    if (key === "phone") return t.phone;
+    if (key === "passport") return t.passport_series;
+    if (key === "group") return t.group_names.join(", ") || null;
+    return t.is_active ? "Faol" : "Nofaol";
+  });
 
   function fullName(u: { first_name: string | null; last_name: string | null }): string {
     return [u.first_name, u.last_name].filter(Boolean).join(" ") || "—";
@@ -283,16 +294,16 @@ export default function StaffPage() {
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <th className="px-4 py-2 font-normal">Ism familya</th>
-                <th className="px-4 py-2 font-normal">Telefon</th>
-                <th className="px-4 py-2 font-normal">Hujjat seriyasi</th>
-                <th className="px-4 py-2 font-normal">Guruh</th>
-                <th className="px-4 py-2 font-normal">Holat</th>
-                <th className="px-4 py-2 font-normal">Amal</th>
+                <SortableTh label="Ism familya" sortKey="name" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Telefon" sortKey="phone" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Hujjat seriyasi" sortKey="passport" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Holat" sortKey="status" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Amal" sort={sort} onToggle={toggleSort} />
               </tr>
             </thead>
             <tbody>
-              {filtered.map((t) => (
+              {sorted.map((t) => (
                 <tr
                   key={t.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
@@ -301,7 +312,7 @@ export default function StaffPage() {
                     <p className="text-black dark:text-zinc-100">{fullName(t)}</p>
                   </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{t.phone ?? "—"}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">—</td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">{t.passport_series ?? "—"}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{groupNameFor(t.id)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge active={t.is_active} />
@@ -320,7 +331,7 @@ export default function StaffPage() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {sorted.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Hozircha xodim yo&apos;q

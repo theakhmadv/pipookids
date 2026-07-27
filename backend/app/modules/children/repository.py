@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.children.models import Child, Group, ParentChild
@@ -32,6 +32,35 @@ async def set_group_teacher(db: AsyncSession, *, group: Group, teacher_id: uuid.
     group.teacher_id = teacher_id
     await db.flush()
     return group
+
+
+async def update_group(db: AsyncSession, *, group: Group, **fields) -> Group:
+    for key, value in fields.items():
+        setattr(group, key, value)
+    await db.flush()
+    return group
+
+
+async def delete_group(db: AsyncSession, *, group: Group) -> None:
+    await db.delete(group)
+    await db.flush()
+
+
+async def count_children_by_group(db: AsyncSession, *, tenant_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """Guruh -> undagi faol bolalar soni. Guruhlar ro'yxati uchun bitta so'rovda
+    olinadi; nofaol qilingan bolalar sanalmaydi, chunki ular bog'chaga qatnamaydi."""
+    result = await db.execute(
+        select(Child.group_id, func.count(Child.id))
+        .where(Child.tenant_id == tenant_id, Child.group_id.is_not(None), Child.is_active.is_(True))
+        .group_by(Child.group_id)
+    )
+    return {group_id: count for group_id, count in result.all()}
+
+
+async def count_children_in_group(db: AsyncSession, *, group_id: uuid.UUID) -> int:
+    """Faol/nofaol farqi yo'q — guruhni o'chirishga to'sqinlik qiladigan har qanday bola."""
+    result = await db.execute(select(func.count(Child.id)).where(Child.group_id == group_id))
+    return int(result.scalar_one())
 
 
 async def get_group_for_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, teacher_id: uuid.UUID) -> Group | None:

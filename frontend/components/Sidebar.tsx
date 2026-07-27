@@ -2,6 +2,7 @@
 
 import {
   Baby,
+  Boxes,
   Building2,
   ClipboardList,
   GraduationCap,
@@ -26,6 +27,7 @@ const LINKS = [
   { href: "/dashboard", label: "Bosh sahifa", icon: LayoutGrid, roles: null },
   { href: "/tenants", label: "Bog'chalar", icon: Building2, roles: ["super_admin"] },
   { href: "/children", label: "Bolalar", icon: Baby, roles: ["tenant_admin", "teacher", "parent"] },
+  { href: "/groups", label: "Guruhlar", icon: Boxes, roles: ["tenant_admin"] },
   { href: "/staff", label: "Xodimlar", icon: IdCard, roles: ["tenant_admin"] },
   { href: "/parents", label: "Ota-onalar", icon: Users, roles: ["tenant_admin"] },
   { href: "/invoices", label: "To'lovlar", icon: Landmark, roles: ["tenant_admin", "teacher", "parent"] },

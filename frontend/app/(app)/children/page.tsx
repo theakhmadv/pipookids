@@ -8,6 +8,7 @@ import { CountTabs } from "@/components/CountTabs";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SortableTh, useSort, useSorted } from "@/components/SortableTable";
 import {
   EMPTY_FILTERS,
   TableFilters,
@@ -21,7 +22,6 @@ import {
   type GroupOut,
   type InvoiceOut,
   createChild,
-  createGroup,
   deleteChild,
   getChild,
   listChildren,
@@ -32,6 +32,7 @@ import {
 import { formatCertificate, normalizeCertificate } from "@/lib/format";
 
 type Tab = "all" | "active" | "inactive";
+type SortKey = "name" | "certificate" | "pinfl" | "group" | "status";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
@@ -58,9 +59,7 @@ export default function ChildrenPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [filters, setFilters] = useState<TableFilterState>(EMPTY_FILTERS);
-
-  const [groupName, setGroupName] = useState("");
-  const [groupAgeRange, setGroupAgeRange] = useState("");
+  const { sort, toggle: toggleSort } = useSort<SortKey>();
 
   const [childFirstName, setChildFirstName] = useState("");
   const [childLastName, setChildLastName] = useState("");
@@ -71,7 +70,6 @@ export default function ChildrenPage() {
   const [childPinfl, setChildPinfl] = useState("");
   const [childGroupId, setChildGroupId] = useState("");
 
-  const [showGroupPanel, setShowGroupPanel] = useState(false);
   const [showChildPanel, setShowChildPanel] = useState(false);
 
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -133,6 +131,14 @@ export default function ChildrenPage() {
     );
     // groupNameFor `groups` ga tayanadi, shuning uchun u ham bog'liqlikda turadi.
   }, [children, tab, filters, groups]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sorted = useSorted(filtered, sort, (c, key) => {
+    if (key === "name") return `${c.first_name} ${c.last_name}`;
+    if (key === "certificate") return c.birth_certificate_number;
+    if (key === "pinfl") return c.pinfl;
+    if (key === "group") return groupNameFor(c.group_id) === "—" ? null : groupNameFor(c.group_id);
+    return c.is_active ? "Faol" : "Nofaol";
+  });
 
   async function toggleActive(id: string, nextActive: boolean) {
     if (!token) return;
@@ -227,21 +233,6 @@ export default function ChildrenPage() {
     }
   }
 
-  async function handleCreateGroup(e: React.FormEvent) {
-    e.preventDefault();
-    if (!token) return;
-    setError(null);
-    try {
-      await createGroup(token, groupName, groupAgeRange || undefined);
-      setGroupName("");
-      setGroupAgeRange("");
-      setShowGroupPanel(false);
-      setNotice("Guruh yaratildi");
-      await reload();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Guruh yaratishda xatolik");
-    }
-  }
 
   async function handleCreateChild(e: React.FormEvent) {
     e.preventDefault();
@@ -299,12 +290,6 @@ export default function ChildrenPage() {
         {isAdmin && (
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => setShowGroupPanel(true)}
-              className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
-            >
-              Guruh qo&apos;shish
-            </button>
-            <button
               onClick={() => setShowChildPanel(true)}
               className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
             >
@@ -337,16 +322,16 @@ export default function ChildrenPage() {
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <th className="px-4 py-2 font-normal">F.I.Sh.</th>
-                <th className="px-4 py-2 font-normal">Guvohnoma raqami</th>
-                <th className="px-4 py-2 font-normal">PINFIL</th>
-                <th className="px-4 py-2 font-normal">Guruh</th>
-                <th className="px-4 py-2 font-normal">Holat</th>
-                <th className="px-4 py-2 font-normal">Amal</th>
+                <SortableTh label="F.I.Sh." sortKey="name" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Guvohnoma raqami" sortKey="certificate" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="PINFIL" sortKey="pinfl" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Holat" sortKey="status" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Amal" sort={sort} onToggle={toggleSort} />
               </tr>
             </thead>
             <tbody>
-              {filtered.map((c) => (
+              {sorted.map((c) => (
                 <tr
                   key={c.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
@@ -383,7 +368,7 @@ export default function ChildrenPage() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {sorted.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Hozircha bolalar yo&apos;q
@@ -395,38 +380,6 @@ export default function ChildrenPage() {
         </div>
       </div>
 
-      <SidePanel open={showGroupPanel} onClose={() => setShowGroupPanel(false)} title="Guruh qo'shish">
-        <form onSubmit={handleCreateGroup} className="flex flex-col gap-4">
-          <Field label="Guruh nomi" required>
-            <input
-              required
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Yosh oralig'i">
-            <input
-              value={groupAgeRange}
-              onChange={(e) => setGroupAgeRange(e.target.value)}
-              placeholder="3-4"
-              className={inputClass}
-            />
-          </Field>
-          <div className="mt-2 flex gap-2">
-            <button className="rounded-lg border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-2 text-sm font-medium text-white hover:brightness-110">
-              Qo&apos;shish
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowGroupPanel(false)}
-              className="rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-            >
-              Bekor qilish
-            </button>
-          </div>
-        </form>
-      </SidePanel>
 
       <SidePanel open={showChildPanel} onClose={() => setShowChildPanel(false)} title="Yangi bola qo'shish">
         <form onSubmit={handleCreateChild} className="flex flex-col gap-4">

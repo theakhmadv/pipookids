@@ -13,6 +13,7 @@ from app.modules.children.schemas import (
     ChildUpdate,
     GroupCreate,
     GroupOut,
+    GroupUpdate,
     LinkParentRequest,
 )
 from app.modules.children.service import (
@@ -24,7 +25,9 @@ from app.modules.children.service import (
     get_children_for_claims,
     get_groups,
     remove_child,
+    remove_group,
     update_child_detail,
+    update_group_detail,
 )
 
 router = APIRouter(tags=["children"])
@@ -60,6 +63,50 @@ async def list_groups_route(
     db: AsyncSession = Depends(get_db),
 ) -> list[GroupOut]:
     return await get_groups(db, tenant_id=_require_tenant(tenant_id))
+
+
+@router.patch(
+    "/groups/{group_id}",
+    response_model=GroupOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def update_group_route(
+    group_id: uuid.UUID,
+    payload: GroupUpdate,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> GroupOut:
+    try:
+        return await update_group_detail(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            group_id=group_id,
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/groups/{group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def delete_group_route(
+    group_id: uuid.UUID,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await remove_group(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            group_id=group_id,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post(

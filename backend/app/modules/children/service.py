@@ -8,9 +8,12 @@ from app.modules.attendance.repository import delete_attendance_for_child
 from app.modules.audit.repository import create_audit_log
 from app.modules.children.models import Child, Group
 from app.modules.children.repository import (
+    count_children_by_group,
+    count_children_in_group,
     create_child,
     create_group,
     delete_child,
+    delete_group,
     delete_parent_links_for_child,
     get_child,
     get_child_by_pinfl,
@@ -23,10 +26,21 @@ from app.modules.children.repository import (
     list_children_for_parent,
     list_groups,
     list_parents_for_child,
+    set_group_teacher,
     update_child,
+    update_group,
 )
-from app.modules.children.schemas import ChildCreate, ChildDetailOut, ChildParentOut, ChildUpdate, GroupCreate
-from app.modules.users.repository import get_parent_by_pinfl_in_tenant
+from app.modules.children.schemas import (
+    ChildCreate,
+    ChildDetailOut,
+    ChildParentOut,
+    ChildUpdate,
+    GroupCreate,
+    GroupOut,
+    GroupUpdate,
+)
+from app.modules.users.repository import get_by_id, get_parent_by_pinfl_in_tenant
+from app.modules.users.repository import list_by_ids as list_users_by_ids
 
 
 class ChildrenError(Exception):
@@ -39,8 +53,103 @@ async def add_group(db: AsyncSession, *, tenant_id: uuid.UUID, payload: GroupCre
     return group
 
 
-async def get_groups(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[Group]:
-    return await list_groups(db, tenant_id=tenant_id)
+async def get_groups(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[GroupOut]:
+    """Guruhlar ro'yxati — har biriga bolalar soni va tarbiyachi ismi biriktirilgan.
+
+    Sonlar va ismlar ikkita qo'shimcha so'rovda olinadi: har bir guruh uchun
+    alohida so'rov yuborilsa, guruhlar ko'paygan sari so'rovlar ham ko'payaverardi.
+    """
+    groups = await list_groups(db, tenant_id=tenant_id)
+    if not groups:
+        return []
+
+    counts = await count_children_by_group(db, tenant_id=tenant_id)
+    teacher_ids = [g.teacher_id for g in groups if g.teacher_id is not None]
+    teachers = await list_users_by_ids(db, user_ids=teacher_ids) if teacher_ids else []
+    names = {
+        t.id: (f"{t.first_name or ''} {t.last_name or ''}".strip() or None) for t in teachers
+    }
+
+    return [
+        GroupOut(
+            id=g.id,
+            name=g.name,
+            age_range=g.age_range,
+            teacher_id=g.teacher_id,
+            teacher_name=names.get(g.teacher_id) if g.teacher_id else None,
+            children_count=counts.get(g.id, 0),
+        )
+        for g in groups
+    ]
+
+
+async def update_group_detail(
+    db: AsyncSession, *, tenant_id: uuid.UUID, group_id: uuid.UUID, payload: GroupUpdate, actor_user_id: uuid.UUID
+) -> Group:
+    group = await get_group(db, tenant_id=tenant_id, group_id=group_id)
+    if group is None:
+        raise ChildrenError("Guruh topilmadi")
+
+    updates = payload.model_dump(exclude_unset=True)
+
+    if "teacher_id" in updates:
+        new_teacher_id = updates.pop("teacher_id")
+        if new_teacher_id is not None:
+            teacher = await get_by_id(db, new_teacher_id)
+            if teacher is None or teacher.tenant_id != tenant_id or teacher.role != Role.TEACHER.value:
+                raise ChildrenError("Tarbiyachi topilmadi")
+            # Bitta tarbiyachi bir vaqtda faqat bitta guruhga biriktiriladi —
+            # get_group_for_teacher shunga tayanadi va ikkitasi bo'lsa qaysi biri
+            # qaytishi tasodifiy bo'lib qolardi.
+            current = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=new_teacher_id)
+            if current is not None and current.id != group.id:
+                await set_group_teacher(db, group=current, teacher_id=None)
+        group.teacher_id = new_teacher_id
+
+    if updates:
+        await update_group(db, group=group, **updates)
+
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="group.update",
+        entity_type="group",
+        entity_id=group.id,
+        details={k: str(v) for k, v in payload.model_dump(exclude_unset=True).items()},
+    )
+    await db.commit()
+    return group
+
+
+async def remove_group(
+    db: AsyncSession, *, tenant_id: uuid.UUID, group_id: uuid.UUID, actor_user_id: uuid.UUID
+) -> None:
+    group = await get_group(db, tenant_id=tenant_id, group_id=group_id)
+    if group is None:
+        raise ChildrenError("Guruh topilmadi")
+
+    # Bolasi bor guruhni o'chirish — bolalarni guruhsiz qoldirish degani, bu esa
+    # davomat va tarbiyachi ko'rinishini jimgina buzadi. Avval bolalarni ko'chirish
+    # kerakligini aytamiz.
+    children_count = await count_children_in_group(db, group_id=group.id)
+    if children_count > 0:
+        raise ChildrenError(
+            f"Bu guruhda {children_count} ta bola bor. Avval ularni boshqa guruhga o'tkazing."
+        )
+
+    group_name = group.name
+    await delete_group(db, group=group)
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="group.delete",
+        entity_type="group",
+        entity_id=group_id,
+        details={"name": group_name},
+    )
+    await db.commit()
 
 
 async def add_child(

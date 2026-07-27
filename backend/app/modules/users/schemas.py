@@ -105,6 +105,7 @@ class UserOut(BaseModel):
     middle_name: str | None
     birth_date: date | None = None
     pinfl: str | None
+    passport_series: str | None = None
     email: str | None
     phone: str | None
     is_active: bool

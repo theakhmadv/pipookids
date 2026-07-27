@@ -12,11 +12,21 @@ class GroupCreate(BaseModel):
     age_range: str | None = None
 
 
+class GroupUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    age_range: str | None = None
+    # None yuborilsa tarbiyachi guruhdan yechiladi.
+    teacher_id: uuid.UUID | None = None
+
+
 class GroupOut(BaseModel):
     id: uuid.UUID
     name: str
     age_range: str | None
     teacher_id: uuid.UUID | None
+    # Guruhlar sahifasi uchun — ro'yxat endpoint'i to'ldiradi.
+    teacher_name: str | None = None
+    children_count: int = 0
 
     model_config = {"from_attributes": True}
 
