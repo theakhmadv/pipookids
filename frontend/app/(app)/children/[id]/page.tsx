@@ -17,6 +17,7 @@ import {
   listInvoices,
   updateChild,
 } from "@/lib/api";
+import { formatCertificate, normalizeCertificate } from "@/lib/format";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
@@ -70,7 +71,7 @@ export default function ChildDetailPage() {
     setFirstName(child.first_name);
     setLastName(child.last_name);
     setBirthDate(child.birth_date ?? "");
-    setCertificate(child.birth_certificate_number ?? "");
+    setCertificate(formatCertificate(child.birth_certificate_number) ?? "");
     setPinfl(child.pinfl ?? "");
     setGroupId(child.group_id ?? "");
     setEditing(true);
@@ -86,7 +87,7 @@ export default function ChildDetailPage() {
         first_name: firstName,
         last_name: lastName,
         birth_date: birthDate || null,
-        birth_certificate_number: certificate || null,
+        birth_certificate_number: normalizeCertificate(certificate) || null,
         pinfl: pinfl || null,
         group_id: groupId || null,
       });
@@ -195,7 +196,9 @@ export default function ChildDetailPage() {
                 <dd className="text-black dark:text-zinc-100">{child.group_name ?? "—"}</dd>
 
                 <dt className="text-[var(--color-muted)]">Guvohnoma raqami</dt>
-                <dd className="text-black dark:text-zinc-100">{child.birth_certificate_number ?? "—"}</dd>
+                <dd className="text-black dark:text-zinc-100">
+                  {formatCertificate(child.birth_certificate_number) ?? "—"}
+                </dd>
 
                 <dt className="text-[var(--color-muted)]">PINFL</dt>
                 <dd className="text-black dark:text-zinc-100">{child.pinfl ?? "—"}</dd>

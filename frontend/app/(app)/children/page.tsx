@@ -27,6 +27,7 @@ import {
   listInvoices,
   updateChild,
 } from "@/lib/api";
+import { formatCertificate, normalizeCertificate } from "@/lib/format";
 
 type Tab = "all" | "active" | "inactive";
 
@@ -202,7 +203,7 @@ export default function ChildrenPage() {
       first_name: detail.first_name,
       last_name: detail.last_name,
       birth_date: detail.birth_date ?? "",
-      birth_certificate_number: detail.birth_certificate_number ?? "",
+      birth_certificate_number: formatCertificate(detail.birth_certificate_number) ?? "",
       pinfl: detail.pinfl ?? "",
       group_id: detail.group_id ?? "",
     });
@@ -219,7 +220,7 @@ export default function ChildrenPage() {
         first_name: editForm.first_name,
         last_name: editForm.last_name,
         birth_date: editForm.birth_date || null,
-        birth_certificate_number: editForm.birth_certificate_number || null,
+        birth_certificate_number: normalizeCertificate(editForm.birth_certificate_number) || null,
         pinfl: editForm.pinfl || null,
         group_id: editForm.group_id || null,
       });
@@ -260,7 +261,7 @@ export default function ChildrenPage() {
         last_name: childLastName,
         middle_name: childMiddleName,
         birth_date: childBirthDate,
-        birth_certificate_number: childCertSeries + childCertNumber,
+        birth_certificate_number: normalizeCertificate(childCertSeries + childCertNumber),
         pinfl: childPinfl,
         group_id: childGroupId,
       });
@@ -452,7 +453,9 @@ export default function ChildrenPage() {
                     </p>
                     <p className="text-xs text-[var(--color-muted)]">{c.birth_date ?? "—"}</p>
                   </td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{c.birth_certificate_number ?? "—"}</td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">
+                    {formatCertificate(c.birth_certificate_number) ?? "—"}
+                  </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{c.pinfl ?? "—"}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{groupNameFor(c.group_id)}</td>
                   <td className="px-4 py-3">
@@ -794,7 +797,7 @@ export default function ChildrenPage() {
               <input
                 value={editForm.birth_certificate_number}
                 onChange={(e) => setEditForm({ ...editForm, birth_certificate_number: e.target.value.toUpperCase() })}
-                placeholder="I-SR1234567"
+                placeholder="I-SR 1234567"
                 className={inputClass}
               />
             </Field>
@@ -843,7 +846,10 @@ export default function ChildrenPage() {
               <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ?? "—"} />
               <DetailRow label="Guruh" value={detail.group_name ?? "—"} />
-              <DetailRow label="Guvohnoma raqami" value={detail.birth_certificate_number ?? "—"} />
+              <DetailRow
+                label="Guvohnoma raqami"
+                value={formatCertificate(detail.birth_certificate_number) ?? "—"}
+              />
               <DetailRow label="PINFIL" value={detail.pinfl ?? "—"} />
               <DetailRow label="Holat" value={detail.is_active ? "Faol" : "Nofaol"} />
             </div>
