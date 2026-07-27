@@ -1,0 +1,348 @@
+# Foydalanuvchi qo'llanmasi
+
+Bog'cha admini uchun. Tizimga birinchi marta kirgandan boshlab kundalik ishgacha.
+
+> Bu hujjat **mijozga beriladi**. Texnik atamalar ishlatilmagan.
+
+---
+
+## Mundarija
+
+1. [Birinchi kirish](#1-birinchi-kirish)
+2. [Boshlang'ich sozlash](#2-boshlangich-sozlash)
+3. [Bolalarni kiritish](#3-bolalarni-kiritish)
+4. [Tarbiyachilar](#4-tarbiyachilar)
+5. [Ota-onalar](#5-ota-onalar)
+6. [To'lovlar](#6-tolovlar)
+7. [Davomat](#7-davomat)
+8. [Xabarlar](#8-xabarlar)
+9. [Bosh sahifa va tarix](#9-bosh-sahifa-va-tarix)
+10. [Ota-ona nima ko'radi](#10-ota-ona-nima-koradi)
+11. [Tez-tez so'raladigan savollar](#11-tez-tez-soraladigan-savollar)
+
+---
+
+## 1. Birinchi kirish
+
+Saytga kiring (masalan `https://quyoshcha.uz`) → **"Email va parol bilan kirish"**
+
+Emailingiz va parolingizni kiriting — ular sizga topshirilgan.
+
+> **Birinchi ish:** parolni o'zgartiring. Yuqori o'ng burchakdagi ismingizni
+> bosing → parolni yangilash. Agar bunday imkoniyat ko'rinmasa, kirish
+> sahifasidagi **"Parolni unutdingizmi?"** orqali yangi parol o'rnating.
+
+---
+
+## 2. Boshlang'ich sozlash
+
+Tartib muhim — har bir qadam oldingisiga tayanadi:
+
+```
+Guruhlar  →  Bolalar  →  Tarbiyachilar  →  Ota-onalar  →  To'lovlar
+```
+
+### Guruh yaratish
+
+**Bolalar** bo'limi → **"+ Guruh qo'shish"**
+
+| Maydon | Misol |
+|---|---|
+| Nomi | Kichik guruh, Katta guruh, "Quyoshcha" |
+| Yosh oralig'i | 3-4 yosh |
+
+Barcha guruhlarni oldin yarating — bolani kiritganda guruh tanlash kerak bo'ladi.
+
+---
+
+## 3. Bolalarni kiritish
+
+**Bolalar** → **"+ Bola qo'shish"**
+
+| Maydon | Talab |
+|---|---|
+| Ismi, Familyasi, Otasining ismi | Majburiy |
+| Tug'ilgan sana | Majburiy |
+| Guvohnoma raqami | `AB1234567` ko'rinishida |
+| PINFIL | 14 ta raqam |
+| Guruh | Ro'yxatdan tanlanadi |
+
+> **PINFIL takrorlanmaydi.** Bir bolani ikki marta kiritmoqchi bo'lsangiz, tizim
+> to'xtatadi va kim allaqachon kiritilganini aytadi. Bu 150 bolani kiritishda
+> adashib ketmaslik uchun.
+
+### Bolani tahrirlash yoki o'chirish
+
+Bola qatoridagi **⋮** tugmasi → **Ko'rish** → ochilgan panelda **Tahrirlash**.
+
+**Bola bog'chadan ketsa** — o'chirmang, **"Nofaol"** qiling. Shunda:
+- Oylik hisob unga chiqarilmaydi
+- Eski to'lovlari va davomati saqlanib qoladi
+- Kerak bo'lsa qaytadan faollashtirasiz
+
+O'chirish faqat xato kiritilgan bolaga. Agar unga hisob chiqarilgan bo'lsa,
+tizim o'chirishga ruxsat bermaydi.
+
+---
+
+## 4. Tarbiyachilar
+
+**Xodimlar** → **"+ Xodim qo'shish"**
+
+Telefon raqami majburiy — tarbiyachi **shu raqam orqali** tizimga kiradi.
+Guruhni ham darhol biriktiring.
+
+### Tarbiyachi qanday kiradi
+
+1. Botga o'tadi (`@quyoshcha_bogcha_bot`)
+2. **/start** bosadi
+3. **"📱 Telefon raqamni yuborish"** tugmasini bosadi
+4. Saytga kirib, telefon raqamini yozadi → kod botga keladi
+
+### Tarbiyachi nima qila oladi
+
+| Qila oladi | Qila olmaydi |
+|---|---|
+| O'z guruhining bolalarini ko'rish | Boshqa guruhni ko'rish |
+| Davomat belgilash — **faqat bugungi kun** | O'tgan kunlarni o'zgartirish |
+| Guruhidagi ota-onalarga xabar | Butun bog'chaga e'lon |
+| Naqd to'lovni qayd etish | To'lovni yakuniy tasdiqlash |
+
+Tarbiyachi qayd etgan to'lov **siz tasdiqlaguningizcha** hisobga olinmaydi.
+
+---
+
+## 5. Ota-onalar
+
+**Bolalar** → **"+ Ota-ona qo'shish"**
+
+Ota-onani **bolaga bog'lab** yaratasiz — kimning ota-onasi ekanini tanlaysiz va
+munosabatini ko'rsatasiz (otasi / onasi).
+
+Bir bolaga ikkita ota-ona bog'lash mumkin — ikkalasi ham xabar oladi.
+
+### Mavjud ota-onani boshqa farzandga bog'lash
+
+Bir oilada ikki bola bo'lsa, ota-onani qaytadan yaratmang.
+
+**Bolalar** → **"Ota-onani bolaga bog'lash"** → bolani tanlang va ota-onaning
+PINFIL raqamini kiriting.
+
+### Ota-ona qanday ulanadi
+
+Yuqoridagi tarbiyachi bilan bir xil: botga `/start`, telefon raqam yuboradi.
+
+> **Muhim:** ota-ona botga ulanmaguncha **hech qanday xabar olmaydi**.
+> Yangi ota-ona qo'shganda buni albatta tushuntiring.
+
+---
+
+## 6. To'lovlar
+
+Eng ko'p ishlatiladigan bo'lim.
+
+### Oylik hisob chiqarish
+
+**To'lovlar** → **"+ Oylik generatsiya"**
+
+| Maydon | Izoh |
+|---|---|
+| Davr | Qaysi oy uchun |
+| Summa | Har bolaga bir xil summa |
+| Guruh | Bo'sh qoldirsangiz — barcha bolalarga |
+| Izoh | Ixtiyoriy |
+
+Bosgandan keyin: hisoblar yaratiladi va **ota-onalarga Telegram orqali xabar
+ketadi**. 150 bola bo'lsa xabarlar bir necha daqiqada yetib boradi — sahifani
+kutib turish shart emas.
+
+> **Ikki marta bossangiz xavfli emas.** Tizim allaqachon hisob chiqarilgan
+> bolalarni o'tkazib yuboradi va shunday deb yozadi: *"0 ta invoys yaratildi.
+> 150 ta bola o'tkazib yuborildi."*
+>
+> **Nofaol bolalarga** hisob chiqarilmaydi.
+
+### Qo'shimcha hisob
+
+Ovqat, ekskursiya, to'garak uchun — **"+ Invoys yaratish"**.
+
+Bir oyga bitta bolaga **xohlagancha** qo'shimcha hisob chiqarish mumkin.
+
+Jadvalda ular **"Qo'shimcha"** deb belgilanadi, oylik to'lov esa **"Oylik"**.
+
+### Bo'limlar nimani ko'rsatadi
+
+| Bo'lim | Nima |
+|---|---|
+| **Kutilmoqda** | Yig'ilishi kerak bo'lgan **qarz** — hisoblarning to'liq qiymati emas |
+| **Tasdiqlanishi kutilmoqda** | Tarbiyachi qayd etgan, siz tasdiqlashingiz kerak |
+| **To'langan** | Haqiqatda **tushgan pul** |
+| **Bekor qilingan** | — |
+
+> Bir hisob ikkala bo'limda ham bo'lishi mumkin. 1 000 000 lik hisobdan 400 000
+> to'langan bo'lsa: "To'langan" ga 400 000, "Kutilmoqda" ga 600 000 qo'shiladi.
+> Shuning uchun ikkala raqam qo'shilganda chiqarilgan hisoblarga teng bo'ladi.
+
+**"Barcha oylar"** tugmasi — barcha davrlarni bir ro'yxatda ko'rsatadi.
+
+### Naqd yoki bank to'lovini qayd etish
+
+Hisob qatorida **⋮** → **"Naqd/bank qayd etish"**
+
+Summa maydoni qolgan qarz bilan to'ldirilgan bo'ladi. **Ota-ona kamroq
+keltirsa — summani o'zgartiring.** Hisob "Qisman to'langan" bo'lib qoladi va
+qoldiq saqlanadi.
+
+Bank o'tkazmasi tanlansa, kvitansiyadagi sanani ham kiriting.
+
+### Tarbiyachi qayd etganini tasdiqlash
+
+**"Tasdiqlanishi kutilmoqda"** bo'limi → **⋮** → **Tasdiqlash** yoki **Rad etish**.
+
+Rad etganda sabab yozasiz — u tarbiyachiga ko'rinadi.
+
+### Hisobni tahrirlash va bekor qilish
+
+**Tahrirlash** — summani o'zgartirish. Allaqachon to'langan miqdordan pastga
+tushirib bo'lmaydi.
+
+**Bekor qilish** — faqat **hech narsa to'lanmagan** hisobga. Puli tushgan
+hisobni bekor qilib bo'lmaydi (pul qaytarilishi kerak).
+
+### Chek chiqarish
+
+Hisobni oching → **"Yuklab olish"** → brauzer chop etish oynasi ochiladi.
+U yerdan PDF sifatida saqlash mumkin.
+
+---
+
+## 7. Davomat
+
+**Davomat** → oylik jadval. Har bola qatori, har kun ustuni.
+
+Katakni bosib holatni belgilaysiz:
+
+| Holat | |
+|---|---|
+| Bor ✅ | Keldi |
+| Yo'q ❌ | Kelmadi |
+| Kech qoldi ⏱️ | |
+| Sababli ℹ️ | Kasal, ruxsat |
+
+> **Siz istalgan kunni** o'zgartira olasiz, lekin **izoh yozish majburiy** —
+> kim va nima uchun o'zgartirgani tarixda qoladi.
+>
+> **Tarbiyachi faqat bugungi kunni** belgilaydi.
+
+Oyni almashtirish uchun yuqoridagi **← Oldingi oy** / **Keyingi oy →**.
+
+---
+
+## 8. Xabarlar
+
+**Xabarlar** → xabar turini tanlaysiz:
+
+| Turi | Kimga |
+|---|---|
+| Guruhga | Tanlangan guruh bolalarining ota-onalariga |
+| Bitta ota-onaga | Telefon raqami bo'yicha |
+| Umumiy e'lon | Bog'chadagi barcha ota-onalarga |
+
+Xabar **Telegram orqali** boradi. Faqat botga ulangan ota-onalar oladi.
+
+> Ko'p ota-onaga yuborilganda xabarlar bir necha daqiqada yetib boradi.
+> "Yuborildi" degan javobni ko'rgach sahifani yopishingiz mumkin — yuborish
+> orqa fonda davom etadi. **Qayta bosmang**, aks holda hamma ikki marta oladi.
+
+---
+
+## 9. Bosh sahifa va tarix
+
+**Bosh sahifa** — bugungi holat:
+- Bugun kelgan bolalar (guruhlar bo'yicha)
+- Bugun tushgan pul
+
+**Tarix** — kim nima o'zgartirgani. Bola qo'shildi, hisob bekor qilindi, to'lov
+tasdiqlandi — hammasi ism va vaqt bilan yozilib boradi. Bu yozuvlarni
+o'chirib bo'lmaydi.
+
+---
+
+## 10. Ota-ona nima ko'radi
+
+Ota-ona hamma narsani **Telegram bot** orqali qiladi.
+
+### Bot buyruqlari
+
+| Buyruq | Nima |
+|---|---|
+| `/tolov` yoki **🧾 To'lov** | To'lanmagan hisoblar |
+| `/davomat` yoki **📋 Davomat** | Shu oygi davomat |
+| `/men` yoki **👤 Men** | Hisob ma'lumotlari |
+
+### To'lash
+
+Har to'lanmagan hisob ostida ikkita tugma:
+
+**💳 To'lash** — qolgan qarzni to'liq. Payme oynasi ochiladi.
+
+**✂️ Bo'lib to'lash** — bot chatda so'raydi:
+
+```
+✂️ Ali Valiyev — 2026-08
+📌 Qolgan qarz: 2 000 000 so'm
+
+Qancha to'lamoqchisiz? Summani raqamlarda yozib yuboring.
+```
+
+Ota-ona raqam yozadi (`1 000 000`, `1000000`, `500000 so'm` — hammasi
+tushuniladi), bot o'sha summa uchun to'lov tugmasini beradi.
+
+To'lovdan keyin hisob avtomatik yangilanadi — siz qo'lda hech narsa
+qilmaysiz.
+
+### Eslatmalar
+
+Har kuni soat **10:00** da to'lanmagan hisoblar uchun eslatma ketadi. Chatda
+faqat **oxirgi** eslatma qoladi — eskisi o'chiriladi.
+
+### Ilova
+
+Bot menyusidagi **"Open"** tugmasi ilovani ochadi — u yerda ota-ona to'lovlar
+tarixini va davomatni batafsil ko'radi.
+
+---
+
+## 11. Tez-tez so'raladigan savollar
+
+**Ota-ona xabar olmayapti.**
+Botga ulanganmi? U `/start` bosib telefon raqamini yuborishi kerak. Bola bilan
+bog'langanmi? Bolani ochib, "Ota-onalar" bo'limini tekshiring.
+
+**Oylik generatsiyani ikki marta bosdim.**
+Muammo yo'q — tizim dublikat yaratmaydi va nechta o'tkazib yuborilganini
+aytadi.
+
+**Ota-ona ortiqcha pul to'lab yubordi.**
+Tizim qoldiqdan ko'p to'lashga ruxsat bermaydi. Payme'da ham, naqdda ham.
+
+**Bolani noto'g'ri guruhga qo'ydim.**
+Bolani oching → Tahrirlash → guruhni o'zgartiring. Hisoblari va davomati
+saqlanadi.
+
+**Bola bog'chadan ketdi.**
+O'chirmang — **Nofaol** qiling. Tarixi saqlanadi, yangi hisob chiqarilmaydi.
+
+**Tarbiyachi o'tgan kun davomatini o'zgartirmoqchi.**
+U faqat bugungi kunni belgilaydi. O'tgan kunlarni siz o'zgartirasiz — izoh bilan.
+
+**Parolni unutdim.**
+Kirish sahifasida **"Parolni unutdingizmi?"** → emailingizga havola keladi.
+
+**Hisobni bekor qila olmayapman.**
+Demak unga pul tushgan. Puli tushgan hisobni bekor qilib bo'lmaydi. Summani
+tahrirlashingiz mumkin (to'langan miqdordan past bo'lmasa).
+
+**Sayt ochilmayapti.**
+Bir necha daqiqa kuting va qayta urinib ko'ring. Davom etsa — bizga xabar
+bering, tizim holatini tekshiramiz.
