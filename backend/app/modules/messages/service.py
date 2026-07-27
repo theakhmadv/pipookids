@@ -38,11 +38,22 @@ MESSAGE_SEND_WINDOW_SECONDS = 10 * 60
 
 async def _enforce_message_send_limit(sender_id: uuid.UUID) -> None:
     """Bitta yuboruvchi qisqa vaqt ichida cheksiz xabar (va shu orqali Telegram
-    orqali spam) yubormasligi uchun cheklov qo'yadi."""
+    orqali spam) yubormasligi uchun cheklov qo'yadi.
+
+    Bu — himoya qatlami, xabar yuborishning sharti emas. Redis javob bermay qolsa,
+    admin ota-onalarga umuman xabar yubora olmay qolgandan ko'ra, cheklovsiz davom
+    etgani ma'qul (auth cheklovlari ham xuddi shunday ishlaydi). Redis o'chganini
+    monitoring /health orqali baribir ko'radi.
+    """
     key = f"message_send:{sender_id}"
-    count = await redis_client.incr(key)
-    if count == 1:
-        await redis_client.expire(key, MESSAGE_SEND_WINDOW_SECONDS)
+    try:
+        count = await redis_client.incr(key)
+        if count == 1:
+            await redis_client.expire(key, MESSAGE_SEND_WINDOW_SECONDS)
+    except Exception:
+        logger.warning("Redis javob bermadi — xabar yuborish cheklovi vaqtincha o'tkazib yuborildi")
+        return
+
     if count > MESSAGE_SEND_LIMIT:
         raise MessageError("Juda ko'p xabar yuborildi. Iltimos, birozdan so'ng qayta urinib ko'ring.")
 

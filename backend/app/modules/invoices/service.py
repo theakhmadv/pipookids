@@ -212,7 +212,7 @@ async def cancel_invoice_by_id(
         )
 
     pending_payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
-    if any(p.payme_state == 1 for p in pending_payments):
+    if any(p.gateway == "payme" and p.payme_state == 1 for p in pending_payments):
         raise InvoiceError(
             "Ushbu invoys uchun Payme orqali tranzaksiya kutilmoqda, bekor qilib bo'lmaydi"
         )

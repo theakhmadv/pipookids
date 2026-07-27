@@ -91,8 +91,6 @@ export default function TenantsPage() {
   const [confirmDeleteTenant, setConfirmDeleteTenant] = useState(false);
   const [deletingTenant, setDeletingTenant] = useState(false);
 
-  const isSuperAdmin = user?.role === "super_admin";
-
   const reload = useCallback(async () => {
     if (!token) return;
     try {

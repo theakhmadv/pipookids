@@ -204,3 +204,29 @@ async def test_sending_too_many_messages_is_throttled(db, tenant, admin_user, ba
             payload=MessageCreate(scope="tenant", content="Ortiqcha xabar"),
             background_tasks=background_tasks,
         )
+
+
+async def test_message_still_sends_when_redis_is_down(
+    db, tenant, admin_user, background_tasks, monkeypatch
+):
+    """Redis o'chsa ham admin ota-onalarga xabar yubora olishi kerak.
+
+    Spam cheklovi — himoya qatlami, xizmatning sharti emas. Ilgari Redis javob
+    bermasa xabar yuborish 500 bilan qulardi.
+    """
+    from app.modules.messages import service as messages_service
+
+    async def _boom(*args, **kwargs):
+        raise ConnectionError("Redis javob bermayapti")
+
+    monkeypatch.setattr(messages_service.redis_client, "incr", _boom)
+
+    message = await send_message(
+        db,
+        tenant_id=tenant.id,
+        sender_id=admin_user.id,
+        sender_role="tenant_admin",
+        payload=MessageCreate(scope="tenant", content="Redis o'chgan bo'lsa ham ketadi"),
+        background_tasks=background_tasks,
+    )
+    assert message.scope == "tenant"

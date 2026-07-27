@@ -162,7 +162,7 @@ async def create_transaction(db: AsyncSession, params: dict) -> dict:
     # bir vaqtda kelgan ikkita CreateTransaction so'rovi ketma-ket ishlaydi va ikkalasi
     # ham "kutilayotgan tranzaksiya yo'q" holatini ko'rib, ikkita to'lov yaratolmaydi.
     other_payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
-    if any(p.payme_state == 1 for p in other_payments):
+    if any(p.gateway == "payme" and p.payme_state == 1 for p in other_payments):
         raise PaymeError(
             ERR_INVOICE_HAS_PENDING_TRANSACTION,
             "Ushbu invoys uchun boshqa tranzaksiya kutilmoqda",

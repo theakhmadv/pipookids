@@ -58,7 +58,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**165 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**168 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -136,7 +136,7 @@ backend/
     create_superadmin.py birinchi hisobni yaratish
     run_migrations.py    konteyner ishga tushganda avtomatik migratsiya
   alembic/versions/      migratsiyalar
-  tests/                 165 ta test
+  tests/                 168 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar

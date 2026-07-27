@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getMe, refreshAccessToken, type UserOut } from "@/lib/api";
+import { getMe, onAccessTokenChange, refreshAccessToken, type UserOut } from "@/lib/api";
 import { clearTokens, getAccessToken, getRefreshToken, setAccessToken } from "@/lib/auth";
 
 export function useCurrentUser() {
@@ -54,8 +54,23 @@ export function useCurrentUser() {
     }
 
     load();
+
+    // api.ts token eskirganda uni o'zi yangilaydi — shu yerda yangi tokenni olib
+    // qo'ymasak, sahifalar eski tokenni ushlab qolib, har bir so'rovda ortiqcha
+    // yangilashga majbur qilardi. Yangilab bo'lmasa (null) sessiya tugagan.
+    const unsubscribe = onAccessTokenChange((fresh) => {
+      if (cancelled) return;
+      if (fresh) {
+        setToken(fresh);
+        return;
+      }
+      clearTokens();
+      router.replace("/sign-in");
+    });
+
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [router]);
 

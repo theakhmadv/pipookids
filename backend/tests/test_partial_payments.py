@@ -396,3 +396,82 @@ async def test_payme_blocked_while_manual_payment_awaits_review(
             {"account": {"invoice_id": str(invoice.id)}, "amount": to_tiyin(Decimal("100000"))},
         )
     assert exc.value.code == ERR_UNABLE_TO_PERFORM
+
+
+async def test_payme_can_pay_remainder_after_a_cash_payment(
+    db, tenant, child, admin_user, background_tasks
+):
+    """Naqd qisman to'lovdan keyin qoldiq Payme orqali to'lanishi kerak.
+
+    Naqd to'lovda payme_state ustuni to'ldirilib qolgan edi va Payme uni
+    "kutilayotgan tranzaksiya" deb o'qirdi — CreateTransaction -31052 bilan rad
+    etilardi, ya'ni bir marta naqd kiritilgan invoysni ota-ona umuman onlayn
+    to'lay olmasdi.
+    """
+    invoice = await _invoice(db, tenant, child)
+    await record_manual_payment(
+        db,
+        tenant_id=tenant.id,
+        invoice_id=invoice.id,
+        role="tenant_admin",
+        user_id=admin_user.id,
+        method="cash",
+        note=None,
+        paid_date=None,
+        amount=Decimal("800000"),
+        background_tasks=background_tasks,
+    )
+
+    payments = await list_payments_for_invoice(db, invoice_id=invoice.id)
+    assert all(p.payme_state is None for p in payments), "naqd to'lovda payme_state to'ldirilmasligi kerak"
+
+    created = await create_transaction(
+        db,
+        {
+            "id": "after-cash",
+            "account": {"invoice_id": str(invoice.id)},
+            "amount": to_tiyin(Decimal("1200000")),
+            "time": 1700000000000,
+        },
+    )
+    assert created["state"] == 1
+
+    await perform_transaction(db, {"id": "after-cash"}, background_tasks=background_tasks)
+
+    refreshed = await get_invoice_by_id_only(db, invoice_id=invoice.id)
+    assert Decimal(refreshed.paid_amount) == TOTAL
+    assert refreshed.status == "paid"
+    await _assert_balance_matches_payments(db, refreshed)
+
+
+async def test_invoice_with_rejected_cash_payment_can_be_cancelled(
+    db, tenant, child, admin_user, teacher_user, background_tasks
+):
+    """Rad etilgan naqd to'lov invoysni bekor qilishga to'sqinlik qilmasligi kerak.
+
+    Rad etilgan to'lov ham payme_state=1 bilan yozilardi va bekor qilish
+    "Payme orqali tranzaksiya kutilmoqda" xatosi bilan to'xtardi.
+    """
+    invoice = await _invoice(db, tenant, child)
+    await record_manual_payment(
+        db,
+        tenant_id=tenant.id,
+        invoice_id=invoice.id,
+        role="teacher",
+        user_id=teacher_user.id,
+        method="cash",
+        note=None,
+        paid_date=None,
+        amount=Decimal("300000"),
+        background_tasks=background_tasks,
+    )
+    rejected = await reject_manual_payment(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, comment="xato kiritilgan", actor_user_id=admin_user.id
+    )
+    assert rejected.status == "pending"
+    assert Decimal(rejected.paid_amount) == 0
+
+    cancelled = await cancel_invoice_by_id(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, comment="bola ketdi", actor_user_id=admin_user.id
+    )
+    assert cancelled.status == "cancelled"

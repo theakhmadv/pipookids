@@ -64,7 +64,11 @@ class Payment(Base):
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
 
     # Payme JSON-RPC protokoli talab qiladigan maydonlar (barchasi epoch millisekund)
-    payme_state: Mapped[int] = mapped_column(default=1)  # 1=yaratildi, 2=bajarildi, -1/-2=bekor qilindi
+    # payme_state faqat Payme tranzaksiyalarida to'ldiriladi (1=yaratildi, 2=bajarildi,
+    # -1/-2=bekor qilindi). Naqd/bank to'lovlarida NULL bo'lib qoladi — aks holda ular
+    # "kutilayotgan Payme tranzaksiyasi" deb hisoblanib, o'sha invoysni onlayn to'lash
+    # ham, bekor qilish ham bloklanib qolardi.
+    payme_state: Mapped[int | None] = mapped_column(nullable=True, default=None)
     payme_time: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # mijoz yuborgan "time"
     create_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     perform_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

@@ -1,3 +1,5 @@
+import { getRefreshToken, setAccessToken } from "@/lib/auth";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {}
@@ -49,7 +51,65 @@ function extractErrorMessage(body: unknown, status: number): string {
 // har bir so'rov uchun chegara qo'yiladi.
 const REQUEST_TIMEOUT_MS = 30_000;
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// Access token 30 daqiqada eskiradi, sahifa esa ochiq turaveradi. Token yangilash
+// ilgari faqat sahifa yuklanganda bir marta bajarilardi — ya'ni yarim soatdan keyin
+// bosilgan har bir tugma 401 bilan qulardi va foydalanuvchi sahifani qo'lda
+// yangilamaguncha ishlay olmasdi. Endi har qanday so'rov 401 olganda token bir marta
+// yangilanadi va so'rov qaytariladi.
+type TokenListener = (token: string | null) => void;
+
+const tokenListeners = new Set<TokenListener>();
+
+/** Token yangilanganda (yoki sessiya tugaganda — null) xabar beradi. */
+export function onAccessTokenChange(listener: TokenListener): () => void {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+}
+
+function notifyTokenListeners(token: string | null) {
+  for (const listener of tokenListeners) listener(token);
+}
+
+// Bir vaqtda bir nechta so'rov 401 olsa, yangilash faqat bir marta bajariladi.
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshOnce(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) {
+      notifyTokenListeners(null);
+      return null;
+    }
+    try {
+      const { access_token } = await refreshAccessToken(refreshToken);
+      setAccessToken(access_token);
+      notifyTokenListeners(access_token);
+      return access_token;
+    } catch {
+      notifyTokenListeners(null);
+      return null;
+    }
+  })();
+
+  try {
+    return await refreshInFlight;
+  } finally {
+    refreshInFlight = null;
+  }
+}
+
+function headerValue(headers: HeadersInit | undefined, name: string): string | undefined {
+  if (!headers) return undefined;
+  if (headers instanceof Headers) return headers.get(name) ?? undefined;
+  if (Array.isArray(headers)) return headers.find(([key]) => key === name)?.[1];
+  return (headers as Record<string, string>)[name];
+}
+
+async function request<T>(path: string, options: RequestInit = {}, allowRetry = true): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -65,6 +125,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       throw new ApiError("So'rov vaqti tugadi. Internetni tekshirib, qayta urinib ko'ring.");
     }
     throw new ApiError("Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.");
+  }
+
+  // Faqat tokenli so'rovlar qaytariladi: kirish sahifasidagi 401 ("parol noto'g'ri")
+  // token yangilashga urinishga arzimaydi.
+  if (res.status === 401 && allowRetry && headerValue(options.headers, "Authorization")) {
+    const freshToken = await refreshOnce();
+    if (freshToken) {
+      return request<T>(
+        path,
+        { ...options, headers: { ...options.headers, Authorization: `Bearer ${freshToken}` } },
+        false,
+      );
+    }
+    throw new ApiError("Sessiya muddati tugadi. Qaytadan kiring.");
   }
 
   if (!res.ok) {
@@ -171,10 +245,12 @@ export interface AccessTokenResponse {
 }
 
 export function refreshAccessToken(refreshToken: string): Promise<AccessTokenResponse> {
-  return request<AccessTokenResponse>("/auth/refresh", {
-    method: "POST",
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  });
+  return request<AccessTokenResponse>(
+    "/auth/refresh",
+    { method: "POST", body: JSON.stringify({ refresh_token: refreshToken }) },
+    // Yangilash so'rovining o'zi 401 olsa qayta urinilmaydi — aks holda cheksiz sikl.
+    false,
+  );
 }
 
 function authed(token: string, options: RequestInit = {}): RequestInit {
