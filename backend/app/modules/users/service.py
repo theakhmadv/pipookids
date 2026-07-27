@@ -220,11 +220,30 @@ def _issue_tokens(user: User) -> dict:
 LOGIN_OTP_KEY_PREFIX = "login_otp:"
 LOGIN_OTP_EXPIRE_MINUTES = 5
 
+# Emailga tasdiqlash kodi yuboriladigan rollar. Parol bilan kiradigan hamma shu
+# yerda: bog'cha admini ham super-admin kabi ikki bosqichli kiradi, chunki uning
+# hisobi bog'chaning butun ma'lumotiga — bolalar, ota-onalar, pul — kalit beradi.
+# Tarbiyachi va ota-ona bu ro'yxatda emas: ular Telegram orqali kod oladi.
+EMAIL_OTP_ROLES = {Role.SUPER_ADMIN.value, Role.TENANT_ADMIN.value}
+
+# Parolni bilgan odam kodni qayta-qayta so'rab, pochtani ko'mib tashlamasligi
+# (va Resend limitini yeb qo'ymasligi) uchun cheklov. Kodni noto'g'ri kiritib
+# qaytadan urinish uchun yetarlicha keng.
+LOGIN_OTP_REQUEST_LIMIT = 5
+LOGIN_OTP_REQUEST_WINDOW_SECONDS = 10 * 60
+
 
 async def login(db: AsyncSession, email: str, password: str) -> dict:
     user = await authenticate(db, email, password)
 
-    if user.role == Role.SUPER_ADMIN.value:
+    if user.role in EMAIL_OTP_ROLES:
+        await _enforce_request_throttle(
+            "login_otp_request",
+            email,
+            limit=LOGIN_OTP_REQUEST_LIMIT,
+            window_seconds=LOGIN_OTP_REQUEST_WINDOW_SECONDS,
+        )
+
         code = f"{secrets.randbelow(1_000_000):06d}"
         await redis_client.set(
             f"{LOGIN_OTP_KEY_PREFIX}{user.email}", code, ex=LOGIN_OTP_EXPIRE_MINUTES * 60
@@ -255,7 +274,7 @@ async def verify_login_code(db: AsyncSession, *, email: str, code: str) -> dict:
     await _clear_attempts("login_otp", email)
 
     user = await get_by_email(db, email)
-    if user is None or not user.is_active or user.role != Role.SUPER_ADMIN.value:
+    if user is None or not user.is_active or user.role not in EMAIL_OTP_ROLES:
         raise AuthError("Foydalanuvchi topilmadi")
 
     return _issue_tokens(user)

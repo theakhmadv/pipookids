@@ -87,7 +87,7 @@ models.py       SQLAlchemy jadvallar
 | Rol | Kirish usuli | Ko'radi |
 |---|---|---|
 | `super_admin` | Email + parol + **email OTP** | Barcha bog'chalar (platforma egasi) |
-| `tenant_admin` | Email + parol | O'z bog'chasining hammasi |
+| `tenant_admin` | Email + parol + **email OTP** | O'z bog'chasining hammasi |
 | `teacher` | Telefon + **Telegram OTP** | Faqat o'z guruhi |
 | `parent` | Telefon + **Telegram OTP** yoki bot WebApp | Faqat o'z farzandi |
 
@@ -317,7 +317,7 @@ Hammasi `backend/.env` orqali. Standart qiymatlar `app/core/config.py` da.
 | `PAYME_MERCHANT_ID`, `PAYME_KEY` | — | Bog'chaning o'z kassasi |
 | `PAYME_TEST_KEY` | — | Faqat `ENVIRONMENT≠production` da |
 | `ADMIN_ALERT_CHAT_ID` | — | Xatolar shu chatga |
-| `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS` | — | Super-admin OTP va parol tiklash |
+| `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS` | — | **Majburiy** — adminlarning kirish kodi va parol tiklash |
 | `OTP_EXPIRE_MINUTES` | `5` | |
 
 ---
@@ -351,7 +351,8 @@ Hammasi `backend/.env` orqali. Standart qiymatlar `app/core/config.py` da.
 - 5 urinish → 15 daqiqa blok
 - Nofaol hisob yangi token ololmaydi
 - Chiqish va parol tiklashda sessiyalar bekor qilinadi
-- Super-admin uchun qo'shimcha email OTP
+- Parol bilan kiradiganlar (super-admin va bog'cha admini) uchun qo'shimcha
+  email OTP — kod 10 daqiqada 5 martadan ko'p so'ralmaydi
 
 **To'lov**
 

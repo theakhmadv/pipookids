@@ -28,6 +28,12 @@ Saytga kiring (masalan `https://quyoshcha.uz`) → **"Email va parol bilan kiris
 
 Emailingiz va parolingizni kiriting — ular sizga topshirilgan.
 
+So'ng **pochtangizga 6 xonali kod keladi** — uni kiritganingizdan keyin
+tizimga kirasiz. Kod 5 daqiqa amal qiladi. Kelmasa "Spam" papkasini ham
+tekshiring.
+
+> Ya'ni parolingizni kimdir bilib qolsa ham, pochtangizsiz kira olmaydi.
+
 > **Birinchi ish:** parolni o'zgartiring. Yuqori o'ng burchakdagi ismingizni
 > bosing → parolni yangilash. Agar bunday imkoniyat ko'rinmasa, kirish
 > sahifasidagi **"Parolni unutdingizmi?"** orqali yangi parol o'rnating.
