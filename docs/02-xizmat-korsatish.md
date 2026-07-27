@@ -1,0 +1,403 @@
+# Xizmat ko'rsatish
+
+Nimadir buzilganda nima qilish. Har bo'lim: **belgi → sabab → yechim**.
+
+---
+
+## Tez ma'lumotnoma
+
+```bash
+# Sog'liq
+curl -s https://<domen>/api/health
+
+# Konteynerlar
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml ps"
+
+# Loglar (oxirgi 50 qator)
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs backend --tail 50"
+
+# Resurslar
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "uptime; free -h | head -2; df -h /"
+```
+
+`<IP>` va `<domen>` — `deploy/targets/<mijoz>.conf` faylida.
+
+---
+
+## Health-check javoblari
+
+| Javob | Ma'nosi | Nima qilish |
+|---|---|---|
+| `{"status":"ok","database":"ok","cache":"ok"}` | Hammasi joyida | — |
+| `{"status":"error","database":"unavailable",...}` | Postgres javob bermayapti | [Postgres o'chgan](#postgres-ochgan) |
+| `{"status":"error",...,"cache":"unavailable"}` | Redis javob bermayapti | [Redis o'chgan](#redis-ochgan) |
+| Javob yo'q / timeout | Backend yoki nginx o'chgan | [Sayt ochilmayapti](#sayt-ochilmayapti) |
+
+---
+
+## Sayt ochilmayapti
+
+**1. Konteynerlarni tekshiring:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml ps"
+```
+
+Beshtasi ham `running` bo'lishi kerak. To'xtaganini ko'taring:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml up -d"
+```
+
+**2. Diskni tekshiring** — eng ko'p uchraydigan sabab:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "df -h /"
+```
+
+90% dan oshgan bo'lsa Postgres yozishni to'xtatadi. [Disk to'ldi](#disk-toldi)
+bo'limiga qarang.
+
+**3. nginx:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "nginx -t && systemctl status nginx --no-pager | head -5"
+```
+
+**4. Loglar:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs --tail 100"
+```
+
+---
+
+## Disk to'ldi
+
+**Belgi:** Telegram'ga `⚠️ disk 80% to'ldi` xabari keladi, yoki sayt to'satdan
+ishlamay qoladi.
+
+**Sabab:** deyarli har doim Docker build keshi. Har `--build` bilan deploy
+qilganda kesh o'sadi va o'zi tozalanmaydi.
+
+**Tekshirish:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "docker system df"
+```
+
+`Build Cache` qatoridagi `RECLAIMABLE` ustuniga qarang.
+
+**Yechim:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "docker builder prune -f"
+```
+
+Bu **xavfsiz** — ishlab turgan konteynerlar, image'lar va bazaga tegmaydi.
+
+`push.sh` har deploydan keyin buni o'zi qiladi, shuning uchun bu odatda faqat
+eski o'rnatmalarda uchraydi.
+
+Kesh emas bo'lsa, nima joy egallaganini toping:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "du -sh /var/lib/docker /var/log /opt/pipookids | sort -rh"
+```
+
+Loglar katta bo'lsa:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "journalctl --vacuum-time=7d"
+```
+
+---
+
+## Postgres o'chgan
+
+**Belgi:** `/health` → `503`, `"database":"unavailable"`. Barcha sahifalar xato.
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs postgres --tail 30"
+```
+
+Ko'taring:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml up -d postgres"
+```
+
+> **Backend'ni restart qilish shart emas.** `pool_pre_ping` sozlangan — u o'lik
+> ulanishlarni o'zi almashtiradi va baza qaytishi bilan tizim tiklanadi.
+
+Postgres ko'tarilmasa, sabab odatda disk (yuqoriga qarang) yoki buzilgan volume.
+Buzilgan bo'lsa — [zaxiradan tiklash](#zaxiradan-tiklash).
+
+---
+
+## Redis o'chgan
+
+**Belgi:** `/health` → `503`, `"cache":"unavailable"`.
+
+**Ta'siri:**
+
+| Ishlaydi | Ishlamaydi |
+|---|---|
+| Email+parol bilan kirish | Telefon (OTP) orqali kirish |
+| Barcha sahifalar va amallar | Kunlik eslatma takrorlanish himoyasi |
+| To'lovlar, Payme | Urinishlarni cheklash (vaqtincha) |
+
+Ya'ni **admin ishlay oladi, ota-onalar va tarbiyachilar kira olmaydi** (ularning
+kirish kodlari Redis'da saqlanadi).
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml up -d redis"
+```
+
+Redis ma'lumoti vaqtinchalik — yo'qolsa muammo yo'q, faqat o'sha paytdagi OTP
+kodlari bekor bo'ladi.
+
+---
+
+## Telegram bot javob bermayapti
+
+**1. Bot konteyneri:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs bot --tail 30"
+```
+
+**2. `409 Conflict` xatosini qidiring.** Bu degani — **o'sha token boshqa joyda
+ham ishlatilmoqda**. Ikki bog'chaga bitta bot tokeni berilgan bo'lsa shunday
+bo'ladi. Yechim: har bog'chaga [@BotFather](https://t.me/BotFather) dan alohida
+bot yaratish.
+
+**3. Ishga tushish xabari** ko'rinishi kerak:
+
+```
+INFO:pipookids.telegram_bot:<Brend> Telegram bot ishga tushdi (polling)
+INFO:aiogram.dispatcher:Start polling
+```
+
+**4. Token to'g'rimi:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "grep TELEGRAM_BOT_TOKEN /opt/pipookids/backend/.env | cut -c1-40"
+```
+
+---
+
+## Ota-onaga xabar bormayapti
+
+Sabablarni tartib bilan tekshiring:
+
+**1. Ota-ona botga ulanganmi?** U `/start` bosib, telefon raqamini yuborishi
+kerak. Tekshirish:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> 'cd /opt/pipookids && PGPW=$(grep -E "^POSTGRES_PASSWORD=" .env | cut -d= -f2-) && docker compose -f docker-compose.prod.yml exec -T -e PGPASSWORD="$PGPW" postgres psql -U pipookids -d pipookids -c "SELECT first_name, phone, telegram_chat_id IS NOT NULL AS botga_ulangan FROM users WHERE role='"'"'parent'"'"';"'
+```
+
+`botga_ulangan` = `f` bo'lsa — ota-ona hali ulanmagan.
+
+**2. Bolaga bog'langanmi?** Ota-ona bolaga bog'lanmagan bo'lsa, xabar bormaydi.
+Admin panelida bolani ochib, "Ota-onalar" bo'limini ko'ring.
+
+**3. Botni bloklab qo'yganmi?** Loglarda `Forbidden: bot was blocked by the user`
+chiqadi. Ota-ona botni blokdan chiqarishi kerak.
+
+**4. Yuborish loglari:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs backend --tail 200 | grep -i telegram"
+```
+
+Ko'p xabar yuborilganda `X ta yuborildi, Y ta yuborilmadi` degan yozuv bo'ladi.
+
+---
+
+## Payme to'lovi o'tmayapti
+
+**1. Webhook manzili to'g'ri kiritilganmi?** Payme kabinetida:
+
+```
+https://<domen>/api/payme/webhook
+```
+
+**2. Kalit to'g'rimi:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "grep -E '^PAYME_(MERCHANT_ID|KEY)=' /opt/pipookids/backend/.env | cut -c1-30"
+```
+
+**3. `ENVIRONMENT=production` bo'lsa sinov kaliti qabul qilinmaydi** — bu ataylab
+shunday. Payme sandbox'da sinayotgan bo'lsangiz vaqtincha `development` qiling,
+lekin **haqiqiy ishlatishdan oldin qaytaring**.
+
+**4. Webhook loglari:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs backend --tail 100 | grep -i payme"
+```
+
+**Payme xato kodlari:**
+
+| Kod | Ma'nosi |
+|---|---|
+| `-31001` | Summa noto'g'ri — qoldiqdan katta yoki noldan kichik |
+| `-31003` | Invoys topilmadi |
+| `-31008` | Amalni bajarib bo'lmadi — invoys to'langan, bekor qilingan yoki tasdiqlanish kutmoqda |
+| `-32504` | Ruxsat yo'q — kalit noto'g'ri |
+
+---
+
+## Xato haqida Telegram xabari keldi
+
+```
+🔴 <Brend> backend xatosi
+Yo'l: POST /invoices
+Xato turi: IntegrityError
+```
+
+**Brend nomi** — qaysi bog'chada bo'lganini ko'rsatadi.
+
+Bir xil xato 5 daqiqada bir marta yuboriladi (spam bo'lmasligi uchun). To'liq
+tafsilotni loglardan oling:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs backend --tail 200 | grep -A 30 Traceback | tail -40"
+```
+
+---
+
+## Zaxiradan tiklash
+
+Zaxiralar har kuni 03:00 da shifrlangan holda Telegram'ga keladi va serverda
+14 kun saqlanadi.
+
+**1. Zaxirani oling** — Telegram'dan yuklab oling yoki serverdan:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "ls -lh /opt/pipookids/backups/"
+```
+
+**2. Shifrni oching:**
+
+```bash
+gpg --decrypt --batch --passphrase '<BACKUP_PASSPHRASE>' \
+  pipookids_20260726_030000.sql.gz.gpg > zaxira.sql.gz
+```
+
+Parol `deploy/customers/<mijoz>/TOPSHIRISH.md` faylining pastki qismida.
+
+**3. Tiklash** — ⚠️ hozirgi ma'lumot butunlay almashadi:
+
+```bash
+scp -i ~/.ssh/pipookids_hetzner zaxira.sql.gz root@<IP>:/tmp/
+
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> 'cd /opt/pipookids && \
+  PGPW=$(grep -E "^POSTGRES_PASSWORD=" .env | cut -d= -f2-) && \
+  docker compose -f docker-compose.prod.yml stop backend bot && \
+  gunzip -c /tmp/zaxira.sql.gz | docker compose -f docker-compose.prod.yml exec -T \
+    -e PGPASSWORD="$PGPW" postgres psql -U pipookids -d pipookids && \
+  docker compose -f docker-compose.prod.yml start backend bot'
+```
+
+**4. Tekshiring:**
+
+```bash
+curl -s https://<domen>/api/health
+```
+
+---
+
+## Zaxira kelmayapti
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "tail -20 /var/log/pipookids-backup.log"
+```
+
+Tez-tez uchraydigan sabablar:
+
+| Xabar | Sabab |
+|---|---|
+| `BACKUP_PASSPHRASE sozlanmagan` | `/opt/pipookids/.env` da parol yo'q — qo'shing |
+| `gpg: command not found` | `apt install -y gnupg` |
+| Log bo'sh | Cron sozlanmagan — `crontab -l` bilan tekshiring |
+| `juda katta` | Baza 45 MB dan oshgan — serverda saqlanadi, Telegram'ga ketmaydi |
+
+Qo'lda ishga tushirish:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "/opt/pipookids/deploy/backup.sh"
+```
+
+---
+
+## Deploy muvaffaqiyatsiz tugadi
+
+`push.sh` oxirida `🔴 Health endpoint javob bermadi` chiqsa — u backend
+loglarini o'zi ko'rsatadi.
+
+Ko'p uchraydigan sabab: **migratsiya to'xtadi**. Loglarda quyidagilarni qidiring:
+
+```
+alembic.util.exc.CommandError
+sqlalchemy.exc.IntegrityError
+```
+
+Migratsiya ma'lumot tufayli to'xtasa (masalan takroriy yozuv), avval bazadagi
+muammoni hal qiling. Migratsiya holatini ko'rish:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml exec -T backend alembic current"
+```
+
+---
+
+## Ma'lumot yaxlitligini tekshirish
+
+Pul hisobida shubha bo'lsa, quyidagilar **0** qaytarishi kerak:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> 'cd /opt/pipookids && PGPW=$(grep -E "^POSTGRES_PASSWORD=" .env | cut -d= -f2-) && docker compose -f docker-compose.prod.yml exec -T -e PGPASSWORD="$PGPW" postgres psql -U pipookids -d pipookids -c "
+SELECT '"'"'paid_amount to lovlarga mos emas'"'"' AS tekshiruv, count(*) FROM invoices i
+  WHERE i.paid_amount <> COALESCE((SELECT sum(p.amount) FROM payments p WHERE p.invoice_id=i.id AND p.status='"'"'paid'"'"'),0)
+UNION ALL SELECT '"'"'paid_amount summadan katta'"'"', count(*) FROM invoices WHERE paid_amount > amount
+UNION ALL SELECT '"'"'to lov summasi manfiy'"'"', count(*) FROM payments WHERE amount <= 0
+UNION ALL SELECT '"'"'yetim to lov'"'"', count(*) FROM payments p LEFT JOIN invoices i ON i.id=p.invoice_id WHERE i.id IS NULL;"'
+```
+
+Nol bo'lmasa — menga yozing, o'sha holatni tekshirish kerak.
+
+---
+
+## Muntazam ishlar
+
+| Qachon | Nima |
+|---|---|
+| Har oy | `df -h /` va `free -h` — resurslar |
+| Har oy | Bitta zaxirani ochib ko'ring — parol ishlayaptimi |
+| 3 oyda | Ubuntu yangilanishlari: `apt update && apt upgrade -y && reboot` |
+| Yangilanish chiqarganda | Avval o'z bog'changizga, keyin mijozlarga |
+
+SSL sertifikati o'zi yangilanadi (certbot cron o'rnatadi). Tekshirish:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "certbot certificates | grep -E 'Domain|Expiry'"
+```
