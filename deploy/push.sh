@@ -65,6 +65,14 @@ EXCLUDES=(
   --exclude='.pytest_cache/'
   --exclude='.DS_Store'
   --exclude='tsconfig.tsbuildinfo'
+  # monitor.sh serverning oxirgi holatini shu fayllarda saqlaydi. `--delete`
+  # ularni har deployda o'chirib yuborardi va keyingi tekshiruv holatni
+  # "unknown → ok" o'zgarishi deb ko'rib, Telegramga har safar keraksiz
+  # "✅ server tiklandi" xabarini yuborardi.
+  --exclude='.monitor_state'
+  --exclude='.monitor_disk_state'
+  # Lokal muharrir sozlamalari serverda hech narsaga kerak emas.
+  --exclude='.claude/'
 )
 
 if [ "$DRY_RUN" = true ]; then

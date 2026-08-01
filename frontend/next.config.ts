@@ -46,6 +46,12 @@ const CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // Build natijasi o'ziga kerakli node_modules bilan birga bitta papkaga
+  // yig'iladi. Bunisiz production image ichida butun `node_modules` va manba
+  // kodi qolib ketardi — image 997 MB edi. Har yangi bog'cha serveriga shu
+  // image ko'chiriladi, shuning uchun hajm bevosita deploy vaqtiga ta'sir qiladi.
+  output: "standalone",
+
   async headers() {
     return [
       {
