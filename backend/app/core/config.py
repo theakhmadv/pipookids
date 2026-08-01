@@ -18,7 +18,16 @@ class Settings(BaseSettings):
     jwt_secret_key: str = INSECURE_JWT_SECRET_DEFAULT
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
-    refresh_token_expire_days: int = 30
+    # Sessiya bir kunda tugaydi: bog'cha admini bog'chaning butun ma'lumotiga va
+    # puliga kalit, shuning uchun o'g'irlangan sessiya haftalab yashamasligi kerak.
+    # Ota-onalar buni sezmaydi — ular botdagi "Open" orqali Telegram imzosi bilan
+    # avtomatik qayta kiradi.
+    refresh_token_expire_days: int = 1
+
+    # Refresh token brauzerga httpOnly cookie sifatida beriladi — JavaScript uni
+    # o'qiy olmasin. Nom sozlanmaydi, faqat xavfsizlik bayroqlari muhitga qarab
+    # o'zgaradi (lokal dev HTTPS'siz ishlaydi).
+    refresh_cookie_name: str = "pipookids_refresh"
 
     # Bog'chaning nomi — Telegram xabarlari, emaillar va xato ogohlantirishlarida
     # ishlatiladi. Har bog'cha o'z nomi bilan sotiladi.

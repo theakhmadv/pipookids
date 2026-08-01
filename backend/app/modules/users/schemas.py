@@ -57,6 +57,8 @@ class PasswordResetConfirm(BaseModel):
 
 
 class RefreshRequest(BaseModel):
+    # Brauzer bu maydonni yubormaydi — refresh token cookie'da keladi. Faqat
+    # brauzersiz mijozlar (skriptlar, sinovlar) uchun qoldirilgan.
     refresh_token: str
 
 

@@ -1,4 +1,4 @@
-import { getRefreshToken, setAccessToken } from "@/lib/auth";
+import { setAccessToken } from "@/lib/auth";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -79,13 +79,10 @@ async function refreshOnce(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
 
   refreshInFlight = (async () => {
-    const refreshToken = getRefreshToken();
-    if (!refreshToken) {
-      notifyTokenListeners(null);
-      return null;
-    }
     try {
-      const { access_token } = await refreshAccessToken(refreshToken);
+      // Refresh token httpOnly cookie'da — brauzer uni o'zi qo'shadi, bizda
+      // yuboradigan qiymat yo'q.
+      const { access_token } = await refreshAccessToken();
       setAccessToken(access_token);
       notifyTokenListeners(access_token);
       return access_token;
@@ -114,6 +111,8 @@ async function request<T>(path: string, options: RequestInit = {}, allowRetry = 
   try {
     res = await fetch(`${API_URL}${path}`, {
       ...options,
+      // Refresh token cookie'da — u yuborilmasa sessiyani yangilab bo'lmaydi.
+      credentials: "include",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
         "Content-Type": "application/json",
@@ -249,10 +248,12 @@ export interface AccessTokenResponse {
   token_type: string;
 }
 
-export function refreshAccessToken(refreshToken: string): Promise<AccessTokenResponse> {
+/** Refresh token httpOnly cookie'da bo'lgani uchun bu yerda hech narsa
+ * yuborilmaydi — brauzer cookie'ni o'zi qo'shadi. */
+export function refreshAccessToken(): Promise<AccessTokenResponse> {
   return request<AccessTokenResponse>(
     "/auth/refresh",
-    { method: "POST", body: JSON.stringify({ refresh_token: refreshToken }) },
+    { method: "POST" },
     // Yangilash so'rovining o'zi 401 olsa qayta urinilmaydi — aks holda cheksiz sikl.
     false,
   );

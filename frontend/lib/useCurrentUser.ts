@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getMe, onAccessTokenChange, refreshAccessToken, type UserOut } from "@/lib/api";
-import { clearTokens, getAccessToken, getRefreshToken, setAccessToken } from "@/lib/auth";
+import { clearTokens, getAccessToken, setAccessToken } from "@/lib/auth";
 
 export function useCurrentUser() {
   const router = useRouter();
@@ -15,10 +15,22 @@ export function useCurrentUser() {
     let cancelled = false;
 
     async function load() {
-      const accessToken = getAccessToken();
+      // Access token faqat xotirada — sahifa yangilanganda yo'qoladi. Uni
+      // httpOnly cookie'dagi refresh token orqali tiklaymiz; cookie ham
+      // bo'lmasa (yoki eskirgan bo'lsa) foydalanuvchi kirmagan hisoblanadi.
+      let accessToken = getAccessToken();
       if (!accessToken) {
-        router.replace("/sign-in");
-        return;
+        try {
+          const { access_token } = await refreshAccessToken();
+          setAccessToken(access_token);
+          accessToken = access_token;
+        } catch {
+          if (cancelled) return;
+          clearTokens();
+          setLoading(false);
+          router.replace("/sign-in");
+          return;
+        }
       }
 
       try {
@@ -27,27 +39,11 @@ export function useCurrentUser() {
         setToken(accessToken);
         setUser(me);
       } catch {
-        // Access token eskirgan yoki so'rov muvaffaqiyatsiz bo'lishi mumkin — refresh token bilan qayta urinamiz,
-        // shunda foydalanuvchi chiqish tugmasini bosmasa, qayta OTP kiritmasdan davom etadi.
-        const refreshToken = getRefreshToken();
-        if (!refreshToken) {
-          clearTokens();
-          router.replace("/sign-in");
-          return;
-        }
-
-        try {
-          const { access_token } = await refreshAccessToken(refreshToken);
-          setAccessToken(access_token);
-          const me = await getMe(access_token);
-          if (cancelled) return;
-          setToken(access_token);
-          setUser(me);
-        } catch {
-          if (cancelled) return;
-          clearTokens();
-          router.replace("/sign-in");
-        }
+        // getMe ichida 401 bo'lsa api.ts allaqachon bir marta yangilashga urinib
+        // ko'rgan — bu yerga yetib kelgani sessiya haqiqatan tugaganini bildiradi.
+        if (cancelled) return;
+        clearTokens();
+        router.replace("/sign-in");
       } finally {
         if (!cancelled) setLoading(false);
       }

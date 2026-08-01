@@ -25,8 +25,6 @@ async def test_token_works_before_logout(db, teacher_user):
 
 async def test_token_is_rejected_after_logout(db, teacher_user):
     token = create_refresh_token(user_id=str(teacher_user.id))
-    # iat sekundlarda saqlanadi — bekor qilish keyingi soniyaga tushishi uchun
-    await asyncio.sleep(1.1)
 
     await revoke_user_sessions(teacher_user.id)
 
@@ -36,6 +34,8 @@ async def test_token_is_rejected_after_logout(db, teacher_user):
 
 async def test_new_login_after_logout_works(db, teacher_user):
     await revoke_user_sessions(teacher_user.id)
+    # Kirish qayta OTP kiritishni talab qiladi — real hayotda bir soniyadan ko'p
+    # vaqt ketadi, testda esa uni kutib turamiz.
     await asyncio.sleep(1.1)
 
     # Chiqishdan keyin qaytadan kirgan foydalanuvchining tokeni ishlashi kerak
@@ -46,7 +46,6 @@ async def test_new_login_after_logout_works(db, teacher_user):
 
 async def test_logout_does_not_affect_other_users(db, teacher_user, parent_user):
     other_token = create_refresh_token(user_id=str(parent_user.id))
-    await asyncio.sleep(1.1)
 
     await revoke_user_sessions(teacher_user.id)
 
@@ -58,7 +57,6 @@ async def test_password_reset_revokes_old_sessions(db, admin_user):
     from app.modules.users.service import PASSWORD_RESET_KEY_PREFIX
 
     token = create_refresh_token(user_id=str(admin_user.id))
-    await asyncio.sleep(1.1)
 
     reset_token = "test-reset-token"
     await redis_client.set(f"{PASSWORD_RESET_KEY_PREFIX}{reset_token}", str(admin_user.id), ex=300)

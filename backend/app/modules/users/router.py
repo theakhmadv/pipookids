@@ -1,8 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.core.cookies import clear_refresh_cookie, set_refresh_cookie
 from app.core.database import get_db
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
@@ -69,23 +72,49 @@ async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db))
 
 
 @router.post("/login/verify", response_model=TokenResponse)
-async def login_verify_route(payload: LoginVerifyRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+async def login_verify_route(
+    payload: LoginVerifyRequest, response: Response, db: AsyncSession = Depends(get_db)
+) -> TokenResponse:
     try:
         tokens = await verify_login_code(db, email=payload.email, code=payload.code)
     except RateLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    set_refresh_cookie(response, tokens["refresh_token"])
     return TokenResponse(**tokens)
 
 
 @router.post("/refresh", response_model=AccessTokenResponse)
-async def refresh_route(payload: RefreshRequest, db: AsyncSession = Depends(get_db)) -> AccessTokenResponse:
+async def refresh_route(
+    payload: RefreshRequest | None = None,
+    refresh_cookie: str | None = Cookie(default=None, alias=settings.refresh_cookie_name),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Refresh token cookie'dan olinadi.
+
+    Tana orqali yuborish ham qoldirilgan: bot skriptlari va sinov vositalari
+    brauzersiz ishlaydi, ularda cookie yo'q.
+    """
+    token = refresh_cookie or (payload.refresh_token if payload else None)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Sessiya topilmadi. Qaytadan kiring."
+        )
+
     try:
-        access_token = await refresh_access_token(db, payload.refresh_token)
+        access_token = await refresh_access_token(db, token)
     except AuthError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
-    return AccessTokenResponse(access_token=access_token)
+        # Yaroqsiz cookie brauzerda qolib ketmasin — har so'rovda bekorga urinilardi.
+        # Javob shu yerda quriladi: HTTPException ko'tarilsa, unga qo'yilgan
+        # cookie sarlavhasi yo'qolib ketadi.
+        failure = JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": str(exc)}
+        )
+        clear_refresh_cookie(failure)
+        return failure
+
+    return JSONResponse(content=AccessTokenResponse(access_token=access_token).model_dump())
 
 
 @router.post("/otp/request", status_code=status.HTTP_204_NO_CONTENT)
@@ -99,13 +128,16 @@ async def otp_request_route(payload: OtpRequestRequest, db: AsyncSession = Depen
 
 
 @router.post("/otp/verify", response_model=TokenResponse)
-async def otp_verify_route(payload: OtpVerifyRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+async def otp_verify_route(
+    payload: OtpVerifyRequest, response: Response, db: AsyncSession = Depends(get_db)
+) -> TokenResponse:
     try:
         tokens = await verify_otp(db, phone=payload.phone, code=payload.code)
     except RateLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    set_refresh_cookie(response, tokens["refresh_token"])
     return TokenResponse(**tokens)
 
 
@@ -131,23 +163,26 @@ async def password_reset_confirm_route(
 
 @router.post("/telegram-webapp", response_model=TokenResponse)
 async def telegram_webapp_route(
-    payload: TelegramWebAppAuthRequest, db: AsyncSession = Depends(get_db)
+    payload: TelegramWebAppAuthRequest, response: Response, db: AsyncSession = Depends(get_db)
 ) -> TokenResponse:
     try:
         tokens = await authenticate_telegram_webapp(db, init_data=payload.init_data)
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    set_refresh_cookie(response, tokens["refresh_token"])
     return TokenResponse(**tokens)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout_route(claims: dict = Depends(get_current_claims)) -> None:
-    """Chiqishda foydalanuvchining refresh tokenlarini bekor qiladi.
+async def logout_route(response: Response, claims: dict = Depends(get_current_claims)) -> None:
+    """Chiqishda sessiyani ikki tomondan yopadi: serverdagi refresh tokenlarni
+    bekor qiladi va brauzerdagi cookie'ni o'chiradi.
 
     Bunisiz "Chiqish" faqat brauzer xotirasini tozalardi — o'g'irlangan token
-    30 kun davomida ishlayverardi.
+    muddati tugagunicha ishlayverardi.
     """
     await revoke_user_sessions(uuid.UUID(claims["sub"]))
+    clear_refresh_cookie(response)
 
 
 @router.get("/me", response_model=UserOut)

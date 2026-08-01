@@ -300,9 +300,13 @@ async def revoke_user_sessions(user_id: uuid.UUID) -> None:
     o'rniga bekor qilingan vaqt Redis'da saqlanadi va undan oldin berilgan
     tokenlar rad etiladi. Kalit refresh token muddatidan keyin o'zi eskiradi.
     """
+    # Vaqt soniyaning kasr qismi bilan saqlanadi. Ilgari u butun soniyaga
+    # yaxlitlanardi va JWT'ning `iat` i ham soniyalarda bo'lgani uchun, aynan
+    # chiqish soniyasida berilgan token "bekor qilingandan oldin emas" deb
+    # hisoblanib, ishlab qolaverardi.
     await redis_client.set(
         f"{REVOKED_BEFORE_KEY_PREFIX}{user_id}",
-        str(int(datetime.now(timezone.utc).timestamp())),
+        str(datetime.now(timezone.utc).timestamp()),
         ex=settings.refresh_token_expire_days * 24 * 3600,
     )
 
@@ -314,7 +318,9 @@ async def _is_revoked(user_id: str, issued_at: int | None) -> bool:
     if issued_at is None:
         # Eski formatdagi token — ehtiyot yuzasidan bekor qilingan deb hisoblanadi
         return True
-    return issued_at < int(revoked_before)
+    # Shubhali holatda (token chiqish bilan bir soniyada berilgan) token bekor
+    # qilingan deb hisoblanadi — xavfsiz tomonga og'ish shu.
+    return issued_at < float(revoked_before)
 
 
 async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:

@@ -4,7 +4,7 @@ import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError, telegramWebAppLogin } from "@/lib/api";
-import { storeTokens } from "@/lib/auth";
+import { setAccessToken } from "@/lib/auth";
 
 declare global {
   interface Window {
@@ -34,7 +34,7 @@ export default function TelegramAppPage() {
 
     try {
       const tokens = await telegramWebAppLogin(webApp.initData);
-      storeTokens(tokens.access_token, tokens.refresh_token);
+      setAccessToken(tokens.access_token);
       router.replace("/dashboard");
     } catch (err) {
       setError(

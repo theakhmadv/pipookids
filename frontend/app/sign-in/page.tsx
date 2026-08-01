@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PhoneInput } from "@/components/PhoneInput";
 import { ApiError, getTelegramBotUsername, login, requestOtp, verifyLoginCode, verifyOtp } from "@/lib/api";
-import { storeTokens } from "@/lib/auth";
+import { setAccessToken } from "@/lib/auth";
 import { BRAND_NAME } from "@/lib/brand";
 
 type Mode = "phone" | "admin";
@@ -54,7 +54,7 @@ export default function SignInPage() {
     setLoading(true);
     try {
       const tokens = await verifyOtp(phone, code);
-      storeTokens(tokens.access_token, tokens.refresh_token);
+      setAccessToken(tokens.access_token);
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tasdiqlashda xatolik yuz berdi");
@@ -72,7 +72,7 @@ export default function SignInPage() {
       if (result.status === "verification_required") {
         setAdminVerificationRequired(true);
       } else if (result.access_token && result.refresh_token) {
-        storeTokens(result.access_token, result.refresh_token);
+        setAccessToken(result.access_token);
         router.push("/dashboard");
       }
     } catch (err) {
@@ -88,7 +88,7 @@ export default function SignInPage() {
     setLoading(true);
     try {
       const tokens = await verifyLoginCode(email, adminCode);
-      storeTokens(tokens.access_token, tokens.refresh_token);
+      setAccessToken(tokens.access_token);
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tasdiqlashda xatolik yuz berdi");

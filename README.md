@@ -58,7 +58,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**201 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**207 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -136,7 +136,7 @@ backend/
     create_superadmin.py birinchi hisobni yaratish
     run_migrations.py    konteyner ishga tushganda avtomatik migratsiya
   alembic/versions/      migratsiyalar
-  tests/                 201 ta test
+  tests/                 207 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar
@@ -165,6 +165,9 @@ deploy/
 - Parol `bcrypt`; 5 noto'g'ri urinishdan keyin 15 daqiqa blok
 - Parol bilan kiradigan adminlar (super-admin va bog'cha admini) qo'shimcha
   ravishda pochtasiga kelgan kodni kiritadi
+- Refresh token brauzerda **httpOnly cookie** da — JavaScript uni o'qiy olmaydi;
+  access token esa faqat xotirada, diskda hech narsa qolmaydi
+- Sessiya **1 kunda** tugaydi
 - Chiqishda va parol tiklashda barcha sessiyalar bekor qilinadi
 - Nofaol qilingan hisob yangi token ololmaydi
 - Payme sinov kaliti production'da qabul qilinmaydi

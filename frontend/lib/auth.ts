@@ -1,24 +1,25 @@
-const ACCESS_TOKEN_KEY = "pipookids_access_token";
-const REFRESH_TOKEN_KEY = "pipookids_refresh_token";
+/** Access token faqat xotirada saqlanadi.
+ *
+ * Ilgari ikkala token ham `localStorage` da yotardi va sahifaga begona skript
+ * kirsa (XSS) ularni o'qib olib, uzoq muddat kirib turishi mumkin edi. Endi:
+ *
+ * - refresh token — backend qo'yadigan `httpOnly` cookie'da, JavaScript uni
+ *   umuman ko'rmaydi, ya'ni o'g'irlab chiqib bo'lmaydi;
+ * - access token — shu yerda, oddiy o'zgaruvchida. U 30 daqiqada eskiradi va
+ *   sahifa yangilanishi bilan yo'qoladi; o'rniga cookie orqali yangisi olinadi.
+ *
+ * Diskda hech narsa qolmaydi.
+ */
+let accessToken: string | null = null;
 
-export function storeTokens(accessToken: string, refreshToken: string) {
-  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-  localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+export function setAccessToken(token: string) {
+  accessToken = token;
 }
 
 export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
-}
-
-export function getRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_TOKEN_KEY);
-}
-
-export function setAccessToken(accessToken: string) {
-  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+  return accessToken;
 }
 
 export function clearTokens() {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  accessToken = null;
 }
