@@ -168,6 +168,7 @@ deploy/
 - Refresh token brauzerda **httpOnly cookie** da — JavaScript uni o'qiy olmaydi;
   access token esa faqat xotirada, diskda hech narsa qolmaydi
 - Sessiya **1 kunda** tugaydi
+- `Content-Security-Policy` begona skriptning ishga tushishiga yo'l qo'ymaydi
 - Chiqishda va parol tiklashda barcha sessiyalar bekor qilinadi
 - Nofaol qilingan hisob yangi token ololmaydi
 - Payme sinov kaliti production'da qabul qilinmaydi
