@@ -72,6 +72,8 @@ BACKUP_PASS=$(openssl rand -base64 32 | tr -d '\n')
 # Telegram webhook uchun. Faqat A-Z a-z 0-9 _ - ruxsat etiladi, shuning uchun hex.
 WEBHOOK_SECRET=$(openssl rand -hex 32)
 ADMIN_PASSWORD=$(openssl rand -base64 12 | tr -d '\n/+=')
+# Swagger hujjati parol bilan yopiladi — u API'ning to'liq xaritasi
+DOCS_PASSWORD=$(openssl rand -base64 12 | tr -d '\n/+=')
 
 OUT_DIR="${PROJECT_DIR}/deploy/customers/${SLUG}"
 mkdir -p "$OUT_DIR"
@@ -130,6 +132,20 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    # Swagger hujjati — parol bilan yopiq. 58 ta endpointning to'liq xaritasi
+    # ochiq turishi hujum qilmoqchi bo'lganga tayyor yo'riqnoma berardi.
+    # Ma'lumot chiqmaydi (hammasi autentifikatsiya ortida), lekin API
+    # yuzasini bepul ko'rsatishning hojati yo'q.
+    location ~ ^/api/(docs|redoc|openapi\.json) {
+        auth_basic "PipooKids API hujjati";
+        auth_basic_user_file /etc/nginx/.htpasswd-pipookids;
+
+        rewrite ^/api/(.*)\$ /\$1 break;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+
     location /api/ {
         proxy_pass http://127.0.0.1:8000/;
         proxy_set_header Host \$host;
@@ -177,6 +193,10 @@ yuboradi. Shundan keyin to'lov xabarlari va kirish kodlari shu yerga keladi.
 
 Zaxira paroli: ${BACKUP_PASS}
 (kechasi Telegram'ga keladigan shifrlangan zaxiralarni ochish uchun)
+
+API hujjati: https://${DOMAIN}/api/docs
+  login: admin
+  parol: ${DOCS_PASSWORD}
 EOF
 
 chmod 600 "${OUT_DIR}"/*.env "${OUT_DIR}/TOPSHIRISH.md"
@@ -212,6 +232,12 @@ bold "── Sozlamalar joylanmoqda ──"
 scp -i "$SSH_KEY" -q "${OUT_DIR}/backend.env" "${SERVER}:/opt/pipookids/backend/.env"
 scp -i "$SSH_KEY" -q "${OUT_DIR}/root.env" "${SERVER}:/opt/pipookids/.env"
 scp -i "$SSH_KEY" -q "${OUT_DIR}/nginx.conf" "${SERVER}:/etc/nginx/sites-available/${DOMAIN}"
+# Swagger hujjati uchun parol. Hash serverda yaratiladi — parolning o'zi
+# faylga yozilmaydi va buyruq tarixida qolmaydi.
+ssh -i "$SSH_KEY" "$SERVER" \
+  "printf 'admin:%s\\n' \"\$(openssl passwd -apr1 '${DOCS_PASSWORD}')\" \
+     > /etc/nginx/.htpasswd-pipookids && chmod 640 /etc/nginx/.htpasswd-pipookids"
+
 ssh -i "$SSH_KEY" "$SERVER" \
   "ln -sf /etc/nginx/sites-available/${DOMAIN} /etc/nginx/sites-enabled/${DOMAIN} && \
    rm -f /etc/nginx/sites-enabled/default && nginx -t -q && systemctl reload nginx"

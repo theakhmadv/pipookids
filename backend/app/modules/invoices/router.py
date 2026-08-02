@@ -45,6 +45,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 
 @router.post(
     "",
+    summary="Qo'shimcha hisob yaratish",
     response_model=InvoiceOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
@@ -69,6 +70,7 @@ async def create_invoice_route(
 
 @router.post(
     "/generate",
+    summary="Oylik hisoblarni generatsiya qilish",
     response_model=InvoiceBulkGenerateOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -97,6 +99,7 @@ async def generate_invoices_route(
 
 @router.get(
     "",
+    summary="Hisoblar ro'yxati",
     response_model=list[InvoiceOut],
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
@@ -124,6 +127,7 @@ async def list_invoices_route(
 
 @router.get(
     "/{invoice_id}",
+    summary="Hisob tafsilotlari",
     response_model=InvoiceDetailOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
@@ -146,6 +150,7 @@ async def get_invoice_route(
 
 @router.post(
     "/{invoice_id}/cancel",
+    summary="Hisobni bekor qilish",
     response_model=InvoiceOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -169,6 +174,7 @@ async def cancel_invoice_route(
 
 @router.patch(
     "/{invoice_id}/amount",
+    summary="Hisob summasini o'zgartirish",
     response_model=InvoiceOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -192,6 +198,7 @@ async def update_invoice_amount_route(
 
 @router.post(
     "/{invoice_id}/record-payment",
+    summary="Naqd yoki bank to'lovini qayd etish",
     response_model=InvoiceOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER))],
 )
@@ -221,6 +228,7 @@ async def record_manual_payment_route(
 
 @router.post(
     "/{invoice_id}/confirm-payment",
+    summary="Qayd etilgan to'lovni tasdiqlash",
     response_model=InvoiceOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -244,6 +252,7 @@ async def confirm_manual_payment_route(
 
 @router.post(
     "/{invoice_id}/reject-payment",
+    summary="Qayd etilgan to'lovni rad etish",
     response_model=InvoiceOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -267,6 +276,7 @@ async def reject_manual_payment_route(
 
 @router.get(
     "/{invoice_id}/checkout",
+    summary="Payme to'lov havolasi",
     response_model=CheckoutOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.PARENT))],
 )

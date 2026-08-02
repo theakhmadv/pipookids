@@ -21,6 +21,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 
 @router.post(
     "/messages",
+    summary="Xabar yuborish",
     response_model=MessageOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER))],
@@ -46,6 +47,7 @@ async def create_message_route(
 
 @router.get(
     "/messages",
+    summary="Xabarlar tarixi",
     response_model=list[MessageOut],
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
@@ -65,6 +67,6 @@ async def list_messages_route(
     )
 
 
-@router.get("/telegram/bot-username")
+@router.get("/telegram/bot-username", summary="Telegram bot foydalanuvchi nomi")
 async def telegram_bot_username_route() -> dict[str, str]:
     return {"username": settings.telegram_bot_username.lstrip("@")}

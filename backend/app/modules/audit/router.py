@@ -20,6 +20,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 
 @router.get(
     "",
+    summary="O'zgarishlar tarixi",
     response_model=list[AuditLogOut],
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )

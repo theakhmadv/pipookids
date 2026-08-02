@@ -37,6 +37,7 @@ router = APIRouter(prefix="/tenants", tags=["tenants"])
 
 @router.post(
     "",
+    summary="Bog'cha yaratish",
     response_model=TenantOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
@@ -47,6 +48,7 @@ async def create_tenant_route(payload: TenantCreateRequest, db: AsyncSession = D
 
 @router.get(
     "",
+    summary="Bog'chalar ro'yxati",
     response_model=list[TenantSummaryOut],
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
@@ -54,7 +56,7 @@ async def list_tenants_route(db: AsyncSession = Depends(get_db)) -> list[TenantS
     return await get_all_tenants_summary(db)
 
 
-@router.get("/{tenant_id}", response_model=TenantDetailOut)
+@router.get("/{tenant_id}", summary="Bog'cha ma'lumotlari", response_model=TenantDetailOut)
 async def get_tenant_route(
     tenant_id: uuid.UUID,
     claims: dict = Depends(get_current_claims),
@@ -74,6 +76,7 @@ async def get_tenant_route(
 
 @router.patch(
     "/{tenant_id}",
+    summary="Bog'chani tahrirlash",
     response_model=TenantOut,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
@@ -93,6 +96,7 @@ async def update_tenant_route(
 
 @router.patch(
     "/{tenant_id}/status",
+    summary="Bog'cha holatini o'zgartirish",
     response_model=TenantOut,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
@@ -114,6 +118,7 @@ async def update_tenant_status_route(
 
 @router.delete(
     "/{tenant_id}",
+    summary="Bog'chani o'chirish",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
@@ -129,6 +134,7 @@ async def delete_tenant_route(
 
 @router.post(
     "/{tenant_id}/admins",
+    summary="Bog'chaga admin qo'shish",
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
@@ -146,6 +152,7 @@ async def create_tenant_admin_route(
 
 @router.patch(
     "/{tenant_id}/admins/{admin_id}",
+    summary="Bog'cha adminini tahrirlash",
     response_model=UserOut,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
@@ -172,6 +179,7 @@ async def update_tenant_admin_route(
 
 @router.delete(
     "/{tenant_id}/admins/{admin_id}",
+    summary="Bog'cha adminini o'chirish",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )
