@@ -220,10 +220,20 @@ ssh -i "$SSH_KEY" "$SERVER" \
    --first-name Admin --last-name '${BRAND}'"
 
 bold "── Cron sozlanmoqda ──"
+# Skriptlar ATAYLAB `/bin/bash` orqali chaqiriladi, to'g'ridan-to'g'ri yo'l bilan emas.
+#
+# Ilgari bu yerda to'g'ridan-to'g'ri yo'l turardi. backup.sh va monitor.sh git'da
+# exec bitsiz saqlanib qolgan edi, rsync ularni serverga 644 qilib ko'chirdi va
+# cron "Permission denied" berdi — natijada pipookids.com da 13 kun davomida na
+# zaxira olindi, na monitoring ishladi. Buni hech kim sezmadi, chunki
+# ogohlantirish yuboradigan narsaning o'zi o'lgan edi.
+#
+# `bash <yo'l>` exec bitga umuman qaramaydi: bit yana yo'qolsa ham ikkalasi
+# ishlayveradi.
 ssh -i "$SSH_KEY" "$SERVER" \
   "(crontab -l 2>/dev/null | grep -v pipookids; \
-    echo '0 3 * * * /opt/pipookids/deploy/backup.sh >> /var/log/pipookids-backup.log 2>&1'; \
-    echo '*/5 * * * * /opt/pipookids/deploy/monitor.sh >> /var/log/pipookids-monitor.log 2>&1') | crontab -"
+    echo '0 3 * * * /bin/bash /opt/pipookids/deploy/backup.sh >> /var/log/pipookids-backup.log 2>&1'; \
+    echo '*/5 * * * * /bin/bash /opt/pipookids/deploy/monitor.sh >> /var/log/pipookids-monitor.log 2>&1') | crontab -"
 
 echo
 bold "═══ Tayyor ═══"

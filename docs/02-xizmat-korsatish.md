@@ -338,12 +338,40 @@ Tez-tez uchraydigan sabablar:
 | `BACKUP_PASSPHRASE sozlanmagan` | `/opt/pipookids/.env` da parol yo'q — qo'shing |
 | `gpg: command not found` | `apt install -y gnupg` |
 | Log bo'sh | Cron sozlanmagan — `crontab -l` bilan tekshiring |
+| `Permission denied` | Skript exec bitsiz ko'chirilgan — pastdagi bo'limga qarang |
 | `juda katta` | Baza 45 MB dan oshgan — serverda saqlanadi, Telegram'ga ketmaydi |
 
-Qo'lda ishga tushirish:
+Qo'lda ishga tushirish (`bash` orqali — exec bitga qaramaydi):
 
 ```bash
-ssh -i ~/.ssh/pipookids_hetzner root@<IP> "/opt/pipookids/deploy/backup.sh"
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "/bin/bash /opt/pipookids/deploy/backup.sh"
+```
+
+### Zaxira olinyaptimi? — eng muhim tekshiruv
+
+Bu bir marta jimgina buzilgan: `deploy/backup.sh` va `deploy/monitor.sh` git'da
+exec bitsiz saqlanib qolgan, rsync ularni serverga 644 qilib ko'chirgan va cron
+`Permission denied` bergan. Natijada **13 kun davomida na zaxira olindi, na
+monitoring ishladi** — va hech qanday ogohlantirish kelmadi, chunki
+ogohlantirish yuboradigan narsaning o'zi o'lgan edi.
+
+Shuning uchun oyda bir marta shuni tekshiring:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "ls -la /opt/pipookids/backups/ | tail -3"
+```
+
+Bugungi yoki kechagi sanali fayl bo'lishi shart. Bo'lmasa:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "chmod +x /opt/pipookids/deploy/*.sh"
+```
+
+Va loyihada git rejimini to'g'irlang, aks holda keyingi deploy uni yana buzadi:
+
+```bash
+git ls-files -s deploy/          # hammasi 100755 bo'lishi kerak
+git update-index --chmod=+x deploy/backup.sh deploy/monitor.sh
 ```
 
 ---
