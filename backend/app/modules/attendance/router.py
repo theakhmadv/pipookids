@@ -21,6 +21,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 
 @router.post(
     "",
+    summary="Davomat belgilash",
     response_model=AttendanceOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER))],
 )
@@ -43,6 +44,7 @@ async def mark_attendance_route(
 
 @router.get(
     "",
+    summary="Davomat yozuvlari",
     response_model=list[AttendanceOut],
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
@@ -75,6 +77,7 @@ async def list_attendance_route(
 
 @router.get(
     "/summary",
+    summary="Kun bo'yicha davomat xulosasi",
     response_model=AttendanceSummaryOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )

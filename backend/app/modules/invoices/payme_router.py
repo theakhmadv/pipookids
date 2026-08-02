@@ -57,7 +57,7 @@ def _verify_auth(authorization: str | None) -> bool:
     return False
 
 
-@router.post("/webhook")
+@router.post("/webhook", summary="Payme JSON-RPC webhook")
 async def payme_webhook(
     request: Request,
     background_tasks: BackgroundTasks,

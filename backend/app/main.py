@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.core.alerts import alert_unhandled_error
 from app.core.config import settings
 from app.core.database import async_session_maker
+from app.core.openapi import OPENAPI_TAGS, api_description
 from app.core.redis import redis_client
 from app.core.telegram import close_telegram_session
 from app.modules.attendance.router import router as attendance_router
@@ -24,6 +25,10 @@ from app.modules.users.router import users_router
 
 logger = logging.getLogger("pipookids.main")
 
+# Swagger'da ko'rinadi. Ilova versiyasi emas — API shartnomasining versiyasi:
+# mavjud maydon olib tashlansa yoki majburiy parametr qo'shilsa oshiriladi.
+API_VERSION = "1.0.0"
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -32,7 +37,13 @@ async def lifespan(_: FastAPI):
     await close_telegram_session()
 
 
-app = FastAPI(title=f"{settings.brand_name} API", lifespan=lifespan)
+app = FastAPI(
+    title=f"{settings.brand_name} API",
+    description=api_description(),
+    version=API_VERSION,
+    openapi_tags=OPENAPI_TAGS,
+    lifespan=lifespan,
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -60,7 +71,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     return JSONResponse(status_code=500, content={"detail": "Ichki server xatosi"})
 
 
-@app.get("/health")
+@app.get("/health", summary="Tizim sog'ligi", tags=["service"])
 async def health() -> JSONResponse:
     """Monitoring shu endpoint'ga tayanadi, shuning uchun u bazani ham tekshiradi.
 

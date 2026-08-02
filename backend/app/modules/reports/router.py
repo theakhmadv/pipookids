@@ -23,6 +23,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 
 @router.get(
     "/attendance",
+    summary="Davomat hisoboti",
     response_model=AttendanceReportOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -42,6 +43,7 @@ async def attendance_report_route(
 
 @router.get(
     "/summary",
+    summary="Davr bo'yicha xulosa",
     response_model=TodaySummaryOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -63,6 +65,7 @@ async def period_summary_route(
 
 @router.get(
     "/today",
+    summary="Bugungi ko'rsatkichlar",
     response_model=TodaySummaryOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -77,6 +80,7 @@ async def today_summary_route(
 
 @router.get(
     "/platform",
+    summary="Platforma bo'yicha xulosa",
     response_model=PlatformSummaryOut,
     dependencies=[Depends(require_roles(Role.SUPER_ADMIN))],
 )

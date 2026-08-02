@@ -41,6 +41,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 
 @router.post(
     "/groups",
+    summary="Guruh yaratish",
     response_model=GroupOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
@@ -55,6 +56,7 @@ async def create_group_route(
 
 @router.get(
     "/groups",
+    summary="Guruhlar ro'yxati",
     response_model=list[GroupOut],
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
 )
@@ -67,6 +69,7 @@ async def list_groups_route(
 
 @router.patch(
     "/groups/{group_id}",
+    summary="Guruhni tahrirlash",
     response_model=GroupOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -90,6 +93,7 @@ async def update_group_route(
 
 @router.delete(
     "/groups/{group_id}",
+    summary="Guruhni o'chirish",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -111,6 +115,7 @@ async def delete_group_route(
 
 @router.post(
     "/children",
+    summary="Bola qo'shish",
     response_model=ChildOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
@@ -131,7 +136,7 @@ async def create_child_route(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-@router.get("/children", response_model=list[ChildOut])
+@router.get("/children", summary="Bolalar ro'yxati", response_model=list[ChildOut])
 async def list_children_route(
     group_id: uuid.UUID | None = None,
     is_active: bool | None = None,
@@ -153,7 +158,7 @@ async def list_children_route(
     )
 
 
-@router.get("/children/{child_id}", response_model=ChildDetailOut)
+@router.get("/children/{child_id}", summary="Bola ma'lumotlari", response_model=ChildDetailOut)
 async def get_child_route(
     child_id: uuid.UUID,
     claims: dict = Depends(get_current_claims),
@@ -173,6 +178,7 @@ async def get_child_route(
 
 @router.patch(
     "/children/{child_id}",
+    summary="Bolani tahrirlash",
     response_model=ChildDetailOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -196,6 +202,7 @@ async def update_child_route(
 
 @router.delete(
     "/children/{child_id}",
+    summary="Bolani o'chirish",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -217,6 +224,7 @@ async def delete_child_route(
 
 @router.post(
     "/children/{child_id}/parents",
+    summary="Bolaga ota-ona biriktirish",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )

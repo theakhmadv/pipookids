@@ -60,7 +60,7 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
     return uuid.UUID(tenant_id)
 
 
-@router.post("/login", response_model=LoginResponse)
+@router.post("/login", summary="Kirish: email va parol (1-qadam)", response_model=LoginResponse)
 async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> LoginResponse:
     try:
         result = await login(db, payload.email, payload.password)
@@ -71,7 +71,7 @@ async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db))
     return LoginResponse(**result)
 
 
-@router.post("/login/verify", response_model=TokenResponse)
+@router.post("/login/verify", summary="Kirish: pochtadagi kodni tasdiqlash (2-qadam)", response_model=TokenResponse)
 async def login_verify_route(
     payload: LoginVerifyRequest, response: Response, db: AsyncSession = Depends(get_db)
 ) -> TokenResponse:
@@ -85,7 +85,7 @@ async def login_verify_route(
     return TokenResponse(**tokens)
 
 
-@router.post("/refresh", response_model=AccessTokenResponse)
+@router.post("/refresh", summary="Access tokenni yangilash", response_model=AccessTokenResponse)
 async def refresh_route(
     payload: RefreshRequest | None = None,
     refresh_cookie: str | None = Cookie(default=None, alias=settings.refresh_cookie_name),
@@ -117,7 +117,7 @@ async def refresh_route(
     return JSONResponse(content=AccessTokenResponse(access_token=access_token).model_dump())
 
 
-@router.post("/otp/request", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/otp/request", summary="Telefon uchun kod so'rash", status_code=status.HTTP_204_NO_CONTENT)
 async def otp_request_route(payload: OtpRequestRequest, db: AsyncSession = Depends(get_db)) -> None:
     try:
         await request_otp(db, phone=payload.phone)
@@ -127,7 +127,7 @@ async def otp_request_route(payload: OtpRequestRequest, db: AsyncSession = Depen
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
-@router.post("/otp/verify", response_model=TokenResponse)
+@router.post("/otp/verify", summary="Telefon kodini tasdiqlash", response_model=TokenResponse)
 async def otp_verify_route(
     payload: OtpVerifyRequest, response: Response, db: AsyncSession = Depends(get_db)
 ) -> TokenResponse:
@@ -141,7 +141,7 @@ async def otp_verify_route(
     return TokenResponse(**tokens)
 
 
-@router.post("/password-reset/request", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/password-reset/request", summary="Parolni tiklash havolasini so'rash", status_code=status.HTTP_204_NO_CONTENT)
 async def password_reset_request_route(
     payload: PasswordResetRequest, db: AsyncSession = Depends(get_db)
 ) -> None:
@@ -151,7 +151,7 @@ async def password_reset_request_route(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
 
 
-@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/password-reset/confirm", summary="Yangi parolni o'rnatish", status_code=status.HTTP_204_NO_CONTENT)
 async def password_reset_confirm_route(
     payload: PasswordResetConfirm, db: AsyncSession = Depends(get_db)
 ) -> None:
@@ -161,7 +161,7 @@ async def password_reset_confirm_route(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-@router.post("/telegram-webapp", response_model=TokenResponse)
+@router.post("/telegram-webapp", summary="Telegram ilovasi orqali kirish", response_model=TokenResponse)
 async def telegram_webapp_route(
     payload: TelegramWebAppAuthRequest, response: Response, db: AsyncSession = Depends(get_db)
 ) -> TokenResponse:
@@ -173,7 +173,7 @@ async def telegram_webapp_route(
     return TokenResponse(**tokens)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout", summary="Chiqish", status_code=status.HTTP_204_NO_CONTENT)
 async def logout_route(response: Response, claims: dict = Depends(get_current_claims)) -> None:
     """Chiqishda sessiyani ikki tomondan yopadi: serverdagi refresh tokenlarni
     bekor qiladi va brauzerdagi cookie'ni o'chiradi.
@@ -185,7 +185,7 @@ async def logout_route(response: Response, claims: dict = Depends(get_current_cl
     clear_refresh_cookie(response)
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", summary="Joriy foydalanuvchi", response_model=UserOut)
 async def me_route(
     claims: dict = Depends(get_current_claims), db: AsyncSession = Depends(get_db)
 ) -> UserOut:
@@ -200,6 +200,7 @@ async def me_route(
 
 @users_router.post(
     "/teachers",
+    summary="Tarbiyachi qo'shish",
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
@@ -222,6 +223,7 @@ async def create_teacher_route(
 
 @users_router.post(
     "/parents",
+    summary="Ota-ona qo'shish",
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
@@ -244,6 +246,7 @@ async def create_parent_route(
 
 @users_router.get(
     "",
+    summary="Foydalanuvchilar ro'yxati",
     response_model=list[UserOut],
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -264,6 +267,7 @@ async def list_users_route(
 
 @users_router.get(
     "/{user_id}",
+    summary="Foydalanuvchi ma'lumotlari",
     response_model=UserDetailOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -280,6 +284,7 @@ async def get_user_route(
 
 @users_router.patch(
     "/{user_id}",
+    summary="Foydalanuvchini tahrirlash",
     response_model=UserDetailOut,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
@@ -305,6 +310,7 @@ async def update_user_route(
 
 @users_router.delete(
     "/{user_id}",
+    summary="Foydalanuvchini o'chirish",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
