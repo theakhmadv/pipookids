@@ -862,6 +862,80 @@ def build_dispatcher() -> Dispatcher:
     return dp
 
 
+# Telegram nginx orqali shu manzilga yangilanish yuboradi. Manzilning o'zi sir
+# emas — himoya `telegram_webhook_secret` sarlavhasida.
+WEBHOOK_PATH = "/tg/webhook"
+
+# Bot faqat shu ikkisini ishlatadi. Ro'yxatni cheklash Telegram'dan keladigan
+# keraksiz yangilanishlarni (chat a'zolari o'zgarishi, tahrirlangan xabarlar)
+# umuman kesib tashlaydi.
+ALLOWED_UPDATES = ["message", "callback_query"]
+
+
+async def _run_polling(bot: Bot, dp: Dispatcher) -> None:
+    # Ilgari webhook o'rnatilgan bo'lsa, polling 409 bilan qulaydi. Shuning
+    # uchun rejimni orqaga qaytarish har doim ishlashi kerak.
+    await bot.delete_webhook(drop_pending_updates=False)
+    logger.info("%s Telegram bot ishga tushdi (polling)", settings.brand_name)
+    await dp.start_polling(bot, allowed_updates=ALLOWED_UPDATES)
+
+
+def build_webhook_app(bot: Bot, dp: Dispatcher, *, secret: str):
+    """Telegram yangilanishlarini qabul qiladigan aiohttp ilovasini quradi.
+
+    Ishga tushirishdan ajratilgan — shunda uni test ichida ham ko'tarib,
+    maxfiy sarlavha tekshiruvini haqiqiy so'rov bilan sinash mumkin.
+    """
+    from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
+    from aiohttp import web
+
+    app = web.Application()
+
+    async def healthz(_: web.Request) -> web.Response:
+        """Monitoring uchun. Ilgari bot ishlayotganini faqat konteyner holati
+        bilan bilish mumkin edi — jarayon tirik, lekin yangilanishlarni qabul
+        qilmayotgan holatni hech kim ko'rmasdi."""
+        return web.json_response({"status": "ok", "mode": "webhook"})
+
+    app.router.add_get("/healthz", healthz)
+
+    # secret_token — Telegram har so'rovda qaytaradigan parol. Mos kelmasa
+    # SimpleRequestHandler so'rovni 401 bilan rad etadi, ya'ni manzilni bilgan
+    # begona odam botga soxta yangilanish yubora olmaydi.
+    SimpleRequestHandler(dispatcher=dp, bot=bot, secret_token=secret).register(
+        app, path=WEBHOOK_PATH
+    )
+    setup_application(app, dp, bot=bot)
+    return app
+
+
+async def _run_webhook(bot: Bot, dp: Dispatcher) -> None:
+    from aiohttp import web
+
+    app = build_webhook_app(bot, dp, secret=settings.telegram_webhook_secret)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=settings.telegram_webhook_port)
+    await site.start()
+
+    # Manzil Telegram'ga server tinglay boshlaganidan KEYIN beriladi. Aks holda
+    # oradagi bir necha yuz millisekundda kelgan yangilanish "connection
+    # refused" bo'lib, Telegram uni qayta yuborishga urinib yurardi.
+    url = f"{settings.frontend_base_url.rstrip('/')}{WEBHOOK_PATH}"
+    await bot.set_webhook(
+        url=url,
+        secret_token=settings.telegram_webhook_secret,
+        allowed_updates=ALLOWED_UPDATES,
+        drop_pending_updates=False,
+    )
+
+    logger.info("%s Telegram bot ishga tushdi (webhook: %s)", settings.brand_name, url)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+
+
 async def main() -> None:
     if not settings.telegram_bot_token:
         raise RuntimeError("TELEGRAM_BOT_TOKEN sozlanmagan")
@@ -886,12 +960,15 @@ async def main() -> None:
         asyncio.create_task(_run_daily_reminders_loop()),
     }
 
-    logger.info("%s Telegram bot ishga tushdi (polling)", settings.brand_name)
     try:
-        await dp.start_polling(bot)
+        if settings.telegram_webhook_secret:
+            await _run_webhook(bot, dp)
+        else:
+            await _run_polling(bot, dp)
     finally:
         for task in background_tasks:
             task.cancel()
+        await bot.session.close()
 
 
 if __name__ == "__main__":

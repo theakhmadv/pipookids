@@ -37,6 +37,18 @@ class Settings(BaseSettings):
     telegram_bot_username: str = ""
     frontend_base_url: str = "https://pipookids.com"
 
+    # Bo'sh bo'lsa bot polling rejimida ishlaydi (lokal ishga tushirish uchun
+    # shu qulay — tashqaridan kirish mumkin bo'lgan manzil talab qilinmaydi).
+    # To'ldirilsa webhook rejimi yoqiladi: Telegram yangilanishlarni o'zi
+    # yuboradi, bot esa doimiy so'rab turmaydi.
+    #
+    # Qiymat maxfiy: Telegram uni har so'rovda `X-Telegram-Bot-Api-Secret-Token`
+    # sarlavhasida qaytaradi va bot shu orqali so'rov haqiqatan Telegram'dan
+    # kelganini tekshiradi. Aks holda manzilni bilgan har kim botga soxta
+    # yangilanish yubora olardi.
+    telegram_webhook_secret: str = ""
+    telegram_webhook_port: int = 8080
+
     # Brauzerdan so'rov yuborishga ruxsat etilgan manzillar (vergul bilan).
     # Har bog'cha o'z domenida ishlagani uchun bu ro'yxat kodda emas, .env da
     # bo'lishi shart — aks holda yangi domen CORS tomonidan bloklanadi.

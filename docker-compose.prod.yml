@@ -30,8 +30,15 @@ services:
     env_file:
       - ./backend/.env
     command: ["python", "-m", "app.telegram_bot"]
+    # Webhook rejimida Telegram nginx orqali shu portga yangilanish yuboradi
+    # (TELEGRAM_WEBHOOK_SECRET bo'sh bo'lsa bot polling'da qoladi va port
+    # shunchaki bo'sh turadi). Faqat localhost — tashqaridan to'g'ridan-to'g'ri
+    # kirib bo'lmaydi.
+    ports:
+      - "127.0.0.1:8081:8080"
     depends_on:
       - postgres
+      - redis
     restart: unless-stopped
 
   frontend:

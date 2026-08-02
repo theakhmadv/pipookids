@@ -347,6 +347,42 @@ Qo'lda ishga tushirish (`bash` orqali — exec bitga qaramaydi):
 ssh -i ~/.ssh/pipookids_hetzner root@<IP> "/bin/bash /opt/pipookids/deploy/backup.sh"
 ```
 
+### Telegram bot javob bermayapti
+
+Bot ikki rejimda ishlay oladi. `backend/.env` dagi `TELEGRAM_WEBHOOK_SECRET`
+to'ldirilgan bo'lsa — **webhook** (Telegram o'zi yuboradi), bo'sh bo'lsa —
+**polling** (bot o'zi so'rab turadi). Production'da webhook.
+
+```bash
+# 1. Telegram nima deb o'ylayapti (xato bo'lsa shu yerda ko'rinadi)
+TOKEN=$(ssh -i ~/.ssh/pipookids_hetzner root@<IP> "grep '^TELEGRAM_BOT_TOKEN=' /opt/pipookids/backend/.env | cut -d= -f2-")
+curl -s "https://api.telegram.org/bot${TOKEN}/getWebhookInfo"
+
+# 2. Botning o'zi tirikmi
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "curl -s localhost:8081/healthz"
+
+# 3. Loglar
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs bot --tail 50"
+```
+
+`getWebhookInfo` dagi `last_error_message` eng foydali maydon: `Wrong response
+from the webhook: 502` — bot konteyneri o'lgan; `404` — nginx'da `/tg/webhook`
+yo'q; `401` — `TELEGRAM_WEBHOOK_SECRET` nginx orqali o'tayotgan qiymatga mos
+kelmayapti.
+
+**Polling'ga qaytarish** (webhook buzilsa, tezkor yechim): `backend/.env` dagi
+`TELEGRAM_WEBHOOK_SECRET` ni bo'shatib, botni qayta ishga tushiring — u
+o'zi `deleteWebhook` chaqirib polling'ga o'tadi.
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && sed -i 's/^TELEGRAM_WEBHOOK_SECRET=.*/TELEGRAM_WEBHOOK_SECRET=/' backend/.env && \
+   docker compose -f docker-compose.prod.yml up -d --force-recreate bot"
+```
+
+---
+
 ### Zaxira olinyaptimi? — eng muhim tekshiruv
 
 Bu bir marta jimgina buzilgan: `deploy/backup.sh` va `deploy/monitor.sh` git'da
