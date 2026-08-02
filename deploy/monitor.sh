@@ -42,7 +42,19 @@ for line in sys.stdin:
 print(','.join(down))
 ")
 
-if [ "$health_ok" = true ] && [ -z "$down_containers" ]; then
+# Bot webhook rejimida ishlaganda yangi jimgina buzilish yo'li paydo bo'ladi:
+# konteyner tirik, lekin Telegram yangilanishlarni yetkaza olmayapti (nginx
+# sozlamasi, sertifikat yoki mos kelmagan sir). Buni konteyner holati
+# ko'rsatmaydi — shuning uchun botning o'z sog'liq manzili tekshiriladi.
+# Polling rejimida bu manzil yo'q va tekshiruv o'tkazib yuboriladi.
+bot_ok=true
+if grep -q '^TELEGRAM_WEBHOOK_SECRET=.' "${PROJECT_DIR}/backend/.env" 2>/dev/null; then
+  if ! curl -sf --max-time 5 http://127.0.0.1:8081/healthz > /dev/null 2>&1; then
+    bot_ok=false
+  fi
+fi
+
+if [ "$health_ok" = true ] && [ "$bot_ok" = true ] && [ -z "$down_containers" ]; then
   current_state="ok"
 else
   current_state="down"
@@ -53,6 +65,9 @@ if [ "$current_state" != "$prev_state" ]; then
     reason=""
     if [ "$health_ok" = false ]; then
       reason="Health endpoint javob bermayapti. "
+    fi
+    if [ "$bot_ok" = false ]; then
+      reason="${reason}Telegram bot yangilanishlarni qabul qilmayapti. "
     fi
     if [ -n "$down_containers" ]; then
       reason="${reason}To'xtagan konteynerlar: ${down_containers}."
