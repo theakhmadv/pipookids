@@ -1,0 +1,264 @@
+"""Telegram bot handlerlari uchun testlar.
+
+Ilgari bot faqat `parse_amount` va invoysga kirish huquqi darajasida sinalardi —
+handlerlar umuman qamrab olinmagan edi. Bu yerdagi testlar aynan foydalanuvchi
+ko'radigan xatti-harakatni tekshiradi: kim nimani ko'ra oladi, xato bo'lganda
+nima bo'ladi va chat ortiqcha xabar bilan ko'milib qolmaydimi.
+
+Telegram'ga haqiqiy so'rov yuborilmaydi — `Message` o'rniga javoblarni yig'ib
+turadigan soxta obyekt beriladi.
+"""
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app import telegram_bot as bot_module
+from app.core.roles import Role
+from app.modules.invoices.repository import create_invoice
+from app.telegram_bot import (
+    BTN_DEBTORS,
+    MAX_INVOICE_MESSAGES,
+    handle_debtors_command,
+    handle_help_command,
+    handle_invoices_command,
+    handle_me_command,
+    handle_start,
+    has_decimal_part,
+    parse_amount,
+)
+from tests.conftest import make_user
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _bot_uses_test_engine(engine, monkeypatch):
+    """Handlerlar so'rov kelganda o'z DB sessiyasini ochadi (`async_session_maker`),
+    chunki ular HTTP so'rovi kontekstida emas. Test esa o'z engine'ida ishlaydi,
+    shuning uchun modul global'i shu testning engine'iga qaratiladi — aks holda
+    "attached to a different loop" chiqadi."""
+    monkeypatch.setattr(
+        bot_module, "async_session_maker", async_sessionmaker(engine, expire_on_commit=False)
+    )
+
+
+# --- Soxta Telegram obyektlari ---------------------------------------------
+
+
+@dataclass
+class FakeChat:
+    id: int
+
+
+@dataclass
+class FakeMessage:
+    """`Message.answer` ni yozib boradigan minimal o'rnini bosuvchi."""
+
+    chat_id: int
+    text: str | None = None
+    replies: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def chat(self) -> FakeChat:
+        return FakeChat(id=self.chat_id)
+
+    async def answer(self, text: str, **kwargs: Any) -> None:
+        self.replies.append({"text": text, **kwargs})
+
+    @property
+    def texts(self) -> list[str]:
+        return [reply["text"] for reply in self.replies]
+
+    def joined(self) -> str:
+        return "\n".join(self.texts)
+
+
+async def linked(db, user, chat_id: str):
+    """Foydalanuvchini Telegram chatiga bog'laydi va shu chat uchun xabar qaytaradi."""
+    user.telegram_chat_id = chat_id
+    await db.commit()
+    return FakeMessage(chat_id=int(chat_id))
+
+
+# --- O'nlik kasr ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["1.5", "1,5", "2.50 mln", "1.5 million"])
+def test_decimal_input_is_detected(text):
+    """"1.5 mln" dagi nuqta olib tashlansa 15 so'm chiqadi — ota-ona 1 500 000
+    deb o'ylagan narsa 15 so'mga aylanadi. Bu jimgina bo'lmasligi kerak."""
+    assert has_decimal_part(text) is True
+
+
+@pytest.mark.parametrize("text", ["1 000 000", "1,000,000", "1.000.000", "500000", "500000 so'm"])
+def test_thousand_separators_are_not_decimals(text):
+    """Minglik ajratuvchisida har doim 3 ta raqam bo'ladi — u kasr emas."""
+    assert has_decimal_part(text) is False
+    assert parse_amount(text) is not None
+
+
+# --- /start -----------------------------------------------------------------
+
+
+async def test_start_asks_for_phone_when_not_linked(db):
+    message = FakeMessage(chat_id=555000111)
+
+    await handle_start(message)
+
+    assert "telefon raqamingizni yuboring" in message.joined()
+
+
+async def test_start_greets_already_linked_user_without_asking_again(db, tenant, child, parent_user):
+    """Ilgari /start har doim kontakt so'rardi va ota-ona tugmalar panelini
+    yo'qotardi. Endi ulangan foydalanuvchi shunchaki kutib olinadi."""
+    message = await linked(db, parent_user, "555000222")
+
+    await handle_start(message)
+
+    joined = message.joined()
+    assert "telefon raqamingizni yuboring" not in joined
+    assert parent_user.first_name in joined
+    assert message.replies[0]["reply_markup"] is bot_module.PARENT_KEYBOARD
+
+
+# --- /help ------------------------------------------------------------------
+
+
+async def test_help_is_role_specific(db, tenant, child, parent_user, teacher_user):
+    parent_message = await linked(db, parent_user, "555000333")
+    teacher_message = await linked(db, teacher_user, "555000444")
+
+    await handle_help_command(parent_message)
+    await handle_help_command(teacher_message)
+
+    # Ota-ona to'lov haqida o'qiydi, tarbiyachi — qarzdorlar haqida
+    assert "/tolov" in parent_message.joined()
+    assert "/qarzdorlar" not in parent_message.joined()
+    assert "/qarzdorlar" in teacher_message.joined()
+    assert "/tolov" not in teacher_message.joined()
+
+
+async def test_help_refuses_unlinked_chat(db):
+    message = FakeMessage(chat_id=555000555)
+
+    await handle_help_command(message)
+
+    assert "ulanmagan" in message.joined()
+
+
+# --- /men -------------------------------------------------------------------
+
+
+async def test_me_names_the_role(db, tenant, group, teacher_user):
+    """Ilgari /men faqat ota-onalarga ochiq edi va har doim "ota-ona sifatida
+    ulangan" derdi."""
+    message = await linked(db, teacher_user, "555000666")
+
+    await handle_me_command(message)
+
+    assert "tarbiyachi" in message.joined()
+
+
+# --- /tolov: chat ko'milib qolmasligi ---------------------------------------
+
+
+async def test_invoice_list_is_capped_and_reports_the_rest(db, tenant, child, parent_user, monkeypatch):
+    """Ikki farzand va bir yillik qarz — bu o'nlab xabar degani. Bot avval
+    umumiy holatni beradi, keyin cheklangan sonini."""
+    monkeypatch.setattr(bot_module, "INVOICE_MESSAGE_DELAY_SECONDS", 0)
+    message = await linked(db, parent_user, "555001000")
+
+    total = MAX_INVOICE_MESSAGES + 4
+    for index in range(total):
+        await create_invoice(
+            db,
+            tenant_id=tenant.id,
+            child_id=child.id,
+            period=f"2026-{index + 1:02d}",
+            amount=Decimal("1000000"),
+        )
+    await db.commit()
+
+    await handle_invoices_command(message)
+
+    # 1 ta sarlavha + MAX ta invoys + 1 ta "yana N ta" xabari
+    assert len(message.replies) == MAX_INVOICE_MESSAGES + 2
+    assert str(total) in message.texts[0]
+    assert "Jami qarz" in message.texts[0]
+    assert f"Yana {total - MAX_INVOICE_MESSAGES} ta" in message.texts[-1]
+
+
+async def test_single_invoice_gets_no_summary_header(db, tenant, child, parent_user):
+    """Bitta hisob uchun sarlavha ortiqcha shovqin bo'lardi."""
+    message = await linked(db, parent_user, "555001001")
+    await create_invoice(
+        db, tenant_id=tenant.id, child_id=child.id, period="2026-08", amount=Decimal("900000")
+    )
+    await db.commit()
+
+    await handle_invoices_command(message)
+
+    assert len(message.replies) == 1
+    assert "900 000" in message.texts[0]
+
+
+# --- Tarbiyachi buyruqlari --------------------------------------------------
+
+
+async def test_debtors_lists_group_children_with_amounts(db, tenant, group, child, teacher_user):
+    message = await linked(db, teacher_user, "555000777")
+    await create_invoice(
+        db, tenant_id=tenant.id, child_id=child.id, period="2026-08", amount=Decimal("1500000")
+    )
+    await db.commit()
+
+    await handle_debtors_command(message)
+
+    joined = message.joined()
+    assert child.first_name in joined
+    assert "1 500 000" in joined
+
+
+async def test_debtors_reports_clean_group(db, tenant, group, child, teacher_user):
+    message = await linked(db, teacher_user, "555000888")
+
+    await handle_debtors_command(message)
+
+    assert "qarzdorlik yo'q" in message.joined()
+
+
+async def test_parent_cannot_see_debtors(db, tenant, child, parent_user):
+    """Qarzdorlar ro'yxati butun guruh haqidagi ma'lumot — ota-onaga tegishli emas."""
+    message = await linked(db, parent_user, "555000999")
+
+    await handle_debtors_command(message)
+
+    assert "mavjud emas" in message.joined()
+    assert child.first_name not in message.joined()
+
+
+async def test_teacher_without_group_gets_a_clear_answer(db, tenant):
+    teacher = await make_user(db, tenant_id=tenant.id, role=Role.TEACHER.value)
+    message = await linked(db, teacher, "555001100")
+
+    await handle_debtors_command(message)
+
+    assert "guruh biriktirilmagan" in message.joined()
+
+
+# --- Tugma matnlari handlerlar bilan mos kelishi ----------------------------
+
+
+def test_teacher_keyboard_buttons_have_handlers():
+    """Tugma matni o'zgarib, handler ro'yxatida yangilanmay qolsa — tugma
+    jimgina ishlamay qoladi. Ro'yxat shu yerda tekshiriladi."""
+    dp = bot_module.build_dispatcher()
+    registered = {handler.callback.__name__ for handler in dp.message.handlers}
+    assert "handle_debtors_command" in registered
+    assert "handle_help_command" in registered
+
+    teacher_buttons = {button.text for row in bot_module.TEACHER_KEYBOARD.keyboard for button in row}
+    assert BTN_DEBTORS in teacher_buttons

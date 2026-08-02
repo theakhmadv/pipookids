@@ -13,6 +13,7 @@ from aiogram.types import (
     BotCommand,
     BotCommandScopeChat,
     CallbackQuery,
+    ErrorEvent,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
@@ -26,6 +27,7 @@ from aiogram.types import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
+from app.core.alerts import alert_error
 from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.phone import normalize_phone
@@ -34,7 +36,9 @@ from app.core.roles import Role
 from app.modules.attendance.repository import list_attendance
 from app.modules.children.repository import (
     get_child,
+    get_group_for_teacher,
     is_parent_of_child,
+    list_children,
     list_children_for_parent,
 )
 from app.modules.invoices.notifications import send_invoice_reminders
@@ -61,6 +65,7 @@ CONTACT_KEYBOARD = ReplyKeyboardMarkup(
 
 BTN_INVOICES = "🧾 To'lov"
 BTN_ATTENDANCE = "📋 Davomat"
+BTN_DEBTORS = "💰 Qarzdorlar"
 BTN_ME = "👤 Men"
 
 PARENT_KEYBOARD = ReplyKeyboardMarkup(
@@ -68,11 +73,41 @@ PARENT_KEYBOARD = ReplyKeyboardMarkup(
     resize_keyboard=True,
 )
 
+# Tarbiyachi ham botga ulanadi (kirish kodlari shu yerga keladi), lekin ilgari
+# har bosgan tugmasiga "bu buyruq faqat ota-onalar uchun" javobini olardi.
+# Endi u o'z guruhining bugungi davomatini va qarzdorlarini ko'ra oladi.
+TEACHER_KEYBOARD = ReplyKeyboardMarkup(
+    keyboard=[[KeyboardButton(text=BTN_ATTENDANCE), KeyboardButton(text=BTN_DEBTORS)], [KeyboardButton(text=BTN_ME)]],
+    resize_keyboard=True,
+)
+
 PARENT_COMMANDS = [
     BotCommand(command="tolov", description="To'lov holati"),
     BotCommand(command="davomat", description="Shu oygi davomat"),
     BotCommand(command="men", description="Hisobim haqida"),
+    BotCommand(command="help", description="Yordam"),
 ]
+
+TEACHER_COMMANDS = [
+    BotCommand(command="davomat", description="Guruhimning bugungi davomati"),
+    BotCommand(command="qarzdorlar", description="Guruhimdagi qarzdorlar"),
+    BotCommand(command="men", description="Hisobim haqida"),
+    BotCommand(command="help", description="Yordam"),
+]
+
+COMMANDS_BY_ROLE = {
+    Role.PARENT.value: PARENT_COMMANDS,
+    Role.TEACHER.value: TEACHER_COMMANDS,
+}
+
+
+def _keyboard_for(role: str) -> ReplyKeyboardMarkup | ReplyKeyboardRemove:
+    if role == Role.PARENT.value:
+        return PARENT_KEYBOARD
+    if role == Role.TEACHER.value:
+        return TEACHER_KEYBOARD
+    return ReplyKeyboardRemove()
+
 
 INVOICE_STATUS_LABELS = {
     "pending": "To'lanmagan",
@@ -87,12 +122,22 @@ ATTENDANCE_STATUS_LABELS = {
     "excused": "Sababli ℹ️",
 }
 
+# /tolov da bir yo'la yuboriladigan invoys xabarlari soni. Qolganini ilovada
+# ko'radi — chatni o'nlab xabar bilan ko'mib tashlagandan ko'ra shu ma'qul.
+MAX_INVOICE_MESSAGES = 8
+INVOICE_MESSAGE_DELAY_SECONDS = 0.4
+
 
 def _format_som(amount: Decimal) -> str:
     return f"{int(amount):,} so'm".replace(",", " ")
 
 
-async def _require_linked_parent(message: Message):
+async def _require_linked_user(message: Message, *roles: str):
+    """Chatga bog'langan foydalanuvchini qaytaradi va rolini tekshiradi.
+
+    `roles` bo'sh bo'lsa — har qanday bog'langan foydalanuvchi o'tadi.
+    Ruxsat yo'q bo'lsa foydalanuvchiga sabab aytiladi va None qaytadi.
+    """
     async with async_session_maker() as db:
         user = await get_by_telegram_chat_id(db, str(message.chat.id))
 
@@ -102,18 +147,44 @@ async def _require_linked_parent(message: Message):
         )
         return None
 
-    if user.role != Role.PARENT.value:
-        await message.answer("Bu buyruq faqat ota-onalar uchun mavjud.")
+    if roles and user.role not in roles:
+        await message.answer(
+            "Bu buyruq sizning hisobingiz uchun mavjud emas. "
+            "Nima qila olishingizni /help ko'rsatadi."
+        )
         return None
 
     return user
 
 
+async def _require_linked_parent(message: Message):
+    return await _require_linked_user(message, Role.PARENT.value)
+
+
 async def handle_start(message: Message) -> None:
+    """Ulanmagan foydalanuvchidan telefon so'raydi, ulanganini shunchaki kutib oladi.
+
+    Ilgari /start har doim kontakt so'rardi va tugmalar panelini kontakt
+    tugmasiga almashtirardi — ya'ni allaqachon ulangan ota-ona /start bosib
+    qo'ysa, o'z tugmalarini yo'qotardi va qaytadan raqam yuborishga majbur
+    bo'lardi.
+    """
+    async with async_session_maker() as db:
+        user = await get_by_telegram_chat_id(db, str(message.chat.id))
+
+    if user is None:
+        await message.answer(
+            f"Salom! {settings.brand_name} hisobingizni ushbu Telegram bilan bog'lash uchun "
+            "telefon raqamingizni yuboring. Kirish kodlari shu yerga keladi.",
+            reply_markup=CONTACT_KEYBOARD,
+        )
+        return
+
+    name = f"{user.first_name or ''} {user.last_name or ''}".strip()
     await message.answer(
-        f"Salom! {settings.brand_name} hisobingizni ushbu Telegram bilan bog'lash uchun "
-        "telefon raqamingizni yuboring. Kirish kodlari shu yerga keladi.",
-        reply_markup=CONTACT_KEYBOARD,
+        f"Salom, {name}! Hisobingiz allaqachon ulangan.\n\n"
+        "Nima qila olishingizni ko'rish uchun /help bosing.",
+        reply_markup=_keyboard_for(user.role),
     )
 
 
@@ -142,15 +213,15 @@ async def handle_contact(message: Message, bot: Bot) -> None:
         ),
     )
 
-    reply_markup: ReplyKeyboardMarkup | ReplyKeyboardRemove = ReplyKeyboardRemove()
-    if user.role == Role.PARENT.value:
-        await bot.set_my_commands(PARENT_COMMANDS, scope=BotCommandScopeChat(chat_id=message.chat.id))
-        reply_markup = PARENT_KEYBOARD
+    commands = COMMANDS_BY_ROLE.get(user.role)
+    if commands is not None:
+        await bot.set_my_commands(commands, scope=BotCommandScopeChat(chat_id=message.chat.id))
 
     await message.answer(
-        "Hisobingiz muvaffaqiyatli bog'landi! Endi pastdagi \"Open\" tugmasi orqali "
-        "ilovaga to'g'ridan-to'g'ri kirishingiz mumkin.",
-        reply_markup=reply_markup,
+        "Hisobingiz muvaffaqiyatli bog'landi!\n\n"
+        "Nima qila olishingizni /help ko'rsatadi. Pastdagi \"Open\" tugmasi "
+        "to'liq ilovani ochadi.",
+        reply_markup=_keyboard_for(user.role),
     )
 
 
@@ -173,7 +244,22 @@ async def handle_invoices_command(message: Message) -> None:
         await message.answer("✅ Barcha to'lovlar amalga oshirilgan, qarzdorlik yo'q.")
         return
 
-    for invoice in pending:
+    # Har invoys alohida xabar bo'lib ketadi (tugmalar shuni talab qiladi).
+    # Ikki farzand va bir yillik qarz — bu 24 ta xabar ketma-ket, ya'ni
+    # Telegram cheklovi va chatning ko'milishi. Shuning uchun avval umumiy
+    # holat, keyin eng eskilaridan boshlab cheklangan soni yuboriladi.
+    pending.sort(key=lambda inv: inv.period)
+    total_debt = sum(Decimal(inv.amount) - Decimal(inv.paid_amount) for inv in pending)
+
+    if len(pending) > 1:
+        await message.answer(
+            f"🧾 To'lanmagan hisoblar: <b>{len(pending)}</b> ta\n"
+            f"📌 Jami qarz: <b>{_format_som(total_debt)}</b>",
+            parse_mode="HTML",
+        )
+
+    shown = pending[:MAX_INVOICE_MESSAGES]
+    for index, invoice in enumerate(shown):
         child = children_by_id.get(invoice.child_id)
         child_name = f"{child.first_name} {child.last_name}" if child else ""
         remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
@@ -208,6 +294,16 @@ async def handle_invoices_command(message: Message) -> None:
             reply_markup = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         await message.answer("\n".join(lines), reply_markup=reply_markup)
+        # Bitta chatga ketma-ket yuborishda Telegram sekundiga ~1 ta xabarni
+        # bemalol o'tkazadi; bu pauza 429 ga tegib ketmaslik uchun.
+        if index < len(shown) - 1:
+            await asyncio.sleep(INVOICE_MESSAGE_DELAY_SECONDS)
+
+    if len(pending) > len(shown):
+        await message.answer(
+            f"Yana {len(pending) - len(shown)} ta hisob bor. Hammasini ko'rish uchun "
+            "pastdagi \"Open\" tugmasi orqali ilovani oching."
+        )
 
 
 # "Bo'lib to'lash" bosilgandan keyin bot summani kutadi. Qaysi invoys uchun
@@ -218,11 +314,29 @@ PARTIAL_WAIT_KEY_PREFIX = "bot:partial_wait:"
 PARTIAL_WAIT_TTL_SECONDS = 15 * 60
 
 
+# Ajratuvchidan keyin 1-2 ta raqam kelib, keyin raqam kelmasa — bu o'nlik kasr
+# ("1.5", "1,5", "2.50"). Minglik ajratuvchisida esa har doim 3 ta raqam bo'ladi
+# ("1,000,000", "1.500.000"), shuning uchun ular bu naqshga tushmaydi.
+DECIMAL_PART = re.compile(r"[.,]\d{1,2}(?!\d)")
+
+
+def has_decimal_part(text: str | None) -> bool:
+    """Matnda o'nlik kasr bormi.
+
+    `parse_amount` raqam bo'lmagan hamma narsani olib tashlaydi, ya'ni "1.5 mln"
+    dan "15" qoladi — ota-ona 1 500 000 deb o'ylagan narsa 15 so'mga aylanadi.
+    Shuning uchun bunday matn jimgina noto'g'ri talqin qilinmaydi, balki
+    butun son so'raladi.
+    """
+    return bool(text and DECIMAL_PART.search(text))
+
+
 def parse_amount(text: str | None) -> Decimal | None:
     """Ota-ona yozgan matndan summani ajratadi.
 
     "1 000 000", "1,000,000", "1000000 so'm" — hammasi bir xil tushuniladi,
     chunki odamlar summani turlicha yozadi. Raqam topilmasa None qaytadi.
+    O'nlik kasrni chaqiruvchi `has_decimal_part` bilan oldindan tekshiradi.
     """
     digits = re.sub(r"[^\d]", "", text or "")
     if not digits:
@@ -275,11 +389,22 @@ async def handle_partial_payment_callback(callback: CallbackQuery) -> None:
         await callback.message.answer("Bu invoys bo'yicha qarz qolmagan.")
         return
 
-    await redis_client.set(
-        f"{PARTIAL_WAIT_KEY_PREFIX}{callback.message.chat.id}",
-        str(invoice.id),
-        ex=PARTIAL_WAIT_TTL_SECONDS,
-    )
+    # Qaysi invoys uchun summa kutilayotgani Redis'da saqlanadi. Uni yozib
+    # bo'lmasa, ota-onadan summa so'ramaymiz — aks holda u yozadi-yu, bot
+    # nimaga tegishli ekanini eslay olmay, javobsiz qoladi.
+    try:
+        await redis_client.set(
+            f"{PARTIAL_WAIT_KEY_PREFIX}{callback.message.chat.id}",
+            str(invoice.id),
+            ex=PARTIAL_WAIT_TTL_SECONDS,
+        )
+    except Exception:
+        logger.warning("Redis javob bermadi — bo'lib to'lash boshlanmadi (chat_id=%s)", callback.message.chat.id)
+        await callback.message.answer(
+            "Hozir bo'lib to'lashni boshlab bo'lmadi. Birozdan so'ng qayta urinib ko'ring "
+            "yoki \"💳 To'lash\" tugmasi orqali to'liq to'lang."
+        )
+        return
 
     child_name = f"{child.first_name} {child.last_name}" if child else ""
     await callback.message.answer(
@@ -292,18 +417,41 @@ async def handle_partial_payment_callback(callback: CallbackQuery) -> None:
     )
 
 
+async def _clear_partial_wait(key: str) -> None:
+    """Bo'lib to'lash kutuvini tozalaydi. Redis javob bermasa ham jarayon
+    to'xtamasligi kerak — kalit o'zi 15 daqiqada eskiradi."""
+    try:
+        await _clear_partial_wait(key)
+    except Exception:
+        logger.warning("Redis javob bermadi — bo'lib to'lash kutuvi tozalanmadi")
+
+
 async def handle_partial_amount(message: Message) -> None:
     """Ota-ona summani yozganda — o'sha summa uchun to'lov havolasini beradi.
 
     Bot summa kutmayotgan bo'lsa, xabar e'tiborsiz qoldiriladi.
     """
     key = f"{PARTIAL_WAIT_KEY_PREFIX}{message.chat.id}"
-    raw_invoice_id = await redis_client.get(key)
+    # Bu handler HAR BIR matn xabarida ishlaydi. Redis javob bermay qolsa,
+    # himoyasiz `get` butun erkin matnli suhbatni buzardi — har bir xabarga
+    # xato. Bo'lib to'lash imkoniyati vaqtincha yo'qolgani ma'qul.
+    try:
+        raw_invoice_id = await redis_client.get(key)
+    except Exception:
+        logger.warning("Redis javob bermadi — bo'lib to'lash kutuvi o'qilmadi (chat_id=%s)", message.chat.id)
+        return
     if raw_invoice_id is None:
         return
 
     user = await _require_linked_parent(message)
     if user is None:
+        return
+
+    if has_decimal_part(message.text):
+        await message.answer(
+            "Summani so'mda, butun son bilan yozing — vergul yoki nuqtasiz.\n"
+            "Masalan, 1,5 million uchun: 1500000"
+        )
         return
 
     amount = parse_amount(message.text)
@@ -314,14 +462,14 @@ async def handle_partial_amount(message: Message) -> None:
     async with async_session_maker() as db:
         invoice, _ = await load_parent_invoice(db, user, uuid.UUID(raw_invoice_id))
     if invoice is None:
-        await redis_client.delete(key)
+        await _clear_partial_wait(key)
         await message.answer("Bu invoys topilmadi.")
         return
 
     # Qoldiq oradan o'tgan vaqtda o'zgargan bo'lishi mumkin — qaytadan tekshiriladi.
     remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
     if invoice.status not in ("pending", "partially_paid") or remaining <= 0:
-        await redis_client.delete(key)
+        await _clear_partial_wait(key)
         await message.answer("Bu invoys bo'yicha qarz qolmagan.")
         return
 
@@ -335,7 +483,7 @@ async def handle_partial_amount(message: Message) -> None:
         )
         return
 
-    await redis_client.delete(key)
+    await _clear_partial_wait(key)
 
     await message.answer(
         f"💳 To'lov: <b>{_format_som(amount)}</b>\n"
@@ -355,8 +503,18 @@ async def handle_partial_amount(message: Message) -> None:
 
 
 async def handle_attendance_command(message: Message) -> None:
-    user = await _require_linked_parent(message)
+    """Davomat — rolga qarab turlicha.
+
+    Ota-onaga: o'z farzandlarining shu oygi davomati.
+    Tarbiyachiga: o'z guruhining bugungi holati — u kun davomida telefon
+    yonida bo'ladi, kompyuter oldida emas.
+    """
+    user = await _require_linked_user(message, Role.PARENT.value, Role.TEACHER.value)
     if user is None:
+        return
+
+    if user.role == Role.TEACHER.value:
+        await _send_teacher_attendance(message, user)
         return
 
     today = date.today()
@@ -394,21 +552,148 @@ async def handle_attendance_command(message: Message) -> None:
     await message.answer("\n".join(lines).strip(), parse_mode="HTML")
 
 
-async def handle_me_command(message: Message) -> None:
-    user = await _require_linked_parent(message)
+async def _send_teacher_attendance(message: Message, user) -> None:
+    """Tarbiyachining guruhi bo'yicha bugungi davomat."""
+    today = date.today()
+
+    async with async_session_maker() as db:
+        group = await get_group_for_teacher(db, tenant_id=user.tenant_id, teacher_id=user.id)
+        if group is None:
+            await message.answer("Sizga hali guruh biriktirilmagan. Bog'cha adminiga murojaat qiling.")
+            return
+
+        children = await list_children(db, tenant_id=user.tenant_id, group_id=group.id, is_active=True)
+        if not children:
+            await message.answer(f"«{group.name}» guruhida faol bola yo'q.")
+            return
+
+        records = await list_attendance(
+            db,
+            tenant_id=user.tenant_id,
+            child_ids=[c.id for c in children],
+            date_from=today,
+            date_to=today,
+        )
+
+    status_by_child = {r.child_id: r.status for r in records}
+    marked = [c for c in children if c.id in status_by_child]
+
+    lines = [
+        f"📋 <b>{html_escape(group.name)}</b> — {today.strftime('%d.%m.%Y')}",
+        f"Belgilangan: {len(marked)}/{len(children)}",
+        "",
+    ]
+    for child in children:
+        status = status_by_child.get(child.id)
+        label = ATTENDANCE_STATUS_LABELS.get(status, status) if status else "— belgilanmagan"
+        lines.append(f"{html_escape(child.first_name)} {html_escape(child.last_name)} — {label}")
+
+    if len(marked) < len(children):
+        lines.append("")
+        lines.append("Belgilash uchun pastdagi \"Open\" tugmasi orqali ilovani oching.")
+
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+
+async def handle_debtors_command(message: Message) -> None:
+    """Tarbiyachining guruhidagi qarzdorlar — kim bilan gaplashish kerakligi."""
+    user = await _require_linked_user(message, Role.TEACHER.value)
     if user is None:
         return
 
+    async with async_session_maker() as db:
+        group = await get_group_for_teacher(db, tenant_id=user.tenant_id, teacher_id=user.id)
+        if group is None:
+            await message.answer("Sizga hali guruh biriktirilmagan. Bog'cha adminiga murojaat qiling.")
+            return
+
+        children = await list_children(db, tenant_id=user.tenant_id, group_id=group.id, is_active=True)
+        if not children:
+            await message.answer(f"«{group.name}» guruhida faol bola yo'q.")
+            return
+
+        children_by_id = {c.id: c for c in children}
+        invoices = await list_invoices(db, tenant_id=user.tenant_id, child_ids=list(children_by_id))
+
+    debt_by_child: dict[uuid.UUID, Decimal] = {}
+    for invoice in invoices:
+        if invoice.status not in ("pending", "partially_paid"):
+            continue
+        remaining = Decimal(invoice.amount) - Decimal(invoice.paid_amount)
+        if remaining > 0:
+            debt_by_child[invoice.child_id] = debt_by_child.get(invoice.child_id, Decimal(0)) + remaining
+
+    if not debt_by_child:
+        await message.answer(f"✅ «{group.name}» guruhida qarzdorlik yo'q.")
+        return
+
+    # Eng katta qarzdan boshlab — tarbiyachi avval kim bilan gaplashishini ko'rsin.
+    ordered = sorted(debt_by_child.items(), key=lambda item: item[1], reverse=True)
+
+    lines = [
+        f"💰 <b>{html_escape(group.name)}</b> — qarzdorlar",
+        f"Jami: {_format_som(sum(debt_by_child.values()))} ({len(ordered)} ta bola)",
+        "",
+    ]
+    for child_id, debt in ordered:
+        child = children_by_id.get(child_id)
+        if child is None:
+            continue
+        name = html_escape(f"{child.first_name} {child.last_name}")
+        lines.append(f"{name} — {_format_som(debt)}")
+
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+
+PARENT_HELP = (
+    "🧾 <b>To'lov</b> (/tolov) — to'lanmagan hisoblaringiz va to'lash tugmalari.\n"
+    "Bir yo'la to'lash qiyin bo'lsa \"✂️ Bo'lib to'lash\" tugmasini bosing.\n\n"
+    "📋 <b>Davomat</b> (/davomat) — farzandingizning shu oygi davomati.\n\n"
+    "👤 <b>Men</b> (/men) — hisobingiz ma'lumotlari.\n\n"
+    "Pastdagi \"Open\" tugmasi to'liq ilovani ochadi."
+)
+
+TEACHER_HELP = (
+    "📋 <b>Davomat</b> (/davomat) — guruhingizning bugungi holati: kim belgilangan, kim yo'q.\n\n"
+    "💰 <b>Qarzdorlar</b> (/qarzdorlar) — guruhingizdagi to'lanmagan qarzlar, eng kattadan boshlab.\n\n"
+    "👤 <b>Men</b> (/men) — hisobingiz ma'lumotlari.\n\n"
+    "Davomat belgilash va to'lov qayd etish uchun pastdagi \"Open\" tugmasi orqali ilovani oching."
+)
+
+
+async def handle_help_command(message: Message) -> None:
+    user = await _require_linked_user(message)
+    if user is None:
+        return
+
+    body = PARENT_HELP if user.role == Role.PARENT.value else TEACHER_HELP
+    await message.answer(body, parse_mode="HTML", reply_markup=_keyboard_for(user.role))
+
+
+ROLE_LABELS = {
+    Role.PARENT.value: "ota-ona",
+    Role.TEACHER.value: "tarbiyachi",
+}
+
+
+async def handle_me_command(message: Message) -> None:
+    user = await _require_linked_user(message)
+    if user is None:
+        return
+
+    role_label = ROLE_LABELS.get(user.role, user.role)
     await message.answer(
         f"👤 {user.first_name} {user.last_name}\n"
         f"📱 +{user.phone}\n\n"
-        "Hisobingiz ota-ona sifatida ulangan."
+        f"Hisobingiz {role_label} sifatida ulangan."
     )
 
 
 # Chat-darajasidagi menyularni qayta sinxronlash faqat shu qiymat o'zgarganda
-# bajariladi. PARENT_COMMANDS ro'yxati yoki WebApp manzili o'zgarsa — raqamni oshiring.
-MENU_SYNC_VERSION = "1"
+# bajariladi. PARENT_COMMANDS/TEACHER_COMMANDS ro'yxati yoki WebApp manzili
+# o'zgarsa — raqamni oshiring.
+# 2 — /help qo'shildi va tarbiyachilar o'z buyruqlarini oldi.
+MENU_SYNC_VERSION = "2"
 MENU_SYNC_REDIS_KEY = f"bot:menu_sync:{MENU_SYNC_VERSION}"
 
 # Telegram'ning umumiy chegarasi ~30 so'rov/sekund. Startup sinxronizatsiyasi fon
@@ -431,18 +716,20 @@ async def _sync_chat_menus(bot: Bot) -> None:
 
     async with async_session_maker() as db:
         parent_chat_ids = await list_linked_parent_chat_ids(db)
+        teacher_chat_ids = await list_linked_chat_ids(db, roles=[Role.TEACHER.value])
         all_chat_ids = await list_linked_chat_ids(db, roles=[Role.PARENT.value, Role.TEACHER.value])
 
     web_app = MenuButtonWebApp(
         text="Open", web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app")
     )
 
-    for chat_id in parent_chat_ids:
-        try:
-            await bot.set_my_commands(PARENT_COMMANDS, scope=BotCommandScopeChat(chat_id=chat_id))
-        except Exception:
-            logger.exception("Ota-ona uchun buyruqlar menyusini o'rnatishda xatolik (chat_id=%s)", chat_id)
-        await asyncio.sleep(MENU_SYNC_DELAY_SECONDS)
+    for commands, chat_ids in ((PARENT_COMMANDS, parent_chat_ids), (TEACHER_COMMANDS, teacher_chat_ids)):
+        for chat_id in chat_ids:
+            try:
+                await bot.set_my_commands(commands, scope=BotCommandScopeChat(chat_id=chat_id))
+            except Exception:
+                logger.exception("Buyruqlar menyusini o'rnatishda xatolik (chat_id=%s)", chat_id)
+            await asyncio.sleep(MENU_SYNC_DELAY_SECONDS)
 
     for chat_id in all_chat_ids:
         try:
@@ -501,19 +788,66 @@ async def _run_daily_reminders_loop() -> None:
             logger.exception("Kunlik to'lov eslatmalarini yuborishda xatolik")
 
 
-async def main() -> None:
-    if not settings.telegram_bot_token:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN sozlanmagan")
+def _update_chat_id(event: ErrorEvent) -> int | None:
+    """Xato bergan yangilanish qaysi chatdan kelganini topadi."""
+    update = event.update
+    if update.message is not None:
+        return update.message.chat.id
+    if update.callback_query is not None and update.callback_query.message is not None:
+        return update.callback_query.message.chat.id
+    return None
 
-    bot = Bot(token=settings.telegram_bot_token)
+
+def _update_context(event: ErrorEvent) -> str:
+    """Ogohlantirishda ko'rinadigan qisqa tavsif: qaysi buyruq buzildi."""
+    update = event.update
+    if update.message is not None and update.message.text:
+        return update.message.text[:40]
+    if update.callback_query is not None and update.callback_query.data:
+        return f"callback: {update.callback_query.data[:40]}"
+    return "noma'lum yangilanish"
+
+
+async def handle_bot_error(event: ErrorEvent, bot: Bot) -> bool:
+    """Handlerdagi har qanday kutilmagan xatoni ushlaydi.
+
+    Bunisiz bot butunlay jim edi: handler xato bersa aiogram uni logga yozardi,
+    ota-ona esa hech qanday javob olmasdi va admin ham bilmasdi. Ya'ni buzilgan
+    buyruq haftalab shu holatda qolishi mumkin edi — xuddi zaxira va monitoring
+    13 kun jimgina o'lgani kabi.
+
+    Endi uch narsa bo'ladi: xato logga tushadi, adminga (cooldown bilan)
+    Telegram orqali ogohlantirish ketadi va foydalanuvchi javobsiz qolmaydi.
+    """
+    await alert_error(source="bot", context=_update_context(event), exc=event.exception)
+
+    chat_id = _update_chat_id(event)
+    if chat_id is not None:
+        try:
+            await bot.send_message(
+                chat_id,
+                "Kutilmagan xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring — "
+                "muammo saqlansa bog'chaga xabar bering.",
+            )
+        except Exception:
+            logger.exception("Xato haqidagi javobni yuborib bo'lmadi (chat_id=%s)", chat_id)
+
+    return True
+
+
+def build_dispatcher() -> Dispatcher:
+    """Handlerlarni ro'yxatga oladi. Ro'yxat tartibi muhim — pastga qarang."""
     dp = Dispatcher()
     dp.message.register(handle_start, CommandStart())
     dp.message.register(handle_contact, F.contact)
+    dp.message.register(handle_help_command, Command("help"))
     dp.message.register(handle_invoices_command, Command("tolov"))
     dp.message.register(handle_attendance_command, Command("davomat"))
+    dp.message.register(handle_debtors_command, Command("qarzdorlar"))
     dp.message.register(handle_me_command, Command("men"))
     dp.message.register(handle_invoices_command, F.text == BTN_INVOICES)
     dp.message.register(handle_attendance_command, F.text == BTN_ATTENDANCE)
+    dp.message.register(handle_debtors_command, F.text == BTN_DEBTORS)
     dp.message.register(handle_me_command, F.text == BTN_ME)
 
     dp.callback_query.register(
@@ -523,6 +857,91 @@ async def main() -> None:
     # bo'ladi, bu yerga faqat erkin matn yetib keladi. Bot summa kutmayotgan
     # bo'lsa, handler jimgina qaytadi.
     dp.message.register(handle_partial_amount, F.text)
+
+    dp.errors.register(handle_bot_error)
+    return dp
+
+
+# Telegram nginx orqali shu manzilga yangilanish yuboradi. Manzilning o'zi sir
+# emas — himoya `telegram_webhook_secret` sarlavhasida.
+WEBHOOK_PATH = "/tg/webhook"
+
+# Bot faqat shu ikkisini ishlatadi. Ro'yxatni cheklash Telegram'dan keladigan
+# keraksiz yangilanishlarni (chat a'zolari o'zgarishi, tahrirlangan xabarlar)
+# umuman kesib tashlaydi.
+ALLOWED_UPDATES = ["message", "callback_query"]
+
+
+async def _run_polling(bot: Bot, dp: Dispatcher) -> None:
+    # Ilgari webhook o'rnatilgan bo'lsa, polling 409 bilan qulaydi. Shuning
+    # uchun rejimni orqaga qaytarish har doim ishlashi kerak.
+    await bot.delete_webhook(drop_pending_updates=False)
+    logger.info("%s Telegram bot ishga tushdi (polling)", settings.brand_name)
+    await dp.start_polling(bot, allowed_updates=ALLOWED_UPDATES)
+
+
+def build_webhook_app(bot: Bot, dp: Dispatcher, *, secret: str):
+    """Telegram yangilanishlarini qabul qiladigan aiohttp ilovasini quradi.
+
+    Ishga tushirishdan ajratilgan — shunda uni test ichida ham ko'tarib,
+    maxfiy sarlavha tekshiruvini haqiqiy so'rov bilan sinash mumkin.
+    """
+    from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
+    from aiohttp import web
+
+    app = web.Application()
+
+    async def healthz(_: web.Request) -> web.Response:
+        """Monitoring uchun. Ilgari bot ishlayotganini faqat konteyner holati
+        bilan bilish mumkin edi — jarayon tirik, lekin yangilanishlarni qabul
+        qilmayotgan holatni hech kim ko'rmasdi."""
+        return web.json_response({"status": "ok", "mode": "webhook"})
+
+    app.router.add_get("/healthz", healthz)
+
+    # secret_token — Telegram har so'rovda qaytaradigan parol. Mos kelmasa
+    # SimpleRequestHandler so'rovni 401 bilan rad etadi, ya'ni manzilni bilgan
+    # begona odam botga soxta yangilanish yubora olmaydi.
+    SimpleRequestHandler(dispatcher=dp, bot=bot, secret_token=secret).register(
+        app, path=WEBHOOK_PATH
+    )
+    setup_application(app, dp, bot=bot)
+    return app
+
+
+async def _run_webhook(bot: Bot, dp: Dispatcher) -> None:
+    from aiohttp import web
+
+    app = build_webhook_app(bot, dp, secret=settings.telegram_webhook_secret)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=settings.telegram_webhook_port)
+    await site.start()
+
+    # Manzil Telegram'ga server tinglay boshlaganidan KEYIN beriladi. Aks holda
+    # oradagi bir necha yuz millisekundda kelgan yangilanish "connection
+    # refused" bo'lib, Telegram uni qayta yuborishga urinib yurardi.
+    url = f"{settings.frontend_base_url.rstrip('/')}{WEBHOOK_PATH}"
+    await bot.set_webhook(
+        url=url,
+        secret_token=settings.telegram_webhook_secret,
+        allowed_updates=ALLOWED_UPDATES,
+        drop_pending_updates=False,
+    )
+
+    logger.info("%s Telegram bot ishga tushdi (webhook: %s)", settings.brand_name, url)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+
+
+async def main() -> None:
+    if not settings.telegram_bot_token:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN sozlanmagan")
+
+    bot = Bot(token=settings.telegram_bot_token)
+    dp = build_dispatcher()
 
     try:
         await bot.set_chat_menu_button(
@@ -541,12 +960,15 @@ async def main() -> None:
         asyncio.create_task(_run_daily_reminders_loop()),
     }
 
-    logger.info("%s Telegram bot ishga tushdi (polling)", settings.brand_name)
     try:
-        await dp.start_polling(bot)
+        if settings.telegram_webhook_secret:
+            await _run_webhook(bot, dp)
+        else:
+            await _run_polling(bot, dp)
     finally:
         for task in background_tasks:
             task.cancel()
+        await bot.session.close()
 
 
 if __name__ == "__main__":

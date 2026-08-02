@@ -69,6 +69,8 @@ ask "Sizning Telegram chat ID (xatolar shu yerga keladi)" ALERT_CHAT
 JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 PG_PASSWORD=$(openssl rand -base64 24 | tr -d '\n/+=')
 BACKUP_PASS=$(openssl rand -base64 32 | tr -d '\n')
+# Telegram webhook uchun. Faqat A-Z a-z 0-9 _ - ruxsat etiladi, shuning uchun hex.
+WEBHOOK_SECRET=$(openssl rand -hex 32)
 ADMIN_PASSWORD=$(openssl rand -base64 12 | tr -d '\n/+=')
 
 OUT_DIR="${PROJECT_DIR}/deploy/customers/${SLUG}"
@@ -91,6 +93,7 @@ CORS_ORIGINS=https://${DOMAIN}
 
 TELEGRAM_BOT_TOKEN=${BOT_TOKEN}
 TELEGRAM_BOT_USERNAME=${BOT_USERNAME}
+TELEGRAM_WEBHOOK_SECRET=${WEBHOOK_SECRET}
 
 PAYME_MERCHANT_ID=${PAYME_ID}
 PAYME_KEY=${PAYME_KEY}
@@ -133,6 +136,14 @@ server {
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 60s;
+    }
+
+    # Telegram webhook. Manzil sir emas — himoya botga o'tadigan
+    # X-Telegram-Bot-Api-Secret-Token sarlavhasida, uni bot tekshiradi.
+    location /tg/webhook {
+        proxy_pass http://127.0.0.1:8081/tg/webhook;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Telegram-Bot-Api-Secret-Token \$http_x_telegram_bot_api_secret_token;
     }
 }
 EOF
