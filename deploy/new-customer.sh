@@ -90,6 +90,9 @@ JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=1
 
+# Backend nginx ortida /api/ da turadi — Swagger manzillari shunga qarab quriladi
+ROOT_PATH=/api
+
 FRONTEND_BASE_URL=https://${DOMAIN}
 CORS_ORIGINS=https://${DOMAIN}
 

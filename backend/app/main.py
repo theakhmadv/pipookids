@@ -42,6 +42,9 @@ app = FastAPI(
     description=api_description(),
     version=API_VERSION,
     openapi_tags=OPENAPI_TAGS,
+    # Marshrutlashga ta'sir qilmaydi — faqat Swagger yasaydigan manzillarga
+    # prefiks qo'shadi (sxema fayli va "Try it out" so'rovlari).
+    root_path=settings.root_path,
     lifespan=lifespan,
 )
 
