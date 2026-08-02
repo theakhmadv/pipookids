@@ -10,7 +10,10 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # v4 Node.js 20 ni talab qiladi — u eskirgan va GitHub uni majburan
+      # Node 24 da ishlatib, har yurishda ogohlantirish yozadi. v5 Node 24 ga
+      # mo'ljallangan.
+      - uses: actions/checkout@v5
 
       - name: Create backend .env for CI
         run: |
