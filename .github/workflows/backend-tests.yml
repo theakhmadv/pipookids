@@ -1,4 +1,4 @@
-name: Backend tests
+name: Tests
 
 on:
   push:
@@ -7,6 +7,34 @@ on:
     branches: [main]
 
 jobs:
+  # Frontend backenddan mustaqil ishlaydi va sekundlar ichida tugaydi —
+  # shuning uchun alohida ish sifatida, parallel bajariladi.
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Paketlarni o'rnatish
+        run: npm ci
+
+      - name: Turlarni tekshirish
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Testlar
+        run: npm test
+
   pytest:
     runs-on: ubuntu-latest
     steps:

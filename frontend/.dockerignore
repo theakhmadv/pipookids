@@ -13,3 +13,10 @@ npm-debug.log*
 .DS_Store
 .vercel
 coverage/
+
+# Testlar production image'da kerak emas. `output: "standalone"` ularni
+# baribir yig'maydi, lekin build kontekstiga uzatilishi ham ortiqcha.
+*.test.ts
+*.test.tsx
+vitest.config.mts
+vitest.setup.ts
