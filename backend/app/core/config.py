@@ -12,6 +12,14 @@ class Settings(BaseSettings):
     # muhit xavfsiz tomonga og'ishi kerak, aksincha emas.
     environment: str = "production"
 
+    # Backend nginx ortida `/api/` da turadi va nginx prefiksni kesib tashlaydi,
+    # ya'ni ilova `/auth/login` ni ko'radi. Lekin brauzer uchun manzil
+    # `/api/auth/login`. Shu farqni bilmasa, Swagger sahifasi o'z sxemasini
+    # `/openapi.json` dan qidiradi va topa olmaydi — u yerda frontend turadi.
+    # Lokal ishga tushirishda backend to'g'ridan-to'g'ri ochiladi, shuning uchun
+    # standart qiymat bo'sh.
+    root_path: str = ""
+
     database_url: str = "postgresql+asyncpg://pipookids:pipookids@localhost:5432/pipookids"
     redis_url: str = "redis://localhost:6379/0"
 
