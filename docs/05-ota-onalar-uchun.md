@@ -6,6 +6,11 @@ Tizim ota-ona tomondan qanday ishlaydi: ulanishdan to'lovgacha.
 > Bog'cha admini uchun alohida qo'llanma bor:
 > [04-foydalanuvchi-qollanmasi.md](04-foydalanuvchi-qollanmasi.md)
 
+> **Naqd to'lov ataylab tilga olinmagan** — bu hujjat ota-onani onlayn to'lovga
+> yo'naltiradi va muqobil variant taklif qilmaydi. Naqd keltirilgan to'lovni
+> avvalgidek tizimga qayd etaverasiz; tartibi admin qo'llanmasining
+> "To'lovlar" bo'limida.
+
 ---
 
 ## Mundarija
@@ -15,11 +20,10 @@ Tizim ota-ona tomondan qanday ishlaydi: ulanishdan to'lovgacha.
 3. [To'lovni ko'rish](#3-tolovni-korish)
 4. [To'lash](#4-tolash)
 5. [Bo'lib to'lash](#5-bolib-tolash)
-6. [Naqd to'lov](#6-naqd-tolov)
-7. [Eslatmalar](#7-eslatmalar)
-8. [Davomat](#8-davomat)
-9. [Ilova](#9-ilova)
-10. [Tez-tez so'raladigan savollar](#10-tez-tez-soraladigan-savollar)
+6. [Eslatmalar](#6-eslatmalar)
+7. [Davomat](#7-davomat)
+8. [Ilova](#8-ilova)
+9. [Tez-tez so'raladigan savollar](#9-tez-tez-soraladigan-savollar)
 
 ---
 
@@ -104,7 +108,7 @@ Qarzingiz bo'lmasa: **"✅ Barcha to'lovlar amalga oshirilgan, qarzdorlik yo'q."
 |---|---|
 | To'lanmagan | Hali hech narsa to'lanmagan |
 | Qisman to'langan | Bir qismi to'langan, qoldiq bor |
-| Tasdiqlanishi kutilmoqda | Naqd to'lovingiz qayd etilgan, bog'cha admini tasdiqlashi kerak |
+| Tasdiqlanishi kutilmoqda | Bog'cha to'lovingizni kiritgan, tasdiqlanishini kutmoqda |
 
 ---
 
@@ -197,20 +201,7 @@ Necha marta bo'lib to'lashingiz cheklanmagan.
 
 ---
 
-## 6. Naqd to'lov
-
-Naqd yoki bank orqali to'lasangiz, buni **bog'cha xodimi tizimga qayd etadi**.
-
-Tarbiyachi qayd etsa, hisob **"Tasdiqlanishi kutilmoqda"** holatiga o'tadi —
-bog'cha admini tekshirib tasdiqlaydi. Tasdiqlangach sizga odatdagi
-**"✅ To'lov qabul qilindi"** xabari keladi.
-
-> Shu payt onlayn to'lash tugmalari vaqtincha ishlamaydi. Bu ataylab qilingan:
-> bitta qarz ikki marta to'lanib qolmasligi uchun.
-
----
-
-## 7. Eslatmalar
+## 6. Eslatmalar
 
 Qarzingiz bo'lsa har kuni **soat 10:00** da eslatma keladi:
 
@@ -232,7 +223,7 @@ Qarz yopilishi bilan eslatmalar to'xtaydi.
 
 ---
 
-## 8. Davomat
+## 7. Davomat
 
 Botda **📋 Davomat** tugmasini bosing (yoki `/davomat`).
 
@@ -257,7 +248,7 @@ Ikkita farzandingiz bo'lsa, ikkalasi ham alohida ko'rsatiladi.
 
 ---
 
-## 9. Ilova
+## 8. Ilova
 
 Bot menyusidagi **"Open"** tugmasi ilovani ochadi. U yerda to'lovlar tarixi va
 davomat batafsilroq ko'rinadi.
@@ -267,15 +258,15 @@ kodi botga keladi**. Parol esdan chiqmaydi, chunki parol umuman yo'q.
 
 ---
 
-## 10. Tez-tez so'raladigan savollar
+## 9. Tez-tez so'raladigan savollar
 
 **Hech qanday xabar kelmayapti.**
 Botga ulanmagansiz. `/start` bosib telefon raqamingizni tugma orqali yuboring.
 Yordam bermasa, bog'cha sizni to'g'ri raqam bilan kiritganini tekshiring.
 
 **To'lov tugmasi ko'rinmayapti.**
-Hisob allaqachon to'langan, bekor qilingan yoki naqd to'lovingiz tasdiqlanishini
-kutmoqda. **🧾 To'lov** ni bosib joriy holatni ko'ring.
+Hisob allaqachon to'langan, bekor qilingan yoki tasdiqlanishini kutmoqda.
+**🧾 To'lov** ni bosib joriy holatni ko'ring.
 
 **To'ladim, lekin hisob hali "To'lanmagan" turibdi.**
 Bir necha daqiqa kuting va **🧾 To'lov** ni qayta bosing. O'zgarmasa —

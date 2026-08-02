@@ -33,6 +33,11 @@ ulanmaganlar ko'rinib turadi.
 Yuborishdan oldin **ikki joyni** almashtiring:
 `@BOT_NOMI` va `BOG'CHA NOMI`.
 
+> **Naqd to'lov ataylab tilga olinmagan.** Maqsad — ota-onalarni onlayn to'lovga
+> o'tkazish, shuning uchun e'londa muqobil variant taklif qilinmaydi. Naqd
+> keltirgan ota-onaning to'lovini avvalgidek tizimga qayd etaverasiz — bu
+> imkoniyat yo'qolgani yo'q, shunchaki reklama qilinmaydi.
+
 ```text
 Assalomu alaykum, hurmatli ota-onalar!
 
@@ -67,9 +72,6 @@ Iltimos, bugunoq ulanib qo'ying — bir daqiqalik ish.
 
 "Bu raqam bog'cha tizimida topilmadi" degan javob kelsa, bizga ayting —
 raqamingizni tekshirib, to'g'irlaymiz.
-
-Naqd to'lov ham avvalgidek qabul qilinadi. Uni biz tizimga kiritamiz va
-sizga tasdiq xabari keladi.
 
 Savollaringiz bo'lsa bemalol murojaat qiling.
 
