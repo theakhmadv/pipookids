@@ -27,7 +27,15 @@ import { useEffect } from "react";
 export function useAutoReload(reload: () => Promise<void>): void {
   useEffect(() => {
     async function run() {
-      await reload();
+      try {
+        await reload();
+      } catch (err) {
+        // Sahifalarning `reload` funksiyalari xatoni o'zi ushlab, ekranga
+        // chiqaradi. Lekin umumiy hook shunga tayanmasligi kerak: biri
+        // unutilsa, ushlanmagan promise rad etilishi paydo bo'lardi — u
+        // konsolda ko'rinadi-yu, hech qayerda qayd etilmaydi.
+        console.error("Ma'lumotni yuklashda ushlanmagan xatolik", err);
+      }
     }
     run();
   }, [reload]);
