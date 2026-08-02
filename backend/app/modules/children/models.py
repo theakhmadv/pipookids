@@ -19,7 +19,7 @@ class Group(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     age_range: Mapped[str | None] = mapped_column(String(50), nullable=True)
     teacher_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True
     )
 
 
@@ -41,7 +41,7 @@ class Child(Base):
         UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True
     )
     group_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("groups.id"), nullable=True
+        UUID(as_uuid=True), ForeignKey("groups.id"), nullable=True, index=True
     )
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -59,7 +59,9 @@ class ParentChild(Base):
     parent_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), primary_key=True
     )
+    # Birlamchi kalit (parent_id, child_id) — faqat child_id bo'yicha
+    # qidiruv ("shu bolaning ota-onalari kim") undan foydalana olmaydi.
     child_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("children.id"), primary_key=True
+        UUID(as_uuid=True), ForeignKey("children.id"), primary_key=True, index=True
     )
     relation: Mapped[str | None] = mapped_column(String(10), nullable=True)

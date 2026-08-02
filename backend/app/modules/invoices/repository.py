@@ -69,7 +69,11 @@ async def list_invoices(
         query = query.where(Invoice.child_id.in_(child_ids))
     if period is not None:
         query = query.where(Invoice.period == period)
-    query = query.order_by(Invoice.period.desc()).offset(offset)
+    # Ikkinchi ustun tasodifiy emas: faqat `period` bo'yicha saralashda bir xil
+    # davrdagi invoyslar tartibi Postgres ixtiyorida qoladi va sahifadan
+    # sahifaga o'zgarishi mumkin — natijada bir qator ikki marta chiqib,
+    # boshqasi umuman tushib qolishi mumkin.
+    query = query.order_by(Invoice.period.desc(), Invoice.id).offset(offset)
     if limit is not None:
         query = query.limit(limit)
     result = await db.execute(query)

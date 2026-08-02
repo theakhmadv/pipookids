@@ -1,3 +1,15 @@
+# Har bir xizmatga bir xil log cheklovi qo'yiladi. Docker'ning standart
+# `json-file` drayveri loglarni CHEKSIZ o'stiradi — ular o'zi tozalanmaydi va
+# oxir-oqibat diskni to'ldiradi. Bot webhook rejimida har bir Telegram
+# yangilanishi uchun bitta access-log qatori yozadi, ya'ni bu jimgina o'sish
+# endi tezroq. Cheklov compose faylida: shunda har bir yangi bog'cha serveri
+# uni o'zi bilan birga oladi va `daemon.json` ni qo'lda sozlash shart emas.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -8,10 +20,19 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
+    logging: *default-logging
 
   redis:
     image: redis:7-alpine
+    # Volum ataylab nomlangan. Ilgari u anonim edi — ya'ni tasodifiy nom bilan
+    # yaratilar va konteynerni qayta yaratishda yo'qolib ketishi mumkin edi.
+    # Redis'da chiqish qilingan sessiyalar ro'yxati (`auth:revoked_before:`)
+    # yotadi: u yo'qolsa, "Chiqish" bosilgan sessiyalar refresh token muddati
+    # tugagunicha qayta ishlay boshlaydi.
+    volumes:
+      - redis_data:/data
     restart: unless-stopped
+    logging: *default-logging
 
   backend:
     build: ./backend
@@ -24,6 +45,7 @@ services:
       - postgres
       - redis
     restart: unless-stopped
+    logging: *default-logging
 
   bot:
     build: ./backend
@@ -40,6 +62,7 @@ services:
       - postgres
       - redis
     restart: unless-stopped
+    logging: *default-logging
 
   frontend:
     build:
@@ -52,6 +75,8 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+    logging: *default-logging
 
 volumes:
   postgres_data:
+  redis_data:

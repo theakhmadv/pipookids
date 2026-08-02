@@ -400,3 +400,32 @@ async def test_record_manual_payment_fails_when_invoice_not_pending(db, tenant, 
             paid_date=None,
             background_tasks=background_tasks,
         )
+
+
+async def test_pagination_does_not_drop_or_repeat_rows(db, tenant, child):
+    """Bir davrda bir nechta invoys bo'lganda sahifalash barqaror bo'lishi kerak.
+
+    Faqat `period` bo'yicha saralashda bir xil davrdagi qatorlar tartibi
+    Postgres ixtiyorida qoladi — sahifalar orasida bir qator ikki marta chiqib,
+    boshqasi tushib qolishi mumkin edi.
+    """
+    from app.modules.invoices.repository import create_invoice, list_invoices
+
+    for index in range(10):
+        await create_invoice(
+            db,
+            tenant_id=tenant.id,
+            child_id=child.id,
+            period="2026-08",  # hammasi BIR XIL davrda
+            amount=amount("100000"),
+            comment=f"#{index}",
+        )
+    await db.commit()
+
+    seen: list = []
+    for offset in range(0, 10, 3):
+        page = await list_invoices(db, tenant_id=tenant.id, limit=3, offset=offset)
+        seen.extend(inv.id for inv in page)
+
+    assert len(seen) == 10
+    assert len(set(seen)) == 10, "sahifalar orasida qator takrorlangan yoki tushib qolgan"
