@@ -383,6 +383,64 @@ ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
 
 ---
 
+### Zaxirani sinab ko'rish — yiliga bir marta
+
+Sinalmagan zaxira — zaxira emas, taxmin. Bu tartib **2026-08-02 da bajarilgan
+va ishlagan**; keyingi safar shu qadamlarni takrorlang.
+
+Sinov jonli bazaga tegmaydi: zaxira alohida `restore_test` bazasiga tiklanadi.
+
+```bash
+# 1. Eng oxirgi zaxirani olish
+scp -i ~/.ssh/pipookids_hetzner \
+  root@<IP>:"$(ssh -i ~/.ssh/pipookids_hetzner root@<IP> 'ls -t /opt/pipookids/backups/pipookids_*.sql.gz | head -1')" \
+  /tmp/zaxira.sql.gz
+
+gzip -t /tmp/zaxira.sql.gz          # fayl butunmi
+
+# 2. Alohida bazaga tiklash
+docker compose up -d postgres
+docker compose exec -T postgres psql -U pipookids -d postgres \
+  -c "DROP DATABASE IF EXISTS restore_test;" -c "CREATE DATABASE restore_test;"
+gunzip -c /tmp/zaxira.sql.gz | \
+  docker compose exec -T postgres psql -U pipookids -d restore_test -v ON_ERROR_STOP=1
+
+# 3. Migratsiyalarni yakunlash (zaxira eski versiyada bo'lishi mumkin)
+docker compose run --rm \
+  -e DATABASE_URL="postgresql+asyncpg://pipookids:pipookids@postgres:5432/restore_test" \
+  --entrypoint sh backend -c "alembic upgrade head"
+
+# 4. Qatorlar sonini production bilan solishtirish
+docker compose exec -T postgres psql -U pipookids -d restore_test -tAc \
+  "SELECT 'bolalar=' || (SELECT count(*) FROM children)
+       || ' xodimlar=' || (SELECT count(*) FROM users)
+       || ' invoyslar=' || (SELECT count(*) FROM invoices);"
+
+# 5. TOZALASH — zaxirada bolalarning PINFIL'i va ota-onalarning pasport
+#    ma'lumotlari bor, kompyuterda qoldirmang
+docker compose exec -T postgres psql -U pipookids -d postgres -c "DROP DATABASE restore_test;"
+rm -f /tmp/zaxira.sql.gz
+```
+
+**Shifrlangan nusxani ham sinang** — Telegramdagi zaxira aynan shu ko'rinishda:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> '
+PASS=$(grep "^BACKUP_PASSPHRASE=" /opt/pipookids/.env | cut -d= -f2-)
+SRC=$(ls -t /opt/pipookids/backups/pipookids_*.sql.gz | head -1)
+gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASS" -o /tmp/t.gpg "$SRC"
+gpg --decrypt --batch --passphrase "$PASS" /tmp/t.gpg > /tmp/t.gz 2>/dev/null
+cmp -s "$SRC" /tmp/t.gz && echo "OK: ochildi va asl nusxa bilan bir xil" || echo "XATO"
+rm -f /tmp/t.gpg /tmp/t.gz'
+```
+
+> ⚠️ `BACKUP_PASSPHRASE` **serverning o'zida** turibdi. Server yo'qolsa,
+> Telegramdagi shifrlangan zaxiralarni ochadigan kalit ham yo'qoladi — ya'ni
+> off-site nusxa aynan kerak bo'lgan holatda ishlamaydi. Parolning nusxasi
+> parol menejeringizda bo'lishi shart.
+
+---
+
 ### Zaxira olinyaptimi? — eng muhim tekshiruv
 
 Bu bir marta jimgina buzilgan: `deploy/backup.sh` va `deploy/monitor.sh` git'da
