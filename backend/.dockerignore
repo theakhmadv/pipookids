@@ -1,0 +1,16 @@
+# Build kontekstiga tushmasligi kerak bo'lgan fayllar. Bularsiz `docker build`
+# har safar keraksiz kataloglarni demonga uzatadi va .env image ichiga tushib
+# qolishi mumkin.
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.DS_Store

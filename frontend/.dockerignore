@@ -1,0 +1,15 @@
+# Build kontekstiga tushmasligi kerak bo'lgan fayllar. node_modules va .next
+# bularsiz har build'da Docker demoniga uzatilardi (yuzlab MB) va keyin
+# baribir qayta quriladi.
+node_modules/
+.next/
+out/
+build/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+npm-debug.log*
+.DS_Store
+.vercel
+coverage/
