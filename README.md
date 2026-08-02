@@ -15,6 +15,8 @@ bilan ishlaydi. Ota-onalarning puli to'g'ridan-to'g'ri o'sha bog'chaga tushadi.
 | [Xizmat ko'rsatish](docs/02-xizmat-korsatish.md) | Sizga — nimadir buzilganda |
 | [Arxitektura](docs/03-arxitektura.md) | Sizga yoki dasturchiga |
 | [Foydalanuvchi qo'llanmasi](docs/04-foydalanuvchi-qollanmasi.md) | **Mijozga bering** — bog'cha admini uchun |
+| [Ota-onalar uchun](docs/05-ota-onalar-uchun.md) | **Ota-onalarga bering** — ulanish va to'lov |
+| [Ota-onalarga e'lon](docs/06-ota-onalarga-elon.md) | Mijozga — nusxa olib yuboriladigan tayyor matn |
 
 ---
 
