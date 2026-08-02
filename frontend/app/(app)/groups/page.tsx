@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
@@ -18,6 +18,7 @@ import {
   listUsers,
   updateGroup,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 type SortKey = "name" | "age" | "children" | "teacher";
 
@@ -60,9 +61,7 @@ export default function GroupsPage() {
     }
   }, [token]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   const sorted = useSorted(groups, sort, (g, key) => {
     if (key === "name") return g.name;

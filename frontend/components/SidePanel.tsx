@@ -17,13 +17,17 @@ export function SidePanel({
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(false);
 
+  // Holat effektda emas, render paytida moslanadi — sabab Modal.tsx da
+  // tushuntirilgan (effektdagi setState ortiqcha render zanjirini beradi).
+  if (open && !rendered) setRendered(true);
+  if (!open && visible) setVisible(false);
+
   useEffect(() => {
     if (open) {
-      setRendered(true);
+      // Bir kadr kutiladi, aks holda sirg'alib chiqish animatsiyasi ko'rinmaydi.
       const id = requestAnimationFrame(() => setVisible(true));
       return () => cancelAnimationFrame(id);
     }
-    setVisible(false);
     const timeout = setTimeout(() => setRendered(false), 250);
     return () => clearTimeout(timeout);
   }, [open]);

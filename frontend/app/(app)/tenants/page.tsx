@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -23,6 +23,7 @@ import {
   updateTenantAdmin,
   updateTenantStatus,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 type Tab = "all" | "active" | "inactive";
 type PanelMode = "view" | "edit-tenant" | "edit-admin";
@@ -100,9 +101,7 @@ export default function TenantsPage() {
     }
   }, [token]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   const counts = useMemo(
     () => ({

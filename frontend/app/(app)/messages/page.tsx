@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { PhoneInput } from "@/components/PhoneInput";
 import {
@@ -11,6 +11,7 @@ import {
   listGroups,
   listMessages,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 const SCOPE_LABELS: Record<string, string> = {
   tenant: "Umumiy e'lon",
@@ -63,9 +64,7 @@ export default function MessagesPage() {
     }
   }, [token, canSend]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   async function loadMoreMessages() {
     if (!token) return;
@@ -81,9 +80,10 @@ export default function MessagesPage() {
     }
   }
 
-  useEffect(() => {
-    if (ownGroup && !groupId) setGroupId(ownGroup.id);
-  }, [ownGroup, groupId]);
+  // Tarbiyachiga o'z guruhi avtomatik tanlanadi. Ilgari bu effektda edi: sahifa
+  // avval "guruh tanlanmagan" holatida chizilib, keyin effekt ishlagach qayta
+  // chizilardi. Render paytida to'g'irlansa, oraliq holat umuman ko'rinmaydi.
+  if (ownGroup && !groupId) setGroupId(ownGroup.id);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
