@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { Modal } from "@/components/Modal";
 import {
@@ -15,6 +15,7 @@ import {
   listGroups,
   markAttendance,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 const WEEKDAY_LABELS = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
 const MONTH_LABELS = [
@@ -84,12 +85,16 @@ export default function AttendancePage() {
     return Array.from({ length: days }, (_, i) => new Date(monthStart.getFullYear(), monthStart.getMonth(), i + 1));
   }, [monthStart]);
 
-  useEffect(() => {
-    if (isTeacher && user && groups.length > 0 && !groupId) {
-      const own = groups.find((g) => g.teacher_id === user.id);
-      if (own) setGroupId(own.id);
-    }
-  }, [isTeacher, user, groups, groupId]);
+  const ownGroup = useMemo(
+    () => (isTeacher && user ? groups.find((g) => g.teacher_id === user.id) : undefined),
+    [isTeacher, user, groups]
+  );
+
+  // Tarbiyachiga o'z guruhi avtomatik tanlanadi. Ilgari bu effektda edi va
+  // ortiqcha bir yuklashga sabab bo'lardi: effekt guruhni tanlagach `reload`
+  // bog'liqliklari o'zgarib, ma'lumot ikkinchi marta so'ralardi. Render paytida
+  // to'g'irlansa, so'rov darhol to'g'ri guruh bilan ketadi.
+  if (ownGroup && !groupId) setGroupId(ownGroup.id);
 
   function shiftMonth(delta: number) {
     setPeriod((prev) => {
@@ -119,9 +124,7 @@ export default function AttendancePage() {
     }
   }, [token, isAdmin, groupId, viewDates, period]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   const statusMap = useMemo(() => {
     const map = new Map<string, string>();

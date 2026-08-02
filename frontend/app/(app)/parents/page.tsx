@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -31,6 +31,7 @@ import {
   listUsers,
   updateUser,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 type Tab = "all" | "active" | "inactive";
 type SortKey = "name" | "phone" | "pinfl" | "group" | "status";
@@ -106,9 +107,7 @@ export default function ParentsPage() {
     }
   }, [token]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   const counts = useMemo(
     () => ({

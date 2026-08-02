@@ -100,13 +100,17 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
   const [mobileRendered, setMobileRendered] = useState(false);
   const [mobileVisible, setMobileVisible] = useState(false);
 
+  // Holat effektda emas, render paytida moslanadi — sabab Modal.tsx da
+  // tushuntirilgan (effektdagi setState ortiqcha render zanjirini beradi).
+  if (mobileOpen && !mobileRendered) setMobileRendered(true);
+  if (!mobileOpen && mobileVisible) setMobileVisible(false);
+
   useEffect(() => {
     if (mobileOpen) {
-      setMobileRendered(true);
+      // Bir kadr kutiladi, aks holda menyu animatsiyasiz "sakrab" chiqadi.
       const id = requestAnimationFrame(() => setMobileVisible(true));
       return () => cancelAnimationFrame(id);
     }
-    setMobileVisible(false);
     const timeout = setTimeout(() => setMobileRendered(false), 250);
     return () => clearTimeout(timeout);
   }, [mobileOpen]);

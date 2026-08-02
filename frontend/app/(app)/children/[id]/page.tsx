@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -18,6 +18,7 @@ import {
   updateChild,
 } from "@/lib/api";
 import { formatCertificate, normalizeCertificate } from "@/lib/format";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Kutilmoqda",
@@ -62,9 +63,7 @@ export default function ChildDetailPage() {
     }
   }, [token, id, isAdmin]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   function startEdit() {
     if (!child) return;

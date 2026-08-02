@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { Modal } from "@/components/Modal";
 import { RowActionsMenu, type RowAction } from "@/components/RowActionsMenu";
@@ -24,6 +24,7 @@ import {
   recordManualPayment,
   updateInvoiceAmount,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 // Kartalar invoyslarni emas, pulni guruhlaydi: "Kutilmoqda" — yig'ilishi kerak
 // bo'lgan qarz, "To'langan" — haqiqatda tushgan pul. Qisman to'langan invoys
@@ -196,9 +197,7 @@ export default function InvoicesPage() {
     }
   }, [token, isAdmin, period]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   const childMap = useMemo(() => {
     const map = new Map<string, ChildOut>();

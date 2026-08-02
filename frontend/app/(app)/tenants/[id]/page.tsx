@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
@@ -18,6 +18,7 @@ import {
   updateTenantAdmin,
   updateTenantStatus,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 const PLAN_LABELS: Record<string, string> = {
   trial: "Sinov",
@@ -70,9 +71,7 @@ export default function TenantDetailPage() {
     }
   }, [token, id]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   async function handleCreateAdmin(e: React.FormEvent) {
     e.preventDefault();

@@ -14,13 +14,21 @@ export function Modal({
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(false);
 
+  // Bu ikki qator ilgari effekt ichida edi. Effektdan chaqirilgan setState
+  // ortiqcha render zanjirini keltirib chiqaradi: React bir marta render
+  // qiladi, effekt ishlaydi, holat o'zgaradi va yana render qilinadi. React
+  // o'z komponentining holatini render paytida to'g'irlashni aynan shu holat
+  // uchun qo'llab-quvvatlaydi — zanjir bitta renderga qisqaradi.
+  if (open && !rendered) setRendered(true);
+  if (!open && visible) setVisible(false);
+
   useEffect(() => {
     if (open) {
-      setRendered(true);
+      // Bir kadr kutiladi: element avval "yopiq" holatda DOMga tushishi kerak,
+      // aks holda ochilish animatsiyasi umuman ko'rinmaydi.
       const id = requestAnimationFrame(() => setVisible(true));
       return () => cancelAnimationFrame(id);
     }
-    setVisible(false);
     const timeout = setTimeout(() => setRendered(false), 200);
     return () => clearTimeout(timeout);
   }, [open]);

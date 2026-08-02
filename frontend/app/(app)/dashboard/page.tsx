@@ -13,6 +13,7 @@ import {
   getPlatformSummary,
   getTelegramBotUsername,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 const pickerClass =
   "rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50";
@@ -118,9 +119,7 @@ export default function DashboardPage() {
     }
   }, [token, isTenantAdmin, period, selectedValue]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   const reloadPlatform = useCallback(async () => {
     if (!token || !isSuperAdmin) return;
@@ -131,9 +130,7 @@ export default function DashboardPage() {
     }
   }, [token, isSuperAdmin]);
 
-  useEffect(() => {
-    reloadPlatform();
-  }, [reloadPlatform]);
+  useAutoReload(reloadPlatform);
 
   useEffect(() => {
     if (showTelegramInfo) {

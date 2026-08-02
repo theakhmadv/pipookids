@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PhoneInput } from "@/components/PhoneInput";
@@ -16,6 +16,7 @@ import {
   updateUser,
 } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/roles";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 export default function StaffDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,9 +53,7 @@ export default function StaffDetailPage() {
     }
   }, [token, id, isAdmin]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   function startEdit() {
     if (!person) return;

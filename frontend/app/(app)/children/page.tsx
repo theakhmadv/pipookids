@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -30,6 +30,7 @@ import {
   updateChild,
 } from "@/lib/api";
 import { formatCertificate, normalizeCertificate } from "@/lib/format";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 type Tab = "all" | "active" | "inactive";
 type SortKey = "name" | "certificate" | "pinfl" | "group" | "status";
@@ -97,9 +98,7 @@ export default function ChildrenPage() {
     }
   }, [token]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  useAutoReload(reload);
 
   function groupNameFor(groupId: string | null) {
     return groups.find((g) => g.id === groupId)?.name ?? "—";
