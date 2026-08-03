@@ -181,6 +181,9 @@ export interface LoginResponse {
   access_token?: string;
   refresh_token?: string;
   token_type?: string;
+  /** Kod yaratildi, lekin pochtaga yetkazib bo'lmadi. Kirish to'xtamaydi —
+   * kodni boshqa yo'l bilan olish kerak. */
+  code_delivered?: boolean;
 }
 
 export function login(email: string, password: string): Promise<LoginResponse> {
