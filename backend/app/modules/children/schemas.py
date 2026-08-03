@@ -4,7 +4,26 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-BIRTH_CERTIFICATE_PATTERN = r"^[A-Z]{1,3}(-[A-Z]{1,3})?\d{6,7}$"
+# Tug'ilganlik guvohnomasi raqami. Haqiqiy bog'chaning 113 ta yozuvi bo'yicha
+# uchraydigan ko'rinishlar:
+#
+#   TN№45689115        72 ta   — yangi seriya, 8 raqam
+#   III-SRN№0016862    29 ta
+#   I-SRN№0322247       9 ta
+#   V-AK№795990         1 ta
+#   VII-ИК№723272       1 ta   — eski seriya, KIRILL harflari
+#   II-HK№503466        1 ta
+#
+# Ilgari bu yerda `^[A-Z]{1,3}(-[A-Z]{1,3})?\d{6,7}$` turardi va u shu 113 tadan
+# 73 tasini rad etardi: eng ko'p uchraydigan `TN` seriyasida 8 ta raqam bor
+# (qoida 6-7 kutardi), eski seriyalarda esa kirill harflari ishlatiladi. Ya'ni
+# bog'cha admini bunday bolani ilova orqali na qo'sha olardi, na tahrirlay
+# olardi. Buni hech kim sezmagan, chunki hali hech kim haqiqiy ro'yxat bilan
+# urinib ko'rmagan edi.
+#
+# `№` ixtiyoriy: frontend uni saqlashdan oldin olib tashlaydi, lekin to'g'ridan-
+# to'g'ri API'ga yuborilgan qiymat shu belgi tufayli rad etilmasligi kerak.
+BIRTH_CERTIFICATE_PATTERN = r"^[A-ZА-ЯЁ]{1,4}(-[A-ZА-ЯЁ]{1,4})?№?\d{6,8}$"
 
 
 class GroupCreate(BaseModel):

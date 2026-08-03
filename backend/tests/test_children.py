@@ -189,3 +189,52 @@ async def test_second_father_link_is_rejected(db, tenant, child):
         await add_parent_link(
             db, tenant_id=tenant.id, child_id=child.id, parent_pinfl=second_pinfl, relation="father"
         )
+
+
+# --- Guvohnoma raqami formati ------------------------------------------------
+
+
+class TestBirthCertificatePattern:
+    """Qoida haqiqiy hujjatlarni qabul qilishi kerak.
+
+    Ilgari u `^[A-Z]{1,3}(-[A-Z]{1,3})?\\d{6,7}$` edi va haqiqiy bog'chaning
+    113 ta yozuvidan 73 tasini rad etardi — ya'ni admin ularni ilova orqali
+    na qo'sha olardi, na tahrirlay olardi. Quyidagilar o'sha ro'yxatdan
+    olingan, har bir uchraydigan ko'rinishdan bittadan.
+    """
+
+    @pytest.mark.parametrize(
+        "certificate",
+        [
+            "TN45689115",        # yangi seriya, 8 raqam — eng ko'p uchraydi (72 ta)
+            "III-SRN0016862",    # 29 ta
+            "I-SRN0322247",      # 9 ta
+            "V-AK795990",
+            "VII-ИК723272",      # eski seriya, kirill harflari
+            "II-HK503466",
+            "TN№45689115",       # `№` bilan yuborilsa ham rad etilmasin
+        ],
+    )
+    def test_real_certificate_formats_are_accepted(self, certificate):
+        from app.modules.children.schemas import ChildUpdate
+
+        assert ChildUpdate(birth_certificate_number=certificate).birth_certificate_number == certificate
+
+    @pytest.mark.parametrize(
+        "certificate",
+        [
+            "12345678",       # seriyasiz
+            "AB12345",        # raqam kam
+            "AB123456789",    # raqam ko'p
+            "ab123456",       # kichik harf
+            "ABCDE123456",    # seriya uzun
+            "",
+        ],
+    )
+    def test_invalid_certificates_are_still_rejected(self, certificate):
+        from pydantic import ValidationError
+
+        from app.modules.children.schemas import ChildUpdate
+
+        with pytest.raises(ValidationError):
+            ChildUpdate(birth_certificate_number=certificate)

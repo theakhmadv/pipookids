@@ -47,3 +47,20 @@ describe("normalizeCertificate — backendga yuborish", () => {
     expect(normalizeCertificate(formatCertificate(stored)!)).toBe(stored);
   });
 });
+
+describe("normalizeCertificate — `№` belgisi", () => {
+  it("`№` ni olib tashlaydi — hujjatda va boshqa tizimlarda u shunday yoziladi", () => {
+    expect(normalizeCertificate("TN№45689115")).toBe("TN45689115");
+    expect(normalizeCertificate("III-SRN№0016862")).toBe("III-SRN0016862");
+  });
+
+  it("bo'shliq bilan yozilgan ko'rinishni ham keltiradi", () => {
+    expect(normalizeCertificate("TN № 45689115")).toBe("TN45689115");
+  });
+
+  it("bir xil guvohnoma qanday yozilishidan qat'i nazar bitta ko'rinishga keladi", () => {
+    const forms = ["TN№45689115", "TN 45689115", "tn№45689115", " TN№45689115 "];
+    const normalized = new Set(forms.map(normalizeCertificate));
+    expect(normalized.size).toBe(1);
+  });
+});
