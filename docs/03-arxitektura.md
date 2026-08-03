@@ -104,14 +104,24 @@ Ikkinchisi muhim: rol to'g'ri bo'lsa ham, begona ma'lumotga kira olmaydi.
 ## Kirish va sessiya
 
 ```
-Login → access token (30 daqiqa) + refresh token (30 kun)
-                ↓
-        localStorage'da saqlanadi
-                ↓
-        Har so'rovda Authorization: Bearer <access>
-                ↓
-        Access eskirsa → /auth/refresh → yangi access
+Login → access token (30 daqiqa)  +  refresh token (1 kun)
+             ↓                              ↓
+      faqat JS xotirasida          httpOnly cookie'da
+      (diskda qolmaydi)            (JavaScript ko'rmaydi)
+             ↓                              ↓
+   Authorization: Bearer <access>   brauzer o'zi qo'shadi
+             ↓                              ↓
+      eskirsa → /auth/refresh ──────────────┘
 ```
+
+**Tokenlar qayerda turadi.** Ikkalasi ham `localStorage` da emas. Refresh token
+`httpOnly` cookie'da — sahifaga begona skript kirsa ham (XSS) uni o'qib
+chiqarib bo'lmaydi. Access token esa oddiy o'zgaruvchida: u 30 daqiqada
+eskiradi va sahifa yangilanishi bilan yo'qoladi, o'rniga cookie orqali yangisi
+olinadi. Ya'ni diskda hech narsa qolmaydi.
+
+Kod: [`app/core/cookies.py`](../backend/app/core/cookies.py) va
+[`frontend/lib/auth.ts`](../frontend/lib/auth.ts).
 
 **Sessiyani bekor qilish.** JWT holatsiz, shuning uchun tokenning o'zini
 o'chirib bo'lmaydi. Buning o'rniga Redis'da `auth:revoked_before:<user_id>`
@@ -370,15 +380,18 @@ Hammasi `backend/.env` orqali. Standart qiymatlar `app/core/config.py` da.
 
 **Ma'lum cheklovlar**
 
-- Tokenlar `localStorage` da — XSS bo'lsa o'g'irlanishi mumkin (SPA uchun odatiy)
 - Access token 30 daqiqa amal qiladi — nofaol qilish shu vaqtgacha to'liq
   kuchga kirmaydi
+- `www` subdomeniga sertifikat olinmaydi (certbot faqat asosiy domenga
+  chaqiriladi), shuning uchun HSTS'da `includeSubDomains` yo'q
+- `tenants.status = "suspended"` saqlanadi va ko'rsatiladi, lekin kodda
+  tekshirilmaydi — mijozni haqiqatda uzish yo'li `docker compose stop`
 
 ---
 
 ## Testlar
 
-**165 ta.** Ishga tushirish:
+**242 ta.** Ishga tushirish:
 
 ```bash
 docker compose exec -T backend python -m pytest tests/ -q
@@ -392,7 +405,8 @@ docker compose exec -T backend python -m pytest tests/ -q
 | `test_invoice_detail.py` | Detal javobi — maydon ro'yxatini sxemadan o'qiydi |
 | `test_reports_money.py` | Dashboard `Payment.amount` bo'yicha hisoblashi |
 | `test_auth_active.py`, `test_logout.py` | Nofaol hisob, sessiya bekor qilish |
-| `test_bot_partial_flow.py` | Summani o'qish, invoys egaligi |
+| `test_bot_partial_flow.py` | Summani o'qish, invoys egaligi, kutish holatining tozalanishi |
+| `test_bootstrap_tenant_admin.py` | O'rnatish yaratadigan hisob — rol, bog'cha, takroriy ishga tushirish |
 | `test_rate_limit.py`, `test_password_reset.py` | Kirish himoyasi |
 | `test_children.py`, `test_users.py`, `test_attendance.py`, `test_messages.py`, `test_tenants.py`, `test_invoices.py`, `test_invoice_reminders.py` | Modul mantiqi |
 
