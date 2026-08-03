@@ -206,13 +206,13 @@ class TestBirthCertificatePattern:
     @pytest.mark.parametrize(
         "certificate",
         [
-            "TN45689115",        # yangi seriya, 8 raqam — eng ko'p uchraydi (72 ta)
-            "III-SRN0016862",    # 29 ta
-            "I-SRN0322247",      # 9 ta
+            "T45689115",         # hozirgi seriya, raqami 8 xonali — 72 ta
+            "III-SR0016862",     # 29 ta
+            "I-SR0322247",       # 9 ta
             "V-AK795990",
             "VII-ИК723272",      # eski seriya, kirill harflari
             "II-HK503466",
-            "TN№45689115",       # `№` bilan yuborilsa ham rad etilmasin
+            "T№45689115",        # `№` bilan yuborilsa ham rad etilmasin
         ],
     )
     def test_real_certificate_formats_are_accepted(self, certificate):

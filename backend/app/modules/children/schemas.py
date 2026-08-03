@@ -4,22 +4,28 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-# Tug'ilganlik guvohnomasi raqami. Haqiqiy bog'chaning 113 ta yozuvi bo'yicha
-# uchraydigan ko'rinishlar:
+# Tug'ilganlik guvohnomasi: seriya + raqam, bo'shliqsiz saqlanadi va ekranda
+# bo'shliq bilan ko'rsatiladi ("T 45689115"). Haqiqiy bog'chaning 113 ta yozuvi
+# bo'yicha uchraydigan seriyalar:
 #
-#   TN№45689115        72 ta   — yangi seriya, 8 raqam
-#   III-SRN№0016862    29 ta
-#   I-SRN№0322247       9 ta
-#   V-AK№795990         1 ta
-#   VII-ИК№723272       1 ta   — eski seriya, KIRILL harflari
-#   II-HK№503466        1 ta
+#   T          72 ta   — hozirgi seriya, raqami 8 xonali
+#   III-SR     29 ta
+#   I-SR        9 ta
+#   V-AK        1 ta
+#   VII-ИК      1 ta   — eski seriya, KIRILL harflari
+#   II-HK       1 ta
+#
+# DIQQAT: boshqa tizimlar (masalan bbit) buni `TN№45689115` yoki
+# `III-SRN№0016842` ko'rinishida chiqaradi. U yerdagi `N№` — "raqam" belgisi,
+# seriyaning bir qismi EMAS. Ya'ni `TN№45689115` ning seriyasi `TN` emas, `T`.
+# Import qilishda shuni hisobga olish kerak, aks holda har bir seriyaga
+# ortiqcha harf yopishib qoladi.
 #
 # Ilgari bu yerda `^[A-Z]{1,3}(-[A-Z]{1,3})?\d{6,7}$` turardi va u shu 113 tadan
-# 73 tasini rad etardi: eng ko'p uchraydigan `TN` seriyasida 8 ta raqam bor
-# (qoida 6-7 kutardi), eski seriyalarda esa kirill harflari ishlatiladi. Ya'ni
-# bog'cha admini bunday bolani ilova orqali na qo'sha olardi, na tahrirlay
-# olardi. Buni hech kim sezmagan, chunki hali hech kim haqiqiy ro'yxat bilan
-# urinib ko'rmagan edi.
+# 73 tasini rad etardi: `T` seriyasining raqami 8 xonali (qoida 6-7 kutardi),
+# eski seriyalarda esa kirill harflari ishlatiladi. Ya'ni bog'cha admini bunday
+# bolani ilova orqali na qo'sha olardi, na tahrirlay olardi. Buni hech kim
+# sezmagan, chunki hali hech kim haqiqiy ro'yxat bilan urinib ko'rmagan edi.
 #
 # `№` ixtiyoriy: frontend uni saqlashdan oldin olib tashlaydi, lekin to'g'ridan-
 # to'g'ri API'ga yuborilgan qiymat shu belgi tufayli rad etilmasligi kerak.
