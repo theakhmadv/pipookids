@@ -15,7 +15,12 @@ export function formatCertificate(value: string | null | undefined): string | nu
  *
  * Ekranda bo'shliq bilan ko'rinadigan bo'lgani uchun tahrirlashda ham bo'shliq
  * bilan yozilishi tabiiy — bunda so'rov 422 bilan qaytmasligi kerak.
+ *
+ * `№` ham olib tashlanadi: guvohnomada u "raqam" degan so'zning qisqartmasi va
+ * hujjatda ("TN № 45689115") hamda boshqa tizimlarda shunday yoziladi, lekin
+ * bazada seriya va raqamning o'zi saqlanadi. Bo'lmasa bir xil guvohnoma
+ * ikki xil ko'rinishda yotib qolardi va qidiruv ularni topa olmasdi.
  */
 export function normalizeCertificate(value: string): string {
-  return value.replace(/\s+/g, "").toUpperCase();
+  return value.replace(/[\s№]+/g, "").toUpperCase();
 }
