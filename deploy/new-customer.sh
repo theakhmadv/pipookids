@@ -28,6 +28,14 @@ ask() {
   done
   printf -v "$var" '%s' "$value"
 }
+# Bog'chaning rekvizitlari uchun. Ular tizim ishlashiga ta'sir qilmaydi —
+# faqat bog'cha kartochkasida ko'rinadi va keyinroq UI'dan to'ldirilsa ham
+# bo'ladi, shuning uchun bu yerda majburiy qilinmaydi.
+ask_optional() {
+  local prompt="$1" var="$2" value=""
+  read -r -p "  $prompt: " value
+  printf -v "$var" '%s' "$value"
+}
 
 echo
 bold "═══ Yangi bog'cha ochish ═══"
@@ -49,6 +57,11 @@ ask "Brend nomi (ilovada ko'rinadi, masalan: Quyoshcha)" BRAND
 ask "Domen (masalan: quyoshcha.uz)" DOMAIN
 ask "Server IP" SERVER_IP
 ask "Admin emaili" ADMIN_EMAIL
+echo "  (quyidagi uchtasi ixtiyoriy — Enter bosib o'tkazsangiz, keyinroq"
+echo "   ilovadagi «Bog'chalar» bo'limidan to'ldirasiz)"
+ask_optional "INN" INN
+ask_optional "Litsenziya raqami" LICENSE
+ask_optional "Manzil" ADDRESS
 
 echo
 bold "── Payme ──"
@@ -125,8 +138,40 @@ REMOTE_DIR="/opt/pipookids"
 EOF
 
 cat > "${OUT_DIR}/nginx.conf" <<EOF
+# So'rovlar cheklovi IP bo'yicha. Ilova ichidagi cheklovlar (Redis'da) email,
+# telefon yoki foydalanuvchi bo'yicha sanaydi — ya'ni har safar boshqa raqam
+# bilan urinilsa ular umuman ishlamaydi. Aynan shu tufayli bog'chaning butun
+# ota-onalar telefon ro'yxatini \`/api/auth/otp/request\` orqali sekin-asta
+# aniqlab olish mumkin edi. Bu yerdagi cheklov shu yo'lni yopadi.
+#
+# Ikki zona, chunki ikki xil trafik:
+#   auth — kirish va kod so'rash. Odam bir daqiqada 30 marta kirmaydi,
+#          hujum qiluvchi esa aynan shu yerni qo'zg'aydi.
+#   api  — qolgan ilova trafigi. Bu yerda maqsad faqat toshqinga qarshi:
+#          bir sahifa ochilishi bir necha so'rov yuboradi va O'zbekistonda
+#          ko'p foydalanuvchi umumiy NAT ortida — ya'ni bitta IP butun
+#          bog'chaga tegishli bo'lishi mumkin. Shuning uchun keng qo'yilgan.
+limit_req_zone \$binary_remote_addr zone=pipookids_auth:10m rate=30r/m;
+limit_req_zone \$binary_remote_addr zone=pipookids_api:10m rate=30r/s;
+
+# Cheklovga tushgan so'rov 503 emas, 429 qaytarsin — mijoz uni "server buzildi"
+# emas, "sekinlashtiring" deb tushunadi.
+limit_req_status 429;
+
 server {
     server_name ${DOMAIN};
+
+    # Barcha javoblarga qo'yiladi. \`always\` — xato javoblarida ham qolishi uchun.
+    # Diqqat: biror \`location\` ichida \`add_header\` paydo bo'lsa, shu joyda
+    # quyidagilar MEROS BO'LMAY QOLADI va ularni o'sha yerda takrorlash kerak.
+    #
+    # includeSubDomains ATAYLAB yo'q: certbot sertifikatni faqat asosiy domenga
+    # oladi, \`www\` esa qamrab olinmagan. Qo'shilsa, brauzer www uchun ham HTTPS
+    # talab qiladi va sayt ochilmay qoladi.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -142,6 +187,9 @@ server {
     location ~ ^/api/(docs|redoc|openapi\.json) {
         auth_basic "PipooKids API hujjati";
         auth_basic_user_file /etc/nginx/.htpasswd-pipookids;
+        # nginx'ning basic auth'ida urinishlar cheklovi yo'q — parolni cheksiz
+        # terib ko'rsa bo'lardi.
+        limit_req zone=pipookids_auth burst=20 nodelay;
 
         rewrite ^/api/(.*)\$ /\$1 break;
         proxy_pass http://127.0.0.1:8000;
@@ -149,7 +197,43 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    # Payme webhook cheklovdan ATAYLAB tashqarida — aniq mos kelish (\`=\`) shu
+    # sababli, u pastdagi umumiy /api/ blokidan ustun turadi.
+    #
+    # Bu yo'lni odam emas, Payme serveri chaqiradi va bitta to'lov uchun bir
+    # necha so'rov ketma-ket keladi (CheckPerformTransaction → CreateTransaction
+    # → PerformTransaction). Eslatmalar yuborilgan kuni o'nlab ota-ona bir
+    # vaqtda to'lasa, cheklov ularni 429 bilan rad etib, pul o'tgan-o'tmagani
+    # noaniq holatga tushardi. Himoya bu yerda kerak ham emas: har bir so'rov
+    # Basic auth kaliti bilan tekshiriladi.
+    location = /api/payme/webhook {
+        proxy_pass http://127.0.0.1:8000/payme/webhook;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+
+    # Kirish, kod so'rash va parol tiklash — hujum aynan shu yerga qaratiladi.
+    #
+    # /auth/refresh, /auth/me, /auth/logout va /auth/telegram-webapp ATAYLAB bu
+    # ro'yxatda yo'q: ular har sahifa ochilganda chaqiriladi va bu yerga tushsa
+    # ilova oddiy ishlashda ham cheklovga urilib qolardi.
+    location ~ ^/api/auth/(login|otp|password-reset) {
+        limit_req zone=pipookids_auth burst=20 nodelay;
+
+        rewrite ^/api/(.*)\$ /\$1 break;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+
     location /api/ {
+        # Keng cheklov: maqsad faqat toshqinni to'sish. Odam sekundiga 30 ta
+        # so'rov yubormaydi, bir sahifa ochilishi esa burst ichiga sig'adi.
+        limit_req zone=pipookids_api burst=60 nodelay;
+
         proxy_pass http://127.0.0.1:8000/;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -159,6 +243,11 @@ server {
 
     # Telegram webhook. Manzil sir emas — himoya botga o'tadigan
     # X-Telegram-Bot-Api-Secret-Token sarlavhasida, uni bot tekshiradi.
+    #
+    # Bu ham cheklovdan tashqarida: yangilanishlarni Telegram yuboradi va
+    # e'lon tarqatilgandan keyin ular to'p-to'p keladi. Cheklansa, javob
+    # olmagan Telegram qayta yuborishga o'tadi va ota-onalar xabarni ikki
+    # marta oladi yoki umuman olmaydi.
     location /tg/webhook {
         proxy_pass http://127.0.0.1:8081/tg/webhook;
         proxy_set_header Host \$host;
@@ -177,6 +266,12 @@ Telegram bot: @${BOT_USERNAME}
 
 Email : ${ADMIN_EMAIL}
 Parol : ${ADMIN_PASSWORD}
+
+Bu — bog'cha admini: bolalar, xodimlar, ota-onalar, to'lovlar, davomat va
+xabarlar shu hisob ostida boshqariladi.
+
+Kirishda parol yetarli emas — pochtaga 6 xonali kod keladi, uni ham kiritish
+kerak. Ya'ni ${ADMIN_EMAIL} pochtasi ishlayotgan bo'lishi shart.
 
 Birinchi kirishdan keyin parolni o'zgartirishni tavsiya qiling.
 
@@ -228,8 +323,43 @@ echo
 bold "── Serverda dasturlar o'rnatilmoqda ──"
 ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$SERVER" \
   "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-   docker.io docker-compose-plugin nginx certbot python3-certbot-nginx gnupg >/dev/null && \
+   docker.io docker-compose-plugin nginx certbot python3-certbot-nginx gnupg ufw >/dev/null && \
    mkdir -p /opt/pipookids/backend"
+
+bold "── Xavfsizlik devori ──"
+# SSH ga ruxsat AVVAL beriladi, devor keyin yoqiladi. Aksincha qilinsa, shu
+# skriptning o'zi serverdan uzilib qoladi va davom eta olmaydi.
+#
+# "Nginx Full" — 80 va 443. 80 ochiq qolishi shart: Let's Encrypt sertifikatni
+# aynan shu port orqali tekshiradi.
+#
+# DIQQAT: Docker o'z iptables qoidalarini ufw'dan CHETLAB yozadi. Hozir bu
+# muammo emas — docker-compose.prod.yml portlarni faqat 127.0.0.1 ga chiqaradi,
+# postgres va redis esa umuman chiqarmaydi. Lekin kelajakda biror `ports:` ga
+# tashqi manzil qo'shilsa, ufw uni TO'SMAYDI.
+ssh -i "$SSH_KEY" "$SERVER" \
+  "ufw allow OpenSSH >/dev/null && ufw allow 'Nginx Full' >/dev/null && \
+   ufw --force enable >/dev/null && echo '  Ochiq portlar: 22 (SSH), 80 va 443 (sayt)'"
+
+bold "── SSH: faqat kalit bilan ──"
+# Kalit allaqachon ishlayapti — shu buyruqning o'zi o'sha kalit orqali ketyapti,
+# ya'ni parolni o'chirish sizni tashqarida qoldirmaydi.
+#
+# Sozlama drop-in faylga yoziladi va nomi ATAYLAB `00-` bilan boshlanadi:
+# sshd_config.d ichidagi fayllar alifbo tartibida o'qiladi va sshd'da BIRINCHI
+# uchragan qiymat kuchda qoladi. Hetzner obrazidagi `50-cloud-init.conf` da
+# `PasswordAuthentication yes` turishi mumkin — `00-` uni bekor qiladi.
+#
+# `sshd -t` — reload'dan oldingi tekshiruv. Xato sozlama bilan reload qilinsa,
+# SSH xizmati ko'tarilmay qolishi va serverga kirish yo'li yopilishi mumkin.
+# Shuning uchun tekshiruv yiqilsa fayl o'chiriladi va hammasi joyida qoladi.
+ssh -i "$SSH_KEY" "$SERVER" \
+  "mkdir -p /etc/ssh/sshd_config.d && \
+   printf 'PasswordAuthentication no\nPermitRootLogin prohibit-password\n' \
+     > /etc/ssh/sshd_config.d/00-pipookids.conf && \
+   { sshd -t && systemctl reload ssh && echo '  Parol bilan kirish o'\''chirildi'; } || \
+   { rm -f /etc/ssh/sshd_config.d/00-pipookids.conf; \
+     echo '  ⚠️ SSH sozlamasi qabul qilinmadi — o'\''zgarishsiz qoldirildi'; }"
 
 bold "── Sozlamalar joylanmoqda ──"
 scp -i "$SSH_KEY" -q "${OUT_DIR}/backend.env" "${SERVER}:/opt/pipookids/backend/.env"
@@ -253,11 +383,20 @@ ssh -i "$SSH_KEY" "$SERVER" \
 bold "── Kod yuborilmoqda va ishga tushirilmoqda ──"
 "${PROJECT_DIR}/deploy/push.sh" "$SLUG"
 
-bold "── Admin hisobi yaratilmoqda ──"
-ssh -i "$SSH_KEY" "$SERVER" \
+bold "── Bog'cha va admin hisobi yaratilmoqda ──"
+# Ilgari bu yerda `create_superadmin` turardi va mijozga `tenant_id` siz
+# super-admin hisobi topshirilardi. Bunday hisob kundalik ishning hech biriga
+# kira olmaydi — guruh, bola, xodim, invoys, davomat, xabar: hammasi 403.
+# Ya'ni o'rnatish "tayyor" deb tugardi, lekin bog'chada ishlaydigan hisob
+# qolmasdi va buni faqat mijoz kirishga urinib ko'rgach bilinardi.
+#
+# Parol ATAYLAB stdin orqali beriladi: buyruq qatorida bo'lsa, u serverning
+# jarayonlar ro'yxatida (`ps aux`) ko'rinib turardi.
+printf '%s\n' "$ADMIN_PASSWORD" | ssh -i "$SSH_KEY" "$SERVER" \
   "cd /opt/pipookids && docker compose -f docker-compose.prod.yml exec -T backend \
-   python -m app.create_superadmin --email '${ADMIN_EMAIL}' --password '${ADMIN_PASSWORD}' \
-   --first-name Admin --last-name '${BRAND}'"
+   python -m app.create_tenant_admin --tenant-name '${BRAND}' --email '${ADMIN_EMAIL}' \
+   --first-name Admin --last-name '${BRAND}' \
+   --inn '${INN}' --license-number '${LICENSE}' --address '${ADDRESS}'"
 
 bold "── Cron sozlanmoqda ──"
 # Skriptlar ATAYLAB `/bin/bash` orqali chaqiriladi, to'g'ridan-to'g'ri yo'l bilan emas.
