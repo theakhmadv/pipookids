@@ -419,9 +419,16 @@ async def handle_partial_payment_callback(callback: CallbackQuery) -> None:
 
 async def _clear_partial_wait(key: str) -> None:
     """Bo'lib to'lash kutuvini tozalaydi. Redis javob bermasa ham jarayon
-    to'xtamasligi kerak — kalit o'zi 15 daqiqada eskiradi."""
+    to'xtamasligi kerak — kalit o'zi 15 daqiqada eskiradi.
+
+    Ilgari bu yerda `redis_client.delete` o'rniga funksiyaning o'zi chaqirilardi.
+    Cheksiz rekursiya `RecursionError` beradi, uni esa quyidagi `except` yutib
+    yuborardi — ya'ni xato ko'rinmasdi, lekin kalit hech qachon o'chmasdi.
+    Natijada ota-ona summani yozib havolani olgach, bot yana 15 daqiqa summa
+    kutib turardi va uning har bir xabarini to'lov summasi deb o'qirdi.
+    """
     try:
-        await _clear_partial_wait(key)
+        await redis_client.delete(key)
     except Exception:
         logger.warning("Redis javob bermadi — bo'lib to'lash kutuvi tozalanmadi")
 

@@ -159,6 +159,9 @@ Skript ketma-ket so'raydi:
 | Domen | `quyoshcha.uz` | `https://` siz |
 | Server IP | `167.233.208.193` | 1-qadamdan |
 | Admin emaili | `admin@quyoshcha.uz` | Bog'cha rahbari yoki hisobchisi |
+| INN | `301234567` | **Ixtiyoriy** — 3-qadamda Payme uchun olingan |
+| Litsenziya raqami | `LIC-1234` | **Ixtiyoriy** |
+| Manzil | `Toshkent, Yunusobod 12` | **Ixtiyoriy** |
 | Kassa ID | `6a5cc6a4...` | 3-qadamdan |
 | Kassa kaliti | `...` | 3-qadamdan |
 | Bot tokeni | `123456789:AAH...` | 4-qadamdan |
@@ -168,6 +171,9 @@ Skript ketma-ket so'raydi:
 
 > Chat ID ni bilmasangiz: [@userinfobot](https://t.me/userinfobot) ga `/start`
 > yozing, u sizga ID ingizni aytadi.
+
+> INN, litsenziya va manzilni Enter bosib o'tkazsangiz ham bo'ladi — ular faqat
+> bog'cha kartochkasida ko'rinadi va keyinroq ilovadan to'ldiriladi.
 
 ### Skript nima qiladi
 
@@ -186,13 +192,21 @@ Skript ketma-ket so'raydi:
 
 **Serverda bajaradigan ishlar:**
 
-1. Docker, nginx, certbot, gnupg o'rnatadi
-2. `.env` fayllarini joylaydi
-3. nginx sozlamasini yozadi va yoqadi
-4. Let's Encrypt sertifikatini oladi
-5. Kodni yuboradi va konteynerlarni ko'taradi (migratsiyalar o'zi qo'llanadi)
-6. Admin hisobini yaratadi
-7. Zaxira (03:00) va monitoring (5 daqiqada) cron'ini sozlaydi
+1. Docker, nginx, certbot, gnupg, ufw o'rnatadi
+2. Xavfsizlik devorini yoqadi (faqat 22, 80, 443) va SSH'da parol bilan
+   kirishni o'chiradi — kalit allaqachon ishlayotgani uchun bu sizni
+   tashqarida qoldirmaydi
+3. `.env` fayllarini joylaydi
+4. nginx sozlamasini yozadi va yoqadi — IP bo'yicha so'rov cheklovi va
+   xavfsizlik sarlavhalari bilan
+5. Let's Encrypt sertifikatini oladi
+6. Kodni yuboradi va konteynerlarni ko'taradi (migratsiyalar o'zi qo'llanadi)
+7. **Bog'cha yozuvini va uning admin hisobini** (`tenant_admin`) yaratadi
+8. Zaxira (03:00) va monitoring (5 daqiqada) cron'ini sozlaydi
+
+> Skriptni qayta ishga tushirsangiz (masalan SSL xatosidan keyin) 7-qadam
+> dublikat yasamaydi: mavjud bog'cha va admin topilib, qaytadan ishlatiladi.
+> Admin paroli ham o'zgarmaydi — mijoz uni allaqachon almashtirgan bo'lishi mumkin.
 
 **Yaratadigan fayllar:**
 
@@ -262,6 +276,12 @@ ssh -i ~/.ssh/pipookids_hetzner root@<IP> "crontab -l"
 **Brauzerda:** `https://quyoshcha.uz` → kirish sahifasida **bog'cha nomi**
 ko'rinishi kerak, "PipooKids" emas.
 
+**Admin hisobi:** o'sha sahifadan admin emaili va paroli bilan kiring.
+Pochtaga kod kelishi, kod kiritilgach chap tomonda **Bolalar, Guruhlar,
+Xodimlar, Ota-onalar, To'lovlar, Davomat, Xabarlar, Tarix** bo'limlari
+ko'rinishi kerak. Faqat "Bosh sahifa" va "Bog'chalar" ko'rinsa — hisob noto'g'ri
+rol bilan yaratilgan, mijozga topshirmang.
+
 **Telegram'da:** botga `/start` bosing, telefon raqam yuboring. "Bu raqam
 bog'cha tizimida topilmadi" javobi to'g'ri — hali hech kim kiritilmagan.
 
@@ -290,6 +310,33 @@ Birga o'tirib qiladigan ishlar:
 6. Sinov invoysi chiqaring — ota-ona xabar olganini tekshiring
 
 Mijozga [foydalanuvchi qo'llanmasini](04-foydalanuvchi-qollanmasi.md) bering.
+
+---
+
+## Hisoblar haqida
+
+Serverda to'rt xil rol bor, lekin o'rnatish faqat bittasini yaratadi:
+
+| Rol | Kim | Qanday paydo bo'ladi |
+|---|---|---|
+| `tenant_admin` | Bog'cha admini | **O'rnatish skripti yaratadi** — mijozga shu topshiriladi |
+| `teacher` | Tarbiyachi | Admin ilovadan qo'shadi |
+| `parent` | Ota-ona | Admin ilovadan qo'shadi |
+| `super_admin` | Siz | Yaratilmaydi — kerak bo'lganda qo'lda |
+
+`super_admin` faqat bitta narsa uchun kerak: bog'chaning nomi, INN, litsenziya
+yoki manzilini ilova ichidan tahrirlash. Kundalik ishning hech biriga kira
+olmaydi. Shuning uchun u har bir serverda ochiq turmaydi — kerak bo'lganda
+yaratasiz, ishingiz tugagach o'chirasiz:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml exec -T backend \
+   python -m app.create_superadmin --email siz@example.uz --password 'Kuchli-Parol' \
+   --first-name Ism --last-name Familiya"
+```
+
+> Bu hisobga ham pochtaga kod keladi — ya'ni ko'rsatgan emailingiz ishlashi kerak.
 
 ---
 

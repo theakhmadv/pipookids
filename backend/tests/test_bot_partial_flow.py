@@ -1,15 +1,22 @@
 """Telegram botdagi "Bo'lib to'lash" oqimi uchun testlar.
 
-Ota-ona summani chatning o'zida yozadi, shuning uchun ikki narsa muhim:
-matnni to'g'ri tushunish va invoysga faqat o'z egasi kira olishi.
+Ota-ona summani chatning o'zida yozadi, shuning uchun uch narsa muhim:
+matnni to'g'ri tushunish, invoysga faqat o'z egasi kira olishi va summa
+qabul qilingach botning kutishni to'xtatishi.
 """
 
 from decimal import Decimal
 
 import pytest
 
+from app.core.redis import redis_client
 from app.modules.invoices.repository import create_invoice
-from app.telegram_bot import load_parent_invoice, parse_amount
+from app.telegram_bot import (
+    PARTIAL_WAIT_KEY_PREFIX,
+    _clear_partial_wait,
+    load_parent_invoice,
+    parse_amount,
+)
 from tests.conftest import make_user
 
 
@@ -101,3 +108,23 @@ async def test_missing_invoice_returns_none(db, tenant, parent_user):
     loaded, _ = await load_parent_invoice(db, parent_user, uuid.uuid4())
 
     assert loaded is None
+
+
+# --- Kutish holatini tozalash -----------------------------------------------
+
+
+async def test_clear_partial_wait_removes_the_key():
+    """Summa qabul qilingach bot kutishni to'xtatishi kerak.
+
+    Bu funksiya bir vaqtlar `redis_client.delete` o'rniga o'zini chaqirardi.
+    `RecursionError` o'zining `except` ida yutilar, ya'ni xato ko'rinmasdi —
+    lekin kalit joyida qolardi va ota-onaning keyingi har bir xabari 15 daqiqa
+    davomida to'lov summasi deb o'qilardi. Shuning uchun tekshiriladigan narsa
+    "xato bermadi" emas, aynan kalitning yo'qolgani.
+    """
+    key = f"{PARTIAL_WAIT_KEY_PREFIX}test-chat"
+    await redis_client.set(key, "some-invoice-id", ex=60)
+
+    await _clear_partial_wait(key)
+
+    assert await redis_client.get(key) is None

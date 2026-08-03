@@ -23,6 +23,10 @@ export default function SignInPage() {
   const [password, setPassword] = useState("");
   const [adminCode, setAdminCode] = useState("");
   const [adminVerificationRequired, setAdminVerificationRequired] = useState(false);
+  // Kod yaratildi, lekin pochtaga ketmadi. Bunda kod ekrani baribir ochiladi —
+  // aks holda pochta xizmati o'chgan paytda adminlar tizimga umuman kira
+  // olmasdi. Foydalanuvchi kodni behuda kutmasligi uchun sabab ko'rsatiladi.
+  const [codeDelivered, setCodeDelivered] = useState(true);
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -70,6 +74,7 @@ export default function SignInPage() {
     try {
       const result = await login(email, password);
       if (result.status === "verification_required") {
+        setCodeDelivered(result.code_delivered !== false);
         setAdminVerificationRequired(true);
       } else if (result.access_token && result.refresh_token) {
         setAccessToken(result.access_token);
@@ -104,6 +109,7 @@ export default function SignInPage() {
     setCode("");
     setAdminVerificationRequired(false);
     setAdminCode("");
+    setCodeDelivered(true);
   }
 
   return (
@@ -270,9 +276,18 @@ export default function SignInPage() {
           </>
         ) : (
           <form onSubmit={handleVerifyAdminCode} className="mt-6 flex flex-col gap-4">
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              {email} manziliga yuborilgan tasdiqlash kodini kiriting
-            </p>
+            {codeDelivered ? (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                {email} manziliga yuborilgan tasdiqlash kodini kiriting
+              </p>
+            ) : (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                Kodni <strong>{email}</strong>{" "}
+                manziliga yuborib bo&apos;lmadi — pochta xizmatida muammo bor. Kodni
+                kutmang: tizim ta&apos;minotchingizga murojaat qiling, u kodni ayta
+                oladi. Kod 5 daqiqa amal qiladi.
+              </p>
+            )}
             <div className="flex flex-col gap-1.5">
               <label htmlFor="adminCode" className="text-sm font-medium text-black dark:text-zinc-200">
                 Tasdiqlash kodi

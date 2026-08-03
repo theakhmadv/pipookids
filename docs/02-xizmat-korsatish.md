@@ -284,6 +284,98 @@ ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
 
 ---
 
+## Admin tizimga kira olmayapti
+
+Bog'cha admini va super-admin parolni to'g'ri kiritgach pochtasiga 6 xonali kod
+oladi. Ya'ni **pochta ishlamasa, admin ham kira olmaydi**. Bu eng og'riqli
+buzilish: mijozning butun ishi to'xtaydi.
+
+Ikki xil ko'rinishi bor va ikkalasining ham yechimi bitta.
+
+| Belgi | Nima bo'lgan |
+|---|---|
+| Kod ekranida sariq ogohlantirish: *"Kodni yuborib bo'lmadi"* | Resend so'rovni rad etdi — kalit, hisob yoki tarmoq |
+| Kod ekrani odatdagidek, lekin **xat kelmayapti** | Resend qabul qildi, lekin yetkazmadi — domen tasdiqlanmagan yoki spamga tushgan |
+
+Ikkinchisi xavfliroq: tizim buni sezmaydi, chunki Resend "qabul qildim" deb
+javob bergan. Birinchisida esa sizga Telegram orqali ogohlantirish keladi.
+
+### Darhol kirgizish — kod Redis'da turadi
+
+Kod pochtaga ketmagan bo'lsa ham **yaratilgan va Redis'da saqlangan**. Uni
+o'qib, adminga aytib qo'yasiz.
+
+1. Admin saytda emailini va parolini kiritsin — kod ekrani ochilishi kerak.
+   (Ochilmasa, parol noto'g'ri: bu boshqa muammo.)
+2. Siz kodni o'qing — **darhol**, u 5 daqiqada eskiradi:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml exec -T redis \
+   redis-cli --scan --pattern 'login_otp:*'"
+```
+
+Chiqqan kalitni ko'rsating:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml exec -T redis \
+   redis-cli get 'login_otp:admin@bogcha.uz'"
+```
+
+3. Kodni adminga ayting. Kod bir marta ishlaydi.
+
+> Kod eskirgan bo'lsa admin qaytadan email va parolini kiritsin — yangi kod
+> yaratiladi. 10 daqiqada 5 martadan ko'p urinilsa cheklovga tushadi, 10 daqiqa
+> kutish kerak.
+
+### Sababni topish
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml logs backend --tail 300 | grep -i 'email yuborishda'"
+```
+
+Keyin [resend.com](https://resend.com) da tekshiring:
+
+| Qayerda | Nima |
+|---|---|
+| **API Keys** | Kalit hali bormi, o'chirilmaganmi |
+| **Domains** | Domen "Verified" holatidami — DNS yozuvlari o'zgarib ketgan bo'lishi mumkin |
+| **Logs** | Xat ketganmi, bounce bo'lganmi |
+| Hisob | To'lov yoki limit muammosi yo'qmi |
+
+Kalitni almashtirgach `backend/.env` dagi `RESEND_API_KEY` ni yangilang va
+backend'ni qayta ishga tushiring:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml restart backend"
+```
+
+### Butunlay yangi admin kerak bo'lsa
+
+Parol ham yo'qolgan bo'lsa (parolni tiklash ham pochta orqali ishlaydi), yangi
+admin yarating — mavjudlariga tegilmaydi:
+
+```bash
+printf '%s\n' 'Vaqtinchalik-Parol-123' | ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cd /opt/pipookids && docker compose -f docker-compose.prod.yml exec -T backend \
+   python -m app.create_tenant_admin --tenant-name '<Bog'\''cha nomi>' \
+   --email zaxira-admin@bogcha.uz --first-name Zaxira --last-name Admin"
+```
+
+Bog'cha nomini aniq bilmasangiz:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> 'cd /opt/pipookids && PGPW=$(grep -E "^POSTGRES_PASSWORD=" .env | cut -d= -f2-) && docker compose -f docker-compose.prod.yml exec -T -e PGPASSWORD="$PGPW" postgres psql -U pipookids -d pipookids -tAc "SELECT name FROM tenants;"'
+```
+
+Bu hisob ham pochtaga kod yuboradi — ya'ni kirish uchun yuqoridagi Redis
+qadamini takrorlaysiz. Muammo hal bo'lgach hisobni o'chiring.
+
+---
+
 ## Zaxiradan tiklash
 
 Zaxiralar har kuni 03:00 da shifrlangan holda Telegram'ga keladi va serverda
@@ -506,6 +598,83 @@ UNION ALL SELECT '"'"'yetim to lov'"'"', count(*) FROM payments p LEFT JOIN invo
 ```
 
 Nol bo'lmasa — menga yozing, o'sha holatni tekshirish kerak.
+
+---
+
+## Eski serverni himoyaga o'tkazish — bir martalik
+
+`new-customer.sh` endi nginx cheklovlarini, xavfsizlik sarlavhalarini, `ufw` va
+faqat-kalitli SSH ni o'zi sozlaydi. Lekin bu **yangi** serverlarga tegishli:
+allaqachon ishlab turgan serverdagi nginx fayli o'z joyida qoladi va yangi
+sozlamalarni olmaydi.
+
+Quyidagilar o'sha serverlarga bir marta qo'lda qo'llanadi. `<IP>` va `<domen>`
+ni o'zingiznikiga almashtiring.
+
+> Nginx faylini almashtirish SSL sozlamasini ham o'chiradi — uni certbot
+> qo'shgan edi. Shuning uchun oxirida certbot qayta yuritiladi. Zaxira nusxa
+> olinadi va xato bo'lsa hammasi orqaga qaytariladi.
+
+**1. Devor va SSH** (nginx'ga tegmaydi, xavfsiz):
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "
+  apt-get install -y -qq ufw >/dev/null
+  ufw allow OpenSSH >/dev/null && ufw allow 'Nginx Full' >/dev/null
+  ufw --force enable >/dev/null && ufw status | head -3
+  mkdir -p /etc/ssh/sshd_config.d
+  printf 'PasswordAuthentication no\nPermitRootLogin prohibit-password\n' \
+    > /etc/ssh/sshd_config.d/00-pipookids.conf
+  sshd -t && systemctl reload ssh && echo 'SSH: faqat kalit bilan' \
+    || rm -f /etc/ssh/sshd_config.d/00-pipookids.conf
+"
+```
+
+Shundan keyin **yangi terminal ochib** serverga kira olishingizni tekshiring.
+Kira olmasangiz — eski terminal hali ochiq, `rm /etc/ssh/sshd_config.d/00-pipookids.conf`
+va `systemctl reload ssh` bilan orqaga qayting.
+
+**2. Nginx.** Yangi faylni mahalliy kompyuteringizda tayyorlaymiz —
+`new-customer.sh` yaratgan `deploy/customers/<mijoz>/nginx.conf` dan foydalaning.
+Yo'q bo'lsa, skriptni bir marta ishga tushirib, "Serverni hozir sozlaymizmi?"
+so'roviga **yo'q** deb javob bering: fayllar yaratiladi, serverga tegilmaydi.
+
+```bash
+# Zaxira
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cp /etc/nginx/sites-available/<domen> /root/nginx-<domen>.bak"
+
+# Yangi fayl
+scp -i ~/.ssh/pipookids_hetzner deploy/customers/<mijoz>/nginx.conf \
+  root@<IP>:/etc/nginx/sites-available/<domen>
+
+# SSL ni qaytarish va tekshirish
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "
+  certbot --nginx -d <domen> --non-interactive --agree-tos \
+    -m <admin-email> --redirect --keep-until-expiring
+  nginx -t && systemctl reload nginx && echo 'nginx yangilandi'
+"
+```
+
+**3. Tekshirish** — uchtasi ham ishlashi shart:
+
+```bash
+curl -s https://<domen>/api/health          # {"status":"ok",...}
+curl -sI https://<domen>/ | grep -i strict  # Strict-Transport-Security bor
+curl -s -o /dev/null -w '%{http_code}\n' https://<domen>/api/docs   # 401
+```
+
+**Orqaga qaytarish** (biror narsa buzilsa):
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "cp /root/nginx-<domen>.bak /etc/nginx/sites-available/<domen> && \
+   nginx -t && systemctl reload nginx"
+```
+
+> Payme webhook (`/api/payme/webhook`) va Telegram webhook (`/tg/webhook`)
+> cheklovdan **ataylab tashqarida** — to'lov yoki xabar oqimini o'z himoyamiz
+> to'sib qo'ymasligi kerak. Buni o'zgartirmang.
 
 ---
 

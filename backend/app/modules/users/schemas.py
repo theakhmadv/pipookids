@@ -73,6 +73,10 @@ class LoginResponse(BaseModel):
     access_token: str | None = None
     refresh_token: str | None = None
     token_type: str = "bearer"
+    # Kod yaratildi va Redis'da turibdi, lekin pochtaga yetkazib bo'lmadi.
+    # Kirish jarayoni to'xtamaydi — frontend buni ko'rib, foydalanuvchiga
+    # kodni kutmaslik kerakligini aytadi.
+    code_delivered: bool = True
 
 
 class LoginVerifyRequest(BaseModel):

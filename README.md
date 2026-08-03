@@ -61,7 +61,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**207 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**242 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -111,11 +111,23 @@ docker compose exec -T backend pip install -r requirements-dev.txt -q
 docker compose exec -T backend python -m pytest tests/ -q
 ```
 
-### Super-admin yaratish
+### Hisob yaratish
+
+Bog'cha admini (kundalik ishning hammasi shu rol ostida — `new-customer.sh`
+buni o'zi bajaradi, bu yerda lokal ishga tushirish uchun):
+
+```bash
+printf '%s\n' 'Parol123' | docker compose exec -T backend \
+  python -m app.create_tenant_admin --tenant-name "Bog'cha nomi" \
+  --email admin@example.uz --first-name Ism --last-name Familiya
+```
+
+Super-admin faqat bog'chalar ro'yxatini boshqaradi — bolalar, to'lovlar va
+davomatga kira olmaydi:
 
 ```bash
 docker compose exec -T backend python -m app.create_superadmin \
-  --email admin@example.uz --password 'Parol123' --first-name Ism --last-name Familiya
+  --email root@example.uz --password 'Parol123' --first-name Ism --last-name Familiya
 ```
 
 ---
@@ -135,11 +147,12 @@ backend/
       reports/           dashboard va oylik hisobotlar
       tenants/           bog'chalar (super-admin uchun)
       audit/             o'zgarishlar tarixi
-    telegram_bot.py      ota-onalar uchun bot
-    create_superadmin.py birinchi hisobni yaratish
-    run_migrations.py    konteyner ishga tushganda avtomatik migratsiya
+    telegram_bot.py        ota-onalar uchun bot
+    create_tenant_admin.py bog'cha + uning admini (o'rnatishda ishlatiladi)
+    create_superadmin.py   super-admin — faqat kerak bo'lganda
+    run_migrations.py      konteyner ishga tushganda avtomatik migratsiya
   alembic/versions/      migratsiyalar
-  tests/                 207 ta test
+  tests/                 242 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar
@@ -166,6 +179,13 @@ deploy/
 - Kod ichida ham `tenant_id` ajratishi saqlanadi (11 ta kirish yo'li tekshirilgan)
 - Tarbiyachi faqat o'z guruhini, ota-ona faqat o'z farzandini ko'radi
 - Parol `bcrypt`; 5 noto'g'ri urinishdan keyin 15 daqiqa blok
+- Kirish, kod so'rash va parol tiklash yo'llari nginx'da **IP bo'yicha** ham
+  cheklanadi — ilovaning o'z cheklovi email/telefon bo'yicha sanaydi va har
+  safar boshqa raqam bilan urinishni to'smasdi. Payme va Telegram webhook'lari
+  bu cheklovdan tashqarida: himoya to'lov oqimini to'sib qo'ymasligi kerak
+- `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`,
+  `Permissions-Policy` — har javobda
+- Serverda `ufw` (faqat 22, 80, 443) va SSH'ga faqat kalit bilan kirish
 - Parol bilan kiradigan adminlar (super-admin va bog'cha admini) qo'shimcha
   ravishda pochtasiga kelgan kodni kiritadi
 - Refresh token brauzerda **httpOnly cookie** da — JavaScript uni o'qiy olmaydi;

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.alerts import alert_error
 from app.core.config import settings
 from app.core.phone import normalize_phone
 from app.core.redis import redis_client
@@ -265,8 +266,24 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
             f"<p>Kod {LOGIN_OTP_EXPIRE_MINUTES} daqiqa amal qiladi.</p>",
         )
         if not sent:
-            raise AuthError("Tasdiqlash kodini yuborib bo'lmadi")
-        return {"status": "verification_required"}
+            # Kod Redis'da allaqachon turibdi — buzilgan narsa faqat YETKAZISH.
+            #
+            # Ilgari bu yerda xato ko'tarilardi va kirish shu joyda tugardi.
+            # Ya'ni Resend o'chsa, kaliti eskirsa yoki hisobi to'xtatilsa,
+            # bog'chaning BARCHA adminlari tizimdan butunlay chiqib qolardi va
+            # ichkariga boshqa yo'l qolmasdi — email yagona kanal edi.
+            #
+            # Endi jarayon davom etadi va kod ekrani ochiladi. Bu xavfsizlikni
+            # susaytirmaydi: kodni bilmagan odam baribir kira olmaydi, kod esa
+            # avvalgidek 5 daqiqada eskiradi va bir marta ishlaydi. Faqat
+            # kodni boshqa yo'l bilan olish imkoni qoladi
+            # (docs/02 — "Admin tizimga kira olmayapti").
+            await alert_error(
+                source="login",
+                context=f"tasdiqlash kodi yuborilmadi ({user.email})",
+                exc=RuntimeError("send_email muvaffaqiyatsiz tugadi"),
+            )
+        return {"status": "verification_required", "code_delivered": sent}
 
     return {"status": "ok", **_issue_tokens(user)}
 
@@ -338,8 +355,7 @@ async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
     user = await get_by_id(db, uuid.UUID(claims["sub"]))
     # is_active bu yerda ham tekshirilishi shart: aks holda hisobi nofaol qilingan
     # (masalan, ishdan bo'shagan tarbiyachi) foydalanuvchi refresh token muddati
-    # tugagunicha — 30 kun davomida — yangi access token olib, tizimdan foydalanishda
-    # davom etadi.
+    # tugagunicha yangi access token olib, tizimdan foydalanishda davom etadi.
     if user is None or not user.is_active:
         raise AuthError("Foydalanuvchi topilmadi yoki hisobi faol emas")
 
