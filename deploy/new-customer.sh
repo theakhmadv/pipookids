@@ -159,23 +159,32 @@ limit_req_zone \$binary_remote_addr zone=pipookids_api:10m rate=30r/s;
 limit_req_status 429;
 
 server {
-    server_name ${DOMAIN};
+    # \`www\` ham shu yerda: DNS'da ikkala yozuv ham serverga qaratilgan
+    # (docs/01, 2-qadam). Bunisiz www.\${DOMAIN} ga kelgan so'rov bu blokka
+    # tushmay, nginx'ning standart serveriga borib qolardi.
+    server_name ${DOMAIN} www.${DOMAIN};
 
     # Barcha javoblarga qo'yiladi. \`always\` — xato javoblarida ham qolishi uchun.
     # Diqqat: biror \`location\` ichida \`add_header\` paydo bo'lsa, shu joyda
     # quyidagilar MEROS BO'LMAY QOLADI va ularni o'sha yerda takrorlash kerak.
     #
-    # includeSubDomains ATAYLAB yo'q: certbot sertifikatni faqat asosiy domenga
-    # oladi, \`www\` esa qamrab olinmagan. Qo'shilsa, brauzer www uchun ham HTTPS
-    # talab qiladi va sayt ochilmay qoladi.
+    # includeSubDomains ATAYLAB yo'q. Certbot quyida www bilan birga sertifikat
+    # olishga urinadi, lekin www yozuvi hali tarqalmagan bo'lsa faqat asosiy
+    # domen bilan qaytadi. O'sha holatda includeSubDomains www ni butunlay
+    # ochilmaydigan qilib qo'yardi — brauzer HTTPS talab qiladi, sertifikat esa
+    # yo'q. Sertifikat www ni qamraganiga ishonch hosil qilgach
+    # (\`certbot certificates\`) uni qo'lda kuchaytirish mumkin:
+    #     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
@@ -209,6 +218,7 @@ server {
     location = /api/payme/webhook {
         proxy_pass http://127.0.0.1:8000/payme/webhook;
         proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 60s;
@@ -225,6 +235,7 @@ server {
         rewrite ^/api/(.*)\$ /\$1 break;
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
@@ -236,6 +247,7 @@ server {
 
         proxy_pass http://127.0.0.1:8000/;
         proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 60s;
@@ -376,9 +388,25 @@ ssh -i "$SSH_KEY" "$SERVER" \
    rm -f /etc/nginx/sites-enabled/default && nginx -t -q && systemctl reload nginx"
 
 bold "── SSL sertifikati ──"
-ssh -i "$SSH_KEY" "$SERVER" \
-  "certbot --nginx -d ${DOMAIN} --non-interactive --agree-tos -m ${ADMIN_EMAIL} --redirect" \
-  || echo "  ⚠️ SSL o'rnatilmadi — DNS hali yo'naltirilmagan bo'lishi mumkin. Keyinroq qo'lda: certbot --nginx -d ${DOMAIN}"
+# Sertifikat `www` ni ham qamraydi: docs/01 ikkala A yozuvini ham serverga
+# qaratishni aytadi va nginx bloki ikkalasini ham tinglaydi. Bunisiz
+# www.${DOMAIN} da brauzer sertifikat xatosini ko'rsatardi.
+#
+# Certbot BARCHA domenlarni birdan tekshiradi — www yozuvi hali tarqalmagan
+# bo'lsa butun sertifikat berilmaydi. Shuning uchun muvaffaqiyatsiz bo'lsa
+# faqat asosiy domen bilan qayta urinamiz: sayt umuman SSL siz qolgandan ko'ra
+# `www` siz sertifikat ma'qul. www keyinroq qo'shiladi (buyruq quyida).
+if ssh -i "$SSH_KEY" "$SERVER" \
+  "certbot --nginx -d ${DOMAIN} -d www.${DOMAIN} --non-interactive --agree-tos -m ${ADMIN_EMAIL} --redirect"; then
+  echo "  Sertifikat ${DOMAIN} va www.${DOMAIN} uchun olindi"
+elif ssh -i "$SSH_KEY" "$SERVER" \
+  "certbot --nginx -d ${DOMAIN} --non-interactive --agree-tos -m ${ADMIN_EMAIL} --redirect"; then
+  echo "  ⚠️ Sertifikat faqat ${DOMAIN} uchun olindi — www yozuvi hali tarqalmagan."
+  echo "     DNS tarqalgach: certbot --nginx -d ${DOMAIN} -d www.${DOMAIN} --expand"
+else
+  echo "  ⚠️ SSL o'rnatilmadi — DNS hali yo'naltirilmagan bo'lishi mumkin."
+  echo "     Keyinroq qo'lda: certbot --nginx -d ${DOMAIN} -d www.${DOMAIN}"
+fi
 
 bold "── Kod yuborilmoqda va ishga tushirilmoqda ──"
 "${PROJECT_DIR}/deploy/push.sh" "$SLUG"
