@@ -605,17 +605,17 @@ Nol bo'lmasa — menga yozing, o'sha holatni tekshirish kerak.
 
 `new-customer.sh` endi nginx cheklovlarini, xavfsizlik sarlavhalarini, `ufw` va
 faqat-kalitli SSH ni o'zi sozlaydi. Lekin bu **yangi** serverlarga tegishli:
-allaqachon ishlab turgan serverdagi nginx fayli o'z joyida qoladi va yangi
-sozlamalarni olmaydi.
+allaqachon ishlab turgan serverdagi nginx fayli o'z joyida qoladi.
 
-Quyidagilar o'sha serverlarga bir marta qo'lda qo'llanadi. `<IP>` va `<domen>`
-ni o'zingiznikiga almashtiring.
+> **Faylni SHABLON BILAN ALMASHTIRMANG.** Ishlab turgan serverning
+> konfiguratsiyasi vaqt o'tib shablondan oldinga ketgan bo'lishi mumkin —
+> `pipookids.com` da aynan shunday edi: unda `www` server_name'da, kuchliroq
+> HSTS va `X-Real-IP` bor edi, shablonda esa yo'q. Almashtirish ularni
+> yo'qotardi va certbot'ning SSL blokini ham o'chirardi. To'g'ri yo'l —
+> **yetishmayotganini qo'shish**.
 
-> Nginx faylini almashtirish SSL sozlamasini ham o'chiradi — uni certbot
-> qo'shgan edi. Shuning uchun oxirida certbot qayta yuritiladi. Zaxira nusxa
-> olinadi va xato bo'lsa hammasi orqaga qaytariladi.
-
-**1. Devor va SSH** (nginx'ga tegmaydi, xavfsiz):
+**1. Devor va SSH** (nginx'ga tegmaydi, xavfsiz). Allaqachon sozlangan bo'lsa
+buyruq hech narsani o'zgartirmaydi:
 
 ```bash
 ssh -i ~/.ssh/pipookids_hetzner root@<IP> "
@@ -634,47 +634,86 @@ Shundan keyin **yangi terminal ochib** serverga kira olishingizni tekshiring.
 Kira olmasangiz — eski terminal hali ochiq, `rm /etc/ssh/sshd_config.d/00-pipookids.conf`
 va `systemctl reload ssh` bilan orqaga qayting.
 
-**2. Nginx.** Yangi faylni mahalliy kompyuteringizda tayyorlaymiz —
-`new-customer.sh` yaratgan `deploy/customers/<mijoz>/nginx.conf` dan foydalaning.
-Yo'q bo'lsa, skriptni bir marta ishga tushirib, "Serverni hozir sozlaymizmi?"
-so'roviga **yo'q** deb javob bering: fayllar yaratiladi, serverga tegilmaydi.
+**2. Nginx — nima yetishmayotganini aniqlang.** Fayl nomi mijozga qarab farq
+qiladi (`pipookids.com` da u shunchaki `pipookids`):
 
 ```bash
-# Zaxira
-ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
-  "cp /etc/nginx/sites-available/<domen> /root/nginx-<domen>.bak"
-
-# Yangi fayl
-scp -i ~/.ssh/pipookids_hetzner deploy/customers/<mijoz>/nginx.conf \
-  root@<IP>:/etc/nginx/sites-available/<domen>
-
-# SSL ni qaytarish va tekshirish
 ssh -i ~/.ssh/pipookids_hetzner root@<IP> "
-  certbot --nginx -d <domen> --non-interactive --agree-tos \
-    -m <admin-email> --redirect --keep-until-expiring
-  nginx -t && systemctl reload nginx && echo 'nginx yangilandi'
+  CONF=\$(readlink -f /etc/nginx/sites-enabled/* | head -1)
+  echo \"fayl: \$CONF\"
+  for d in limit_req_zone Strict-Transport-Security X-Content-Type-Options \
+           Referrer-Policy Permissions-Policy X-Real-IP 'server_name.*www'; do
+    printf '  %-28s %s\n' \"\$d\" \"\$(grep -cE \"\$d\" \$CONF)\"
+  done
 "
 ```
 
-**3. Tekshirish** — uchtasi ham ishlashi shart:
+`0` chiqqanlari qo'shilishi kerak. Odatda bu faqat `limit_req_zone` bo'ladi.
 
-```bash
-curl -s https://<domen>/api/health          # {"status":"ok",...}
-curl -sI https://<domen>/ | grep -i strict  # Strict-Transport-Security bor
-curl -s -o /dev/null -w '%{http_code}\n' https://<domen>/api/docs   # 401
-```
-
-**Orqaga qaytarish** (biror narsa buzilsa):
+**3. Yetishmayotganini qo'shing.** Faylni tahrirlashdan oldin zaxira oling:
 
 ```bash
 ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
-  "cp /root/nginx-<domen>.bak /etc/nginx/sites-available/<domen> && \
-   nginx -t && systemctl reload nginx"
+  "CONF=\$(readlink -f /etc/nginx/sites-enabled/* | head -1); cp \$CONF /root/nginx.before-hardening"
 ```
 
-> Payme webhook (`/api/payme/webhook`) va Telegram webhook (`/tg/webhook`)
-> cheklovdan **ataylab tashqarida** — to'lov yoki xabar oqimini o'z himoyamiz
-> to'sib qo'ymasligi kerak. Buni o'zgartirmang.
+Keyin faylni qo'lda tahrirlang (`nano`) va `deploy/customers/<mijoz>/nginx.conf`
+dan yetishmayotgan qismlarni ko'chiring:
+
+- `limit_req_zone` va `limit_req_status` — **fayl boshiga**, `server {` dan
+  tashqarida (`sites-enabled/*` nginx.conf ning `http` bloki ichiga qo'shiladi,
+  ya'ni bu to'g'ri kontekst)
+- `limit_req zone=pipookids_api burst=60 nodelay;` — `location /api/` ichiga
+- `limit_req zone=pipookids_auth burst=20 nodelay;` — Swagger blokiga
+- `location = /api/payme/webhook` va `location ~ ^/api/auth/(login|otp|password-reset)`
+  bloklari — mavjud `location /api/` dan **oldin** yozing (tartib shart emas,
+  lekin o'qish osonroq bo'ladi)
+
+Payme va Telegram webhooklarini cheklovga qo'shmang — o'z himoyamiz to'lovni
+yoki xabarni to'sib qo'ymasligi kerak.
+
+**4. Tekshiring va faqat o'tgandan keyin qayta yuklang:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "nginx -t && systemctl reload nginx && echo OK"
+```
+
+**5. Ishlayotganini tasdiqlang** — beshtasi ham:
+
+```bash
+curl -s https://<domen>/api/health                                    # ok
+curl -s -o /dev/null -w '%{http_code}\n' https://www.<domen>/         # 200
+curl -sI https://<domen>/ | grep -i strict-transport                  # sarlavha bor
+curl -s -o /dev/null -w '%{http_code}\n' https://<domen>/api/docs     # 401
+curl -s -X POST https://<domen>/api/payme/webhook \
+  -H 'Content-Type: application/json' -d '{"method":"CheckTransaction","id":1}'   # -32504
+```
+
+Cheklov haqiqatan ishlayotganini ko'rish uchun **har safar boshqa email** bilan
+urinib ko'ring — ilovaning o'z cheklovi bir xil emailni sanaydi, nginx esa IP ni:
+
+```bash
+for i in $(seq 1 40); do
+  curl -s -o /dev/null -w '%{http_code} ' -X POST https://<domen>/api/auth/login \
+    -H 'Content-Type: application/json' -d "{\"email\":\"$i-$RANDOM@x.uz\",\"password\":\"xxxxxxxx\"}"
+done; echo
+```
+
+Bir qismi `401` (ilovaga yetdi), qolgani `429` (nginx to'sdi) bo'lishi kerak.
+Hammasi `401` bo'lsa — cheklov ishlamayapti, `limit_req` qayerga qo'yilganini
+tekshiring. Kim to'sganini jurnal aytadi:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> "grep 'limiting requests' /var/log/nginx/error.log | tail -3"
+```
+
+**Orqaga qaytarish:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "CONF=\$(readlink -f /etc/nginx/sites-enabled/* | head -1); \
+   cp /root/nginx.before-hardening \$CONF && nginx -t && systemctl reload nginx"
+```
 
 ---
 

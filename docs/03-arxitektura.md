@@ -382,8 +382,11 @@ Hammasi `backend/.env` orqali. Standart qiymatlar `app/core/config.py` da.
 
 - Access token 30 daqiqa amal qiladi — nofaol qilish shu vaqtgacha to'liq
   kuchga kirmaydi
-- `www` subdomeniga sertifikat olinmaydi (certbot faqat asosiy domenga
-  chaqiriladi), shuning uchun HSTS'da `includeSubDomains` yo'q
+- HSTS'da `includeSubDomains` standart holda yo'q. Sertifikat `www` ni ham
+  qamraydi, lekin `www` DNS yozuvi hali tarqalmagan bo'lsa certbot faqat asosiy
+  domen bilan qaytadi — o'sha holatda `includeSubDomains` `www` ni butunlay
+  ochilmaydigan qilib qo'yardi. `certbot certificates` ni tekshirib, keyin
+  qo'lda kuchaytiriladi (`pipookids.com` da shunday qilingan)
 - `tenants.status = "suspended"` saqlanadi va ko'rsatiladi, lekin kodda
   tekshirilmaydi — mijozni haqiqatda uzish yo'li `docker compose stop`
 
