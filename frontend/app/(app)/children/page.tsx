@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
+import { DetailRow } from "@/components/DetailRow";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/api";
 import { formatCertificate, normalizeCertificate } from "@/lib/format";
 import { useAutoReload } from "@/lib/useAutoReload";
+import { usePanelFromQuery } from "@/lib/usePanelFromQuery";
 
 type Tab = "all" | "active" | "inactive";
 type SortKey = "name" | "certificate" | "pinfl" | "group" | "status";
@@ -168,30 +170,38 @@ export default function ChildrenPage() {
     }
   }
 
-  async function openDetail(id: string) {
-    if (!token) return;
-    setDetailId(id);
-    setEditMode(false);
-    setDetail(null);
-    setDetailInvoices([]);
-    try {
-      const [childData, invoicesData] = await Promise.all([
-        getChild(token, id),
-        listInvoices(token, { childId: id }),
-      ]);
-      setDetail(childData);
-      setDetailInvoices(invoicesData);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
-      setDetailId(null);
-    }
-  }
+  // useCallback — usePanelFromQuery buni bog'liqlik sifatida oladi.
+  const openDetail = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      setDetailId(id);
+      setEditMode(false);
+      setDetail(null);
+      setDetailInvoices([]);
+      try {
+        const [childData, invoicesData] = await Promise.all([
+          getChild(token, id),
+          listInvoices(token, { childId: id }),
+        ]);
+        setDetail(childData);
+        setDetailInvoices(invoicesData);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
+        setDetailId(null);
+      }
+    },
+    [token],
+  );
+
+  // Boshqa bo'limdan `/children?id=...` bilan kelinganda panel darhol ochiladi.
+  const clearQuery = usePanelFromQuery("/children", openDetail, !!token);
 
   function closeDetail() {
     setDetailId(null);
     setDetail(null);
     setDetailInvoices([]);
     setEditMode(false);
+    clearQuery();
   }
 
   function startEdit() {
@@ -696,11 +706,3 @@ function Field({ label, required, children }: { label: string; required?: boolea
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--color-panel-border)] pb-3 dark:border-zinc-900">
-      <span className="text-sm text-[var(--color-muted)]">{label}</span>
-      <span className="text-sm font-semibold text-black dark:text-white">{value}</span>
-    </div>
-  );
-}

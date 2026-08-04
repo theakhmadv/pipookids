@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { DetailRow } from "@/components/DetailRow";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -33,6 +33,7 @@ import {
   updateUser,
 } from "@/lib/api";
 import { useAutoReload } from "@/lib/useAutoReload";
+import { usePanelFromQuery } from "@/lib/usePanelFromQuery";
 
 type Tab = "all" | "active" | "inactive";
 type SortKey = "name" | "phone" | "pinfl" | "group" | "status";
@@ -52,8 +53,6 @@ function fullName(u: { first_name: string | null; last_name: string | null }): s
 
 export default function ParentsPage() {
   const { user, token, loading } = useAuth();
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const [parents, setParents] = useState<UserOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -194,24 +193,16 @@ export default function ParentsPage() {
     [token],
   );
 
+  // Bola kartochkasidan `/parents?id=...` bilan kelinganda o'sha ota-onaning
+  // paneli darhol ochiladi.
+  const clearQuery = usePanelFromQuery("/parents", openDetail, !!token);
+
   function closeDetail() {
     setDetailId(null);
     setDetail(null);
     setEditMode(false);
-    // Manzilda `?id=...` qolsa, sahifa yangilanganda panel qaytadan ochilardi.
-    if (searchParams.get("id")) router.replace("/parents");
+    clearQuery();
   }
-
-  // Bola kartochkasidan `/parents?id=...` bilan kelinganda o'sha ota-onaning
-  // paneli darhol ochiladi. Ilgari u yerdan `/staff/<id>` ga o'tilardi: ota-ona
-  // xodimlar sahifasida ko'rinar, yon menyu esa "Xodimlar" ni yoqib turardi.
-  const ochilgan = useRef<string | null>(null);
-  useEffect(() => {
-    const id = searchParams.get("id");
-    if (!token || !id || ochilgan.current === id) return;
-    ochilgan.current = id;
-    void openDetail(id);
-  }, [token, searchParams, openDetail]);
 
   function startEdit() {
     if (!detail) return;
@@ -662,7 +653,8 @@ export default function ParentsPage() {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <DetailRow label="Ism familya" value={fullName(detail)} />
+              <DetailRow label="F.I.Sh." value={fullName(detail)} />
+              <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ?? "—"} />
               <DetailRow label="Email" value={detail.email ?? "—"} />
               <DetailRow label="Telefon" value={detail.phone ?? "—"} />
@@ -740,11 +732,3 @@ function Field({ label, required, children }: { label: string; required?: boolea
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--color-panel-border)] pb-3 dark:border-zinc-900">
-      <span className="text-sm text-[var(--color-muted)]">{label}</span>
-      <span className="text-sm font-semibold text-black dark:text-white">{value}</span>
-    </div>
-  );
-}
