@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { DetailRow } from "@/components/DetailRow";
 import { useAuth } from "@/components/AuthProvider";
 import { Modal } from "@/components/Modal";
 import { RowActionsMenu, type RowAction } from "@/components/RowActionsMenu";
@@ -1276,11 +1277,3 @@ function Field({ label, required, children }: { label: string; required?: boolea
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--color-panel-border)] pb-3 dark:border-zinc-900">
-      <span className="text-sm text-[var(--color-muted)]">{label}</span>
-      <span className="text-sm font-semibold text-black dark:text-white">{value}</span>
-    </div>
-  );
-}

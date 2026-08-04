@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { DetailRow } from "@/components/DetailRow";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -28,6 +29,7 @@ import {
   updateUser,
 } from "@/lib/api";
 import { useAutoReload } from "@/lib/useAutoReload";
+import { usePanelFromQuery } from "@/lib/usePanelFromQuery";
 
 type Tab = "all" | "active" | "inactive";
 type SortKey = "name" | "phone" | "passport" | "group" | "status";
@@ -125,24 +127,32 @@ export default function StaffPage() {
     return [u.first_name, u.last_name].filter(Boolean).join(" ") || "—";
   }
 
-  async function openDetail(id: string) {
-    if (!token) return;
-    setDetailId(id);
-    setEditMode(false);
-    setDetail(null);
-    try {
-      const d = await getUser(token, id);
-      setDetail(d);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
-      setDetailId(null);
-    }
-  }
+  // useCallback — usePanelFromQuery buni bog'liqlik sifatida oladi.
+  const openDetail = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      setDetailId(id);
+      setEditMode(false);
+      setDetail(null);
+      try {
+        const d = await getUser(token, id);
+        setDetail(d);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
+        setDetailId(null);
+      }
+    },
+    [token],
+  );
+
+  // Boshqa bo'limdan `/staff?id=...` bilan kelinganda panel darhol ochiladi.
+  const clearQuery = usePanelFromQuery("/staff", openDetail, !!token);
 
   function closeDetail() {
     setDetailId(null);
     setDetail(null);
     setEditMode(false);
+    clearQuery();
   }
 
   function startEdit() {
@@ -566,11 +576,3 @@ function Field({ label, required, children }: { label: string; required?: boolea
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--color-panel-border)] pb-3 dark:border-zinc-900">
-      <span className="text-sm text-[var(--color-muted)]">{label}</span>
-      <span className="text-sm font-semibold text-black dark:text-white">{value}</span>
-    </div>
-  );
-}

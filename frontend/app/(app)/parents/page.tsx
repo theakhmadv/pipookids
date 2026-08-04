@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { DetailRow } from "@/components/DetailRow";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -32,6 +33,7 @@ import {
   updateUser,
 } from "@/lib/api";
 import { useAutoReload } from "@/lib/useAutoReload";
+import { usePanelFromQuery } from "@/lib/usePanelFromQuery";
 
 type Tab = "all" | "active" | "inactive";
 type SortKey = "name" | "phone" | "pinfl" | "group" | "status";
@@ -172,24 +174,34 @@ export default function ParentsPage() {
     }
   }
 
-  async function openDetail(id: string) {
-    if (!token) return;
-    setDetailId(id);
-    setEditMode(false);
-    setDetail(null);
-    try {
-      const d = await getUser(token, id);
-      setDetail(d);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
-      setDetailId(null);
-    }
-  }
+  // useCallback — quyidagi effekt buni bog'liqlik sifatida oladi; oddiy
+  // funksiya bo'lsa har renderda yangisi yaralib, effekt qayta ishga tushardi.
+  const openDetail = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      setDetailId(id);
+      setEditMode(false);
+      setDetail(null);
+      try {
+        const d = await getUser(token, id);
+        setDetail(d);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
+        setDetailId(null);
+      }
+    },
+    [token],
+  );
+
+  // Bola kartochkasidan `/parents?id=...` bilan kelinganda o'sha ota-onaning
+  // paneli darhol ochiladi.
+  const clearQuery = usePanelFromQuery("/parents", openDetail, !!token);
 
   function closeDetail() {
     setDetailId(null);
     setDetail(null);
     setEditMode(false);
+    clearQuery();
   }
 
   function startEdit() {
@@ -641,7 +653,8 @@ export default function ParentsPage() {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <DetailRow label="Ism familya" value={fullName(detail)} />
+              <DetailRow label="F.I.Sh." value={fullName(detail)} />
+              <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ?? "—"} />
               <DetailRow label="Email" value={detail.email ?? "—"} />
               <DetailRow label="Telefon" value={detail.phone ?? "—"} />
@@ -719,11 +732,3 @@ function Field({ label, required, children }: { label: string; required?: boolea
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--color-panel-border)] pb-3 dark:border-zinc-900">
-      <span className="text-sm text-[var(--color-muted)]">{label}</span>
-      <span className="text-sm font-semibold text-black dark:text-white">{value}</span>
-    </div>
-  );
-}
