@@ -29,6 +29,7 @@ import {
   listGroups,
   listInvoices,
   updateChild,
+  updateParentRelation,
 } from "@/lib/api";
 import { formatCertificate, normalizeCertificate } from "@/lib/format";
 import { useAutoReload } from "@/lib/useAutoReload";
@@ -47,6 +48,7 @@ const STATUS_LABELS: Record<string, string> = {
 const EMPTY_EDIT_FORM = {
   first_name: "",
   last_name: "",
+  middle_name: "",
   birth_date: "",
   birth_certificate_number: "",
   pinfl: "",
@@ -196,6 +198,26 @@ export default function ChildrenPage() {
   // Boshqa bo'limdan `/children?id=...` bilan kelinganda panel darhol ochiladi.
   const clearQuery = usePanelFromQuery("/children", openDetail, !!token);
 
+  async function handleRelationChange(parentId: string, relation: string) {
+    if (!token || !detailId) return;
+    setError(null);
+    try {
+      await updateParentRelation(
+        token,
+        detailId,
+        parentId,
+        relation === "" ? null : (relation as "father" | "mother"),
+      );
+      // Panelni qayta yuklaymiz — bir bolada ikkita ota bo'lolmaydi, ya'ni
+      // server so'rovni rad etgan bo'lishi mumkin va ekran haqiqatga mos
+      // qolishi kerak.
+      setDetail(await getChild(token, detailId));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Munosabatni o'zgartirishda xatolik");
+      setDetail(await getChild(token, detailId));
+    }
+  }
+
   function closeDetail() {
     setDetailId(null);
     setDetail(null);
@@ -209,6 +231,7 @@ export default function ChildrenPage() {
     setEditForm({
       first_name: detail.first_name,
       last_name: detail.last_name,
+      middle_name: detail.middle_name ?? "",
       birth_date: detail.birth_date ?? "",
       birth_certificate_number: formatCertificate(detail.birth_certificate_number) ?? "",
       pinfl: detail.pinfl ?? "",
@@ -226,6 +249,7 @@ export default function ChildrenPage() {
       const updated = await updateChild(token, detailId, {
         first_name: editForm.first_name,
         last_name: editForm.last_name,
+        middle_name: editForm.middle_name || null,
         birth_date: editForm.birth_date || null,
         birth_certificate_number: normalizeCertificate(editForm.birth_certificate_number) || null,
         pinfl: editForm.pinfl || null,
@@ -506,6 +530,13 @@ export default function ChildrenPage() {
                 className={inputClass}
               />
             </Field>
+            <Field label="Otasining ismi">
+              <input
+                value={editForm.middle_name}
+                onChange={(e) => setEditForm({ ...editForm, middle_name: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
             <Field label="Tug'ilgan sana">
               <input
                 type="date"
@@ -589,13 +620,27 @@ export default function ChildrenPage() {
                   >
                     <span className="text-black dark:text-zinc-100">
                       {p.first_name} {p.last_name}
-                      {p.relation && (
-                        <span className="ml-2 text-xs text-[var(--color-muted)]">
-                          ({p.relation === "father" ? "Otasi" : "Onasi"})
-                        </span>
-                      )}
                     </span>
-                    <span className="text-[var(--color-muted)]">{p.phone ?? "—"}</span>
+                    {isAdmin ? (
+                      // Munosabatni shu yerdan tuzatish mumkin. Ilgari u faqat
+                      // bog'lash paytida o'rnatilardi va keyin o'zgartirib
+                      // bo'lmasdi — bbit importida u avtomatik aniqlangani
+                      // uchun xato bo'lishi ehtimoli bor.
+                      <select
+                        value={p.relation ?? ""}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => handleRelationChange(p.id, e.target.value)}
+                        className="rounded-lg border border-[var(--color-panel-border)] bg-transparent px-2 py-1 text-xs text-[var(--color-muted)] outline-none focus:border-[var(--color-brand)] dark:border-zinc-700"
+                      >
+                        <option value="">Ko&apos;rsatilmagan</option>
+                        <option value="father">Otasi</option>
+                        <option value="mother">Onasi</option>
+                      </select>
+                    ) : (
+                      <span className="text-[var(--color-muted)]">
+                        {p.relation === "father" ? "Otasi" : p.relation === "mother" ? "Onasi" : "—"}
+                      </span>
+                    )}
                   </li>
                 ))}
                 {detail.parents.length === 0 && (

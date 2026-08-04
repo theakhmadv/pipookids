@@ -41,6 +41,7 @@ type SortKey = "name" | "phone" | "pinfl" | "group" | "status";
 const EMPTY_EDIT_FORM = {
   first_name: "",
   last_name: "",
+  middle_name: "",
   birth_date: "",
   passport_series: "",
   pinfl: "",
@@ -209,6 +210,7 @@ export default function ParentsPage() {
     setEditForm({
       first_name: detail.first_name ?? "",
       last_name: detail.last_name ?? "",
+      middle_name: detail.middle_name ?? "",
       birth_date: detail.birth_date ?? "",
       passport_series: detail.passport_series ?? "",
       pinfl: detail.pinfl ?? "",
@@ -303,6 +305,7 @@ export default function ParentsPage() {
       const updated = await updateUser(token, detailId, {
         first_name: editForm.first_name,
         last_name: editForm.last_name,
+        middle_name: editForm.middle_name || null,
         birth_date: editForm.birth_date || null,
         passport_series: editForm.passport_series || null,
         pinfl: editForm.pinfl || null,
@@ -604,6 +607,13 @@ export default function ParentsPage() {
                 required
                 value={editForm.last_name}
                 onChange={(e) => setEditForm({ ...editForm, last_name: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Otasining ismi">
+              <input
+                value={editForm.middle_name}
+                onChange={(e) => setEditForm({ ...editForm, middle_name: e.target.value })}
                 className={inputClass}
               />
             </Field>

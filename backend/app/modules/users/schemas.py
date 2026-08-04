@@ -33,6 +33,10 @@ class ParentCreateRequest(BaseModel):
 class UserUpdate(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    # Ota-ona yaratilganda otasining ismi so'raladi va ekranda ko'rsatiladi,
+    # lekin bu yerda bo'lmagani uchun uni keyin tuzatib bo'lmasdi — xato bilan
+    # kiritilgan ism abadiy qolib ketardi.
+    middle_name: str | None = Field(default=None, min_length=1, max_length=100)
     birth_date: date | None = None
     passport_series: str | None = Field(default=None, pattern=PASSPORT_PATTERN)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)

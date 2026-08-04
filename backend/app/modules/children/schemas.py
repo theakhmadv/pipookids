@@ -85,6 +85,9 @@ class ChildOut(BaseModel):
 class ChildUpdate(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    # Bola qo'shilganda otasining ismi majburiy va kartochkada ko'rsatiladi,
+    # lekin bu yerda bo'lmagani uchun uni tahrirlab bo'lmasdi.
+    middle_name: str | None = Field(default=None, min_length=1, max_length=100)
     birth_date: date | None = None
     birth_certificate_number: str | None = Field(default=None, pattern=BIRTH_CERTIFICATE_PATTERN)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
@@ -96,6 +99,11 @@ class LinkParentRequest(BaseModel):
     parent_pinfl: str = Field(min_length=14, max_length=14)
     # Bo'sh qoldirilsa munosabat ko'rsatilmaydi; "father" bo'lsa bolaga bitta ota
     # cheklovi tekshiriladi.
+    relation: Literal["father", "mother"] | None = None
+
+
+class ParentRelationUpdate(BaseModel):
+    # Bo'sh qoldirilsa munosabat olib tashlanadi (kim ekani noma'lum bo'lib qoladi).
     relation: Literal["father", "mother"] | None = None
 
 

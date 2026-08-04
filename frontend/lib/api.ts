@@ -461,6 +461,7 @@ export function updateChild(
   payload: Partial<{
     first_name: string;
     last_name: string;
+    middle_name: string | null;
     birth_date: string | null;
     birth_certificate_number: string | null;
     pinfl: string | null;
@@ -505,6 +506,23 @@ export function linkParent(
       method: "POST",
       body: JSON.stringify({ parent_pinfl: parentPinfl, relation: relation ?? null }),
     })
+  );
+}
+
+/** Bog'langan ota-onaning otasi/onasi ekanini o'zgartiradi.
+ *
+ * Ilgari munosabat faqat bog'lash paytida o'rnatilardi va keyin uni tuzatib
+ * bo'lmasdi — bbit importida u avtomatik aniqlangani uchun bu ayniqsa sezilardi.
+ */
+export function updateParentRelation(
+  token: string,
+  childId: string,
+  parentId: string,
+  relation: "father" | "mother" | null
+): Promise<void> {
+  return request<void>(
+    `/children/${childId}/parents/${parentId}`,
+    authed(token, { method: "PATCH", body: JSON.stringify({ relation }) })
   );
 }
 
@@ -570,6 +588,7 @@ export function updateUser(
   payload: Partial<{
     first_name: string;
     last_name: string;
+    middle_name: string | null;
     birth_date: string | null;
     passport_series: string | null;
     pinfl: string | null;

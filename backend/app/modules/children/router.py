@@ -15,6 +15,7 @@ from app.modules.children.schemas import (
     GroupOut,
     GroupUpdate,
     LinkParentRequest,
+    ParentRelationUpdate,
 )
 from app.modules.children.service import (
     ChildrenError,
@@ -26,6 +27,7 @@ from app.modules.children.service import (
     get_groups,
     remove_child,
     remove_group,
+    update_parent_relation,
     update_child_detail,
     update_group_detail,
 )
@@ -240,6 +242,31 @@ async def link_parent_route(
             tenant_id=_require_tenant(tenant_id),
             child_id=child_id,
             parent_pinfl=payload.parent_pinfl,
+            relation=payload.relation,
+        )
+    except ChildrenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.patch(
+    "/children/{child_id}/parents/{parent_id}",
+    summary="Ota-ona munosabatini o'zgartirish (otasi/onasi)",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def update_parent_relation_route(
+    child_id: uuid.UUID,
+    parent_id: uuid.UUID,
+    payload: ParentRelationUpdate,
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await update_parent_relation(
+            db,
+            tenant_id=_require_tenant(tenant_id),
+            child_id=child_id,
+            parent_id=parent_id,
             relation=payload.relation,
         )
     except ChildrenError as exc:

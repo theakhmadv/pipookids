@@ -238,3 +238,119 @@ class TestBirthCertificatePattern:
 
         with pytest.raises(ValidationError):
             ChildUpdate(birth_certificate_number=certificate)
+
+
+# --- Tahrirlab bo'lmaydigan maydonlar --------------------------------------
+
+
+class TestEditableFields:
+    """Ilova ko'rsatadigan va saqlaydigan har bir maydon tahrirlanishi kerak.
+
+    `middle_name` yaratishda majburiy, kartochkada ko'rsatilardi, lekin
+    tahrirlash sxemasida yo'q edi — ya'ni xato kiritilgan otasining ismi
+    abadiy qolib ketardi.
+    """
+
+    async def test_child_middle_name_can_be_changed(self, db, tenant, group, admin_user):
+        child = await add_child(
+            db, tenant_id=tenant.id, payload=_child_payload(group_id=group.id, suffix="8"),
+            actor_user_id=admin_user.id,
+        )
+        assert child.middle_name == "Sharif"
+
+        updated = await update_child_detail(
+            db, tenant_id=tenant.id, child_id=child.id,
+            payload=ChildUpdate(middle_name="ABDUFATTOX O`G`LI"),
+            actor_user_id=admin_user.id,
+        )
+
+        assert updated.middle_name == "ABDUFATTOX O`G`LI"
+
+    async def test_parent_middle_name_can_be_changed(self, db, tenant, parent_user):
+        from app.modules.users.schemas import UserUpdate
+        from app.modules.users.service import update_user_detail
+
+        updated = await update_user_detail(
+            db, tenant_id=tenant.id, user_id=parent_user.id,
+            payload=UserUpdate(middle_name="TO`LQIN QIZI"),
+            actor_user_id=parent_user.id,
+        )
+
+        assert updated.middle_name == "TO`LQIN QIZI"
+
+
+class TestParentRelation:
+    """Otasi/onasi ekani bog'langandan keyin ham tuzatilishi kerak.
+
+    bbit importida munosabat PINFL yoki ismning qo'shimchasidan avtomatik
+    aniqlangan — xato bo'lsa uni ilovadan tuzatib bo'lmasdi.
+
+    `parent_user` fikstura ota-onani bolaga "mother" sifatida bog'lab beradi.
+    """
+
+    async def test_relation_can_be_corrected(self, db, tenant, child, parent_user):
+        from app.modules.children.repository import get_parent_link
+        from app.modules.children.service import update_parent_relation
+
+        await update_parent_relation(
+            db, tenant_id=tenant.id, child_id=child.id,
+            parent_id=parent_user.id, relation="father",
+        )
+
+        link = await get_parent_link(db, parent_id=parent_user.id, child_id=child.id)
+        assert link.relation == "father"
+
+    async def test_relation_can_be_cleared(self, db, tenant, child, parent_user):
+        from app.modules.children.repository import get_parent_link
+        from app.modules.children.service import update_parent_relation
+
+        await update_parent_relation(
+            db, tenant_id=tenant.id, child_id=child.id,
+            parent_id=parent_user.id, relation=None,
+        )
+
+        link = await get_parent_link(db, parent_id=parent_user.id, child_id=child.id)
+        assert link.relation is None
+
+    async def test_second_father_is_rejected(self, db, tenant, child, parent_user):
+        from app.modules.children.repository import link_parent
+        from app.modules.children.service import update_parent_relation
+
+        ota = await make_user(
+            db, tenant_id=tenant.id, role="parent", phone="998901000555", pinfl="7" * 14
+        )
+        await link_parent(db, parent_id=ota.id, child_id=child.id, relation="father")
+        await db.commit()
+
+        with pytest.raises(ChildrenError, match="allaqachon otasi"):
+            await update_parent_relation(
+                db, tenant_id=tenant.id, child_id=child.id,
+                parent_id=parent_user.id, relation="father",
+            )
+
+    async def test_keeping_the_same_father_is_allowed(self, db, tenant, child, parent_user):
+        """Otani yana ota deb belgilash "ikkinchi ota" cheklovi ostiga tushmasin."""
+        from app.modules.children.repository import get_parent_link
+        from app.modules.children.service import update_parent_relation
+
+        for _ in range(2):
+            await update_parent_relation(
+                db, tenant_id=tenant.id, child_id=child.id,
+                parent_id=parent_user.id, relation="father",
+            )
+
+        link = await get_parent_link(db, parent_id=parent_user.id, child_id=child.id)
+        assert link.relation == "father"
+
+    async def test_unlinked_parent_is_rejected(self, db, tenant, child):
+        from app.modules.children.service import update_parent_relation
+
+        begona = await make_user(
+            db, tenant_id=tenant.id, role="parent", phone="998901000666", pinfl="3" * 14
+        )
+
+        with pytest.raises(ChildrenError, match="bog'lanmagan"):
+            await update_parent_relation(
+                db, tenant_id=tenant.id, child_id=child.id,
+                parent_id=begona.id, relation="father",
+            )
