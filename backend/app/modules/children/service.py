@@ -19,6 +19,7 @@ from app.modules.children.repository import (
     get_child_by_pinfl,
     get_group,
     get_group_for_teacher,
+    get_parent_link,
     has_father_link,
     is_parent_of_child,
     link_parent,
@@ -27,6 +28,7 @@ from app.modules.children.repository import (
     list_groups,
     list_parents_for_child,
     set_group_teacher,
+    set_parent_relation,
     update_child,
     update_group,
 )
@@ -365,3 +367,35 @@ async def add_parent_link(
         # Ikkita so'rov bir vaqtda kelgan holat.
         await db.rollback()
         raise ChildrenError("Bu ota-ona allaqachon shu bolaga bog'langan") from exc
+
+
+async def update_parent_relation(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    child_id: uuid.UUID,
+    parent_id: uuid.UUID,
+    relation: str | None,
+) -> None:
+    """Mavjud bog'lanishda otasi/onasi ekanini o'zgartiradi.
+
+    Ilgari munosabat faqat bog'lash paytida o'rnatilardi va keyin uni tuzatib
+    bo'lmasdi. Bu ayniqsa bbit'dan import qilingan ota-onalarda bilinadi:
+    ularning ko'pchiligida munosabat PINFL yoki ismning qo'shimchasidan
+    avtomatik aniqlangan, ya'ni xato bo'lishi mumkin.
+    """
+    child = await get_child(db, tenant_id=tenant_id, child_id=child_id)
+    if child is None:
+        raise ChildrenError("Bola topilmadi")
+
+    link = await get_parent_link(db, parent_id=parent_id, child_id=child_id)
+    if link is None:
+        raise ChildrenError("Bu ota-ona shu bolaga bog'lanmagan")
+
+    # Bir bolada ikkita ota bo'lmasligi kerak. O'zini otadan otaga o'zgartirish
+    # (ya'ni hech narsa o'zgarmasa) bu tekshiruvga tushmasligi kerak.
+    if relation == "father" and link.relation != "father" and await has_father_link(db, child_id=child_id):
+        raise ChildrenError("Bu farzandga allaqachon otasi biriktirilgan")
+
+    await set_parent_relation(db, link=link, relation=relation)
+    await db.commit()

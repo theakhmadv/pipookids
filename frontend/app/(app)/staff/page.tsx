@@ -37,6 +37,7 @@ type SortKey = "name" | "phone" | "passport" | "group" | "status";
 const EMPTY_FORM = {
   first_name: "",
   last_name: "",
+  middle_name: "",
   birth_date: "",
   passport_series: "",
   pinfl: "",
@@ -160,6 +161,7 @@ export default function StaffPage() {
     setEditForm({
       first_name: detail.first_name ?? "",
       last_name: detail.last_name ?? "",
+      middle_name: detail.middle_name ?? "",
       birth_date: detail.birth_date ?? "",
       passport_series: detail.passport_series ?? "",
       pinfl: detail.pinfl ?? "",
@@ -204,6 +206,7 @@ export default function StaffPage() {
       const updated = await updateUser(token, detailId, {
         first_name: editForm.first_name,
         last_name: editForm.last_name,
+        middle_name: editForm.middle_name || null,
         birth_date: editForm.birth_date || null,
         passport_series: editForm.passport_series || null,
         pinfl: editForm.pinfl || null,
@@ -453,6 +456,13 @@ export default function StaffPage() {
                 className={inputClass}
               />
             </Field>
+            <Field label="Otasining ismi">
+              <input
+                value={editForm.middle_name}
+                onChange={(e) => setEditForm({ ...editForm, middle_name: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
             <Field label="Tug'ilgan sana">
               <input
                 type="date"
@@ -512,7 +522,8 @@ export default function StaffPage() {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <DetailRow label="Ism familya" value={fullName(detail)} />
+              <DetailRow label="F.I.Sh." value={fullName(detail)} />
+              <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ? formatDate(detail.birth_date) : "—"} />
               <DetailRow label="PINFIL" value={detail.pinfl ?? "—"} />
               <DetailRow label="Pasport seriya raqami" value={detail.passport_series ?? "—"} />

@@ -163,6 +163,21 @@ async def link_parent(
     return link
 
 
+async def get_parent_link(
+    db: AsyncSession, *, parent_id: uuid.UUID, child_id: uuid.UUID
+) -> ParentChild | None:
+    result = await db.execute(
+        select(ParentChild).where(ParentChild.parent_id == parent_id, ParentChild.child_id == child_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def set_parent_relation(db: AsyncSession, *, link: ParentChild, relation: str | None) -> ParentChild:
+    link.relation = relation
+    await db.flush()
+    return link
+
+
 async def is_parent_of_child(db: AsyncSession, *, parent_id: uuid.UUID, child_id: uuid.UUID) -> bool:
     result = await db.execute(
         select(ParentChild).where(ParentChild.parent_id == parent_id, ParentChild.child_id == child_id)
