@@ -571,7 +571,8 @@ export default function ChildrenPage() {
                 {detail.parents.map((p) => (
                   <li
                     key={p.id}
-                    onClick={isAdmin ? () => router.push(`/staff/${p.id}`) : undefined}
+                    // Ota-ona o'z bo'limida ochiladi — xodimlar sahifasida emas.
+                    onClick={isAdmin ? () => router.push(`/parents?id=${p.id}`) : undefined}
                     className={`flex justify-between rounded-lg px-2 py-1.5 text-sm transition-colors ${
                       isAdmin ? "cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900" : ""
                     }`}

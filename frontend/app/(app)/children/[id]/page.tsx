@@ -210,7 +210,11 @@ export default function ChildDetailPage() {
                 {child.parents.map((p) => (
                   <li
                     key={p.id}
-                    onClick={isAdmin ? () => router.push(`/staff/${p.id}`) : undefined}
+                    // Ota-ona o'z bo'limida ochiladi. Ilgari `/staff/<id>` ga
+                    // o'tilardi — ota-onaning ma'lumoti xodimlar sahifasida,
+                    // boshqacha ko'rinishda chiqar va yon menyu "Xodimlar" ni
+                    // yoqib turardi.
+                    onClick={isAdmin ? () => router.push(`/parents?id=${p.id}`) : undefined}
                     className={`flex justify-between text-sm ${
                       isAdmin
                         ? "cursor-pointer rounded-lg px-2 py-1 hover:bg-zinc-50 dark:hover:bg-zinc-900"

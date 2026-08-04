@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountTabs } from "@/components/CountTabs";
@@ -51,6 +52,8 @@ function fullName(u: { first_name: string | null; last_name: string | null }): s
 
 export default function ParentsPage() {
   const { user, token, loading } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [parents, setParents] = useState<UserOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -172,25 +175,43 @@ export default function ParentsPage() {
     }
   }
 
-  async function openDetail(id: string) {
-    if (!token) return;
-    setDetailId(id);
-    setEditMode(false);
-    setDetail(null);
-    try {
-      const d = await getUser(token, id);
-      setDetail(d);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
-      setDetailId(null);
-    }
-  }
+  // useCallback — quyidagi effekt buni bog'liqlik sifatida oladi; oddiy
+  // funksiya bo'lsa har renderda yangisi yaralib, effekt qayta ishga tushardi.
+  const openDetail = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      setDetailId(id);
+      setEditMode(false);
+      setDetail(null);
+      try {
+        const d = await getUser(token, id);
+        setDetail(d);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Yuklashda xatolik");
+        setDetailId(null);
+      }
+    },
+    [token],
+  );
 
   function closeDetail() {
     setDetailId(null);
     setDetail(null);
     setEditMode(false);
+    // Manzilda `?id=...` qolsa, sahifa yangilanganda panel qaytadan ochilardi.
+    if (searchParams.get("id")) router.replace("/parents");
   }
+
+  // Bola kartochkasidan `/parents?id=...` bilan kelinganda o'sha ota-onaning
+  // paneli darhol ochiladi. Ilgari u yerdan `/staff/<id>` ga o'tilardi: ota-ona
+  // xodimlar sahifasida ko'rinar, yon menyu esa "Xodimlar" ni yoqib turardi.
+  const ochilgan = useRef<string | null>(null);
+  useEffect(() => {
+    const id = searchParams.get("id");
+    if (!token || !id || ochilgan.current === id) return;
+    ochilgan.current = id;
+    void openDetail(id);
+  }, [token, searchParams, openDetail]);
 
   function startEdit() {
     if (!detail) return;
