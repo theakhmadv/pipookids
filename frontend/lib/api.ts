@@ -631,6 +631,18 @@ export function markAttendance(
   return request<AttendanceOut>("/attendance", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
+// Butun guruhni bir yo'la belgilash. Bitta so'rov — bittalab yuborilganda
+// telefon 23 ta so'rovni ketma-ket kutardi.
+export function markAttendanceBulk(
+  token: string,
+  payload: { child_ids: string[]; date: string; status: string; comment?: string }
+): Promise<AttendanceOut[]> {
+  return request<AttendanceOut[]>(
+    "/attendance/bulk",
+    authed(token, { method: "POST", body: JSON.stringify(payload) })
+  );
+}
+
 export function listAttendance(
   token: string,
   filters?: { childId?: string; dateFrom?: string; dateTo?: string }

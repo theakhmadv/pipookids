@@ -7,8 +7,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
-from app.modules.attendance.schemas import AttendanceMarkRequest, AttendanceOut, AttendanceSummaryOut
-from app.modules.attendance.service import AttendanceError, get_history_for_claims, get_summary, mark
+from app.modules.attendance.schemas import (
+    AttendanceBulkMarkRequest,
+    AttendanceMarkRequest,
+    AttendanceOut,
+    AttendanceSummaryOut,
+)
+from app.modules.attendance.service import (
+    AttendanceError,
+    get_history_for_claims,
+    get_summary,
+    mark,
+    mark_many,
+)
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 
@@ -32,6 +43,29 @@ async def mark_attendance_route(
 ) -> AttendanceOut:
     try:
         return await mark(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            marked_by=uuid.UUID(claims["sub"]),
+            marked_by_role=claims["role"],
+            payload=payload,
+        )
+    except AttendanceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/bulk",
+    summary="Bir nechta bolaga davomat belgilash",
+    response_model=list[AttendanceOut],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER))],
+)
+async def mark_attendance_bulk_route(
+    payload: AttendanceBulkMarkRequest,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> list[AttendanceOut]:
+    try:
+        return await mark_many(
             db,
             tenant_id=_require_tenant(claims.get("tenant_id")),
             marked_by=uuid.UUID(claims["sub"]),
