@@ -123,15 +123,27 @@ async def test_teacher_can_mark_whole_group_at_once(db, tenant, group, child, te
     assert {r.status for r in records} == {"present"}
 
 
-async def test_bulk_marking_is_all_or_nothing(db, tenant, group, child, teacher_user):
-    """Bitta bola o'tmasa hech biri belgilanmaydi.
+async def test_bulk_marking_is_all_or_nothing(db, tenant, group, child, teacher_user, monkeypatch):
+    """Bitta bola o'tmasa hech biri yozilmaydi.
 
-    Yarmi belgilanib qolsa tarbiyachi qaysi yarmi ekanini bilmasdi va
-    ro'yxatni qaytadan ko'zdan kechirishga majbur bo'lardi.
+    Yarmi belgilanib qolsa tarbiyachi qaysi yarmi ekanini bilmasdi va ro'yxatni
+    qaytadan ko'zdan kechirishga majbur bo'lardi.
+
+    Tekshiruv aynan `commit` chaqirilmaganiga qaraydi: birinchi bola allaqachon
+    `flush` qilingan bo'ladi va o'sha seansdan so'ralsa ko'rinadi — ya'ni
+    jadvalni so'rash "yozildimi" degan savolga javob bermaydi.
     """
-    from tests.conftest import make_user
-    from app.modules.attendance.repository import list_attendance
     from app.modules.children.repository import create_child
+
+    committed = False
+    original_commit = db.commit
+
+    async def spy_commit():
+        nonlocal committed
+        committed = True
+        await original_commit()
+
+    monkeypatch.setattr(db, "commit", spy_commit)
 
     other_group_child = await create_child(
         db,
@@ -144,7 +156,7 @@ async def test_bulk_marking_is_all_or_nothing(db, tenant, group, child, teacher_
         pinfl=None,
         group_id=None,
     )
-    await db.commit()
+    await db.flush()
 
     with pytest.raises(AttendanceError):
         await mark_many(
@@ -157,8 +169,7 @@ async def test_bulk_marking_is_all_or_nothing(db, tenant, group, child, teacher_
             ),
         )
 
-    await db.rollback()
-    assert await list_attendance(db, tenant_id=tenant.id, child_ids=[child.id], date_from=TODAY, date_to=TODAY) == []
+    assert committed is False
 
 
 async def test_teacher_cannot_bulk_mark_a_past_day(db, tenant, child, teacher_user):
