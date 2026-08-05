@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { Modal } from "@/components/Modal";
@@ -200,15 +201,20 @@ export default function AttendancePage() {
     }
   }
 
-  // Telefonda oy to'ri emas, bitta kun ko'rinadi — kunni shu yerdan surasiz.
   // Kun boshqa oyga o'tsa davr ham birga suriladi, aks holda `activeStatsDate`
-  // uni joriy oyga qaytarib tashlardi va tugma ishlamayotgandek ko'rinardi.
+  // uni joriy oyga qaytarib tashlardi va tanlov ishlamayotgandek ko'rinardi.
+  // Strelkalar ham, kalendar ham shu yerdan o'tadi.
+  function selectStatsDay(iso: string) {
+    if (!iso) return;
+    setStatsDate(iso);
+    const nextPeriod = iso.slice(0, 7);
+    if (nextPeriod !== period) setPeriod(nextPeriod);
+  }
+
+  // Telefonda oy to'ri emas, bitta kun ko'rinadi — kunni shu yerdan surasiz.
   function shiftStatsDay(delta: number) {
     const [y, m, d] = activeStatsDate.split("-").map(Number);
-    const next = new Date(y, m - 1, d + delta);
-    setStatsDate(toISODate(next));
-    const nextPeriod = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
-    if (nextPeriod !== period) setPeriod(nextPeriod);
+    selectStatsDay(toISODate(new Date(y, m - 1, d + delta)));
   }
 
   function openEdit(target: EditTarget) {
@@ -365,28 +371,44 @@ export default function AttendancePage() {
           uchun kichik ekranda jadval umuman ko'rsatilmaydi. */}
       <div className="md:hidden">
         <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-[var(--color-panel-border)] bg-white px-2 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+          {/* 44px — barmoq uchun eng kichik ishonchli nishon. Ilgari bu yerda
+              `‹` belgisi turardi: u shrift belgisi bo'lgani uchun shkala
+              kichrayganda u ham kichrayib ketdi va tegib bo'lmay qoldi.
+              Ikonka shriftdan mustaqil. */}
           <button
             type="button"
             onClick={() => shiftStatsDay(-1)}
             aria-label="Oldingi kun"
-            className="rounded-lg px-3 py-2 text-base text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
           >
-            ‹
+            <ChevronLeft className="size-6" strokeWidth={2} />
           </button>
-          <div className="text-center">
+          {/* Sanaga bosilsa kalendar ochiladi.
+              Kalendar — ustidagi ko'rinmas `input[type=date]`. `showPicker()`
+              ishlatilmadi: u eski iOS Safari'da yo'q va tugma jimgina
+              ishlamay qolardi. Ko'rinmas input esa hamma joyda o'z tanlagichini
+              ochadi, chunki brauzer uni oddiy sana maydoni deb biladi. */}
+          <div className="relative flex-1 text-center">
             <p className="font-medium text-black dark:text-zinc-100">
               {formatDayLabel(activeStatsDate)}
               {activeStatsDate === todayIso ? " (bugun)" : ""}
             </p>
             <p className="text-xs text-[var(--color-muted)]">{statsDayWeekday}</p>
+            <input
+              type="date"
+              value={activeStatsDate}
+              onChange={(e) => selectStatsDay(e.target.value)}
+              aria-label="Kunni kalendardan tanlash"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
           </div>
           <button
             type="button"
             onClick={() => shiftStatsDay(1)}
             aria-label="Keyingi kun"
-            className="rounded-lg px-3 py-2 text-base text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
           >
-            ›
+            <ChevronRight className="size-6" strokeWidth={2} />
           </button>
         </div>
 
