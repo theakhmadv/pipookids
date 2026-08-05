@@ -162,16 +162,21 @@ async def create_teacher(
 async def create_parent(
     db: AsyncSession, *, tenant_id: uuid.UUID, payload: ParentCreateRequest, actor_user_id: uuid.UUID
 ) -> User:
-    phone = normalize_phone(payload.phone)
-    if await get_by_phone(db, phone) is not None:
+    # Telefon ixtiyoriy. Berilmasa takrorlanish tekshiruvi ham o'tkazib
+    # yuboriladi: ustun `UNIQUE`, lekin Postgres'da NULL'lar bir-biriga
+    # to'qnashmaydi, ya'ni telefonsiz ota-onalar istagancha bo'lishi mumkin.
+    phone = normalize_phone(payload.phone) if payload.phone else None
+    if phone is not None and await get_by_phone(db, phone) is not None:
         raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
 
-    child = await get_child(db, tenant_id=tenant_id, child_id=payload.child_id)
-    if child is None:
-        raise UserCreateError("Bola topilmadi")
+    # Farzand ham ixtiyoriy — bog'lanmagan ota-ona yaratilaveradi. Tanlangan
+    # bo'lsa esa tekshiruvlar avvalgidek qat'iy qoladi.
+    if payload.child_id is not None:
+        if await get_child(db, tenant_id=tenant_id, child_id=payload.child_id) is None:
+            raise UserCreateError("Bola topilmadi")
 
-    if payload.relation == "father" and await has_father_link(db, child_id=payload.child_id):
-        raise UserCreateError("Bu farzandga allaqachon otasi biriktirilgan")
+        if payload.relation == "father" and await has_father_link(db, child_id=payload.child_id):
+            raise UserCreateError("Bu farzandga allaqachon otasi biriktirilgan")
 
     parent = await create_user(
         db,
@@ -186,7 +191,8 @@ async def create_parent(
         phone=phone,
     )
 
-    await link_parent(db, parent_id=parent.id, child_id=payload.child_id, relation=payload.relation)
+    if payload.child_id is not None:
+        await link_parent(db, parent_id=parent.id, child_id=payload.child_id, relation=payload.relation)
 
     await create_audit_log(
         db,
@@ -195,7 +201,11 @@ async def create_parent(
         action="user.create_parent",
         entity_type="user",
         entity_id=parent.id,
-        details={"first_name": parent.first_name, "last_name": parent.last_name, "child_id": str(payload.child_id)},
+        details={
+            "first_name": parent.first_name,
+            "last_name": parent.last_name,
+            "child_id": str(payload.child_id) if payload.child_id is not None else None,
+        },
     )
     await db.commit()
     return parent

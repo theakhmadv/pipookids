@@ -275,11 +275,11 @@ export default function ChildrenPage() {
       await createChild(token, {
         first_name: childFirstName,
         last_name: childLastName,
-        middle_name: childMiddleName,
-        birth_date: childBirthDate,
-        birth_certificate_number: normalizeCertificate(childCertSeries + childCertNumber),
-        pinfl: childPinfl,
-        group_id: childGroupId,
+        middle_name: childMiddleName || null,
+        birth_date: childBirthDate || null,
+        birth_certificate_number: normalizeCertificate(childCertSeries + childCertNumber) || null,
+        pinfl: childPinfl || null,
+        group_id: childGroupId || null,
       });
       setChildFirstName("");
       setChildLastName("");
@@ -432,60 +432,55 @@ export default function ChildrenPage() {
               className={inputClass}
             />
           </Field>
-          <Field label="Otasining ismi" required>
+          <Field label="Otasining ismi">
             <input
-              required
               value={childMiddleName}
               onChange={(e) => setChildMiddleName(e.target.value)}
               className={inputClass}
             />
           </Field>
-          <Field label="Tug'ilgan sana" required>
+          <Field label="Tug'ilgan sana">
             <input
-              required
               type="date"
               value={childBirthDate}
               onChange={(e) => setChildBirthDate(e.target.value)}
               className={inputClass}
             />
           </Field>
-          <Field label="Guvohnoma seriya raqami" required>
+          {/* Raqamda uzunlik cheklovi ataylab yo'q. Ilgari u 7 xonaga
+              cheklangan edi, hozirgi `T` seriyasining raqami esa 8 xonali —
+              ya'ni eng ko'p uchraydigan guvohnomani kiritib bo'lmasdi. */}
+          <Field label="Guvohnoma seriya raqami">
             <div className="flex gap-2">
               <input
-                required
                 value={childCertSeries}
                 onChange={(e) => setChildCertSeries(e.target.value.toUpperCase())}
-                placeholder="I-SR"
-                maxLength={6}
+                placeholder="T"
                 className={`w-28 ${inputClass}`}
               />
               <input
-                required
                 value={childCertNumber}
-                onChange={(e) => setChildCertNumber(e.target.value.replace(/\D/g, "").slice(0, 7))}
-                placeholder="1234567"
-                maxLength={7}
+                onChange={(e) => setChildCertNumber(e.target.value.replace(/\D/g, ""))}
+                placeholder="45689115"
                 className={`flex-1 ${inputClass}`}
               />
             </div>
           </Field>
-          <Field label="PINFIL" required>
+          <Field label="PINFIL">
             <input
-              required
               value={childPinfl}
               onChange={(e) => setChildPinfl(e.target.value.replace(/\D/g, ""))}
               maxLength={14}
               className={inputClass}
             />
           </Field>
-          <Field label="Guruh" required>
+          <Field label="Guruh">
             <select
-              required
               value={childGroupId}
               onChange={(e) => setChildGroupId(e.target.value)}
               className={inputClass}
             >
-              <option value="">Guruhni tanlang</option>
+              <option value="">Guruhsiz</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -549,7 +544,7 @@ export default function ChildrenPage() {
               <input
                 value={editForm.birth_certificate_number}
                 onChange={(e) => setEditForm({ ...editForm, birth_certificate_number: e.target.value.toUpperCase() })}
-                placeholder="I-SR 1234567"
+                placeholder="T 45689115"
                 className={inputClass}
               />
             </Field>

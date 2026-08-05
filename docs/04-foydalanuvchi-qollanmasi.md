@@ -67,15 +67,28 @@ Barcha guruhlarni oldin yarating — bolani kiritganda guruh tanlash kerak bo'la
 
 | Maydon | Talab |
 |---|---|
-| Ismi, Familyasi, Otasining ismi | Majburiy |
-| Tug'ilgan sana | Majburiy |
-| Guvohnoma raqami | `AB1234567` ko'rinishida |
-| PINFIL | 14 ta raqam |
-| Guruh | Ro'yxatdan tanlanadi |
+| Ismi, Familyasi | **Majburiy** |
+| Otasining ismi | Ixtiyoriy |
+| Tug'ilgan sana | Ixtiyoriy |
+| Guvohnoma seriya va raqami | Ixtiyoriy, ko'rinishi tekshirilmaydi |
+| PINFIL | Ixtiyoriy, kiritilsa 14 ta raqam |
+| Guruh | Ixtiyoriy — bo'sh qoldirilsa "Guruhsiz" |
+
+> **Faqat ism va familya majburiy.** Bola bog'chaga hujjatlari to'liq bo'lmagan
+> holda ham keladi: guvohnomasi qo'lda yo'q, PINFLi keyin aniqlanadi, guruhi
+> hali tanlanmagan. Shunday bo'lsa bolani hozir kiritib qo'ying —
+> yetishmaganini keyin **⋮** → **Ko'rish** → **Tahrirlash** dan to'ldirasiz.
+> O'ylab topilgan raqam yozishdan ko'ra bo'sh qoldirgan yaxshi.
+
+> **Guvohnoma raqamining shakli tekshirilmaydi.** Hujjatda qanday bo'lsa
+> shunday yozing: `T 45689115`, `III-SR 0016862`, kirill harflari bilan
+> `VII-ИК 723272` — hammasi qabul qilinadi. Seriya bilan raqam alohida
+> kataklarda, `№` belgisini yozish shart emas.
 
 > **PINFIL takrorlanmaydi.** Bir bolani ikki marta kiritmoqchi bo'lsangiz, tizim
 > to'xtatadi va kim allaqachon kiritilganini aytadi. Bu 150 bolani kiritishda
-> adashib ketmaslik uchun.
+> adashib ketmaslik uchun. Bo'sh qoldirilgan PINFLlar bir-biriga xalaqit
+> bermaydi — PINFLsiz bolalar istagancha bo'lishi mumkin.
 
 ### Bolani tahrirlash yoki o'chirish
 
@@ -122,10 +135,18 @@ Tarbiyachi qayd etgan to'lov **siz tasdiqlaguningizcha** hisobga olinmaydi.
 
 **Bolalar** → **"+ Ota-ona qo'shish"**
 
-Ota-onani **bolaga bog'lab** yaratasiz — kimning ota-onasi ekanini tanlaysiz va
-munosabatini ko'rsatasiz (otasi / onasi).
+Bu yerda **hech bir maydon majburiy emas** — ismi ma'lum bo'lsa, faqat shuni
+yozib qo'ysangiz ham bo'ladi. Odatda ota-onani darhol **bolaga bog'lab**
+yaratasiz: farzandini tanlaysiz va munosabatini ko'rsatasiz (otasi / onasi).
 
 Bir bolaga ikkita ota-ona bog'lash mumkin — ikkalasi ham xabar oladi.
+
+Ikkitasini bo'sh qoldirishning oqibati bor, shuni bilib turing:
+
+| Bo'sh qolsa | Nima bo'ladi |
+|---|---|
+| **Telefon** | Ota-ona tizimga kira olmaydi (kirish kodi shu raqamga bog'langan) va Telegram xabarlarini olmaydi. Raqamini keyin tahrirlashdan qo'shsangiz darhol ishlab ketadi. |
+| **PINFIL** va farzandi | Ota-onani keyinroq bolaga bog'lab bo'lmaydi — quyidagi bog'lash oynasi aynan PINFIL bo'yicha qidiradi. Avval tahrirlashdan PINFLini qo'shing. |
 
 ### Mavjud ota-onani boshqa farzandga bog'lash
 

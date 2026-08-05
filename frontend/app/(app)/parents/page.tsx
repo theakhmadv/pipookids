@@ -237,23 +237,22 @@ export default function ParentsPage() {
   async function handleCreateParent(e: React.FormEvent) {
     e.preventDefault();
     if (!token || creating) return;
-    if (!pRelation) {
-      setError("Ota yoki Onasini tanlang");
-      return;
-    }
     setError(null);
     setCreating(true);
     try {
       await createParent(token, {
-        first_name: pFirstName,
-        last_name: pLastName,
-        middle_name: pMiddleName,
-        birth_date: pBirthDate,
-        phone: pPhone,
-        passport_series: pPassportSeries + pPassportNumber,
-        pinfl: pPinfl,
-        child_id: pChildId,
-        relation: pRelation,
+        first_name: pFirstName || null,
+        last_name: pLastName || null,
+        middle_name: pMiddleName || null,
+        birth_date: pBirthDate || null,
+        phone: pPhone || null,
+        // Ikkalasi ham bo'sh bo'lsa pasport umuman yuborilmaydi. Faqat biri
+        // to'ldirilgan bo'lsa backend formatni tekshiradi va qaysi maydon
+        // to'liq emasligini aytadi.
+        passport_series: (pPassportSeries + pPassportNumber) || null,
+        pinfl: pPinfl || null,
+        child_id: pChildId || null,
+        relation: pRelation || null,
       });
       setPFirstName("");
       setPLastName("");
@@ -303,8 +302,8 @@ export default function ParentsPage() {
     setSaving(true);
     try {
       const updated = await updateUser(token, detailId, {
-        first_name: editForm.first_name,
-        last_name: editForm.last_name,
+        first_name: editForm.first_name || null,
+        last_name: editForm.last_name || null,
         middle_name: editForm.middle_name || null,
         birth_date: editForm.birth_date || null,
         passport_series: editForm.passport_series || null,
@@ -436,31 +435,33 @@ export default function ParentsPage() {
 
       <SidePanel open={showCreatePanel} onClose={() => setShowCreatePanel(false)} title="Ota-ona qo'shish">
         <form onSubmit={handleCreateParent} className="flex flex-col gap-4">
-          <Field label="Ismi" required>
-            <input required value={pFirstName} onChange={(e) => setPFirstName(e.target.value)} className={inputClass} />
+          <Field label="Ismi">
+            <input value={pFirstName} onChange={(e) => setPFirstName(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="Familyasi" required>
-            <input required value={pLastName} onChange={(e) => setPLastName(e.target.value)} className={inputClass} />
+          <Field label="Familyasi">
+            <input value={pLastName} onChange={(e) => setPLastName(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="Otasining ismi" required>
-            <input required value={pMiddleName} onChange={(e) => setPMiddleName(e.target.value)} className={inputClass} />
+          <Field label="Otasining ismi">
+            <input value={pMiddleName} onChange={(e) => setPMiddleName(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="Tug'ilgan sana" required>
+          <Field label="Tug'ilgan sana">
             <input
-              required
               type="date"
               value={pBirthDate}
               onChange={(e) => setPBirthDate(e.target.value)}
               className={inputClass}
             />
           </Field>
-          <Field label="Telefon" required>
-            <PhoneInput required value={pPhone} onChange={setPPhone} />
+          <Field label="Telefon">
+            <PhoneInput value={pPhone} onChange={setPPhone} />
           </Field>
-          <Field label="Pasport seriya raqami" required>
+          <p className="-mt-2 text-xs text-[var(--color-muted)]">
+            Telefonsiz ota-ona tizimga kira olmaydi va Telegram xabarlarini olmaydi — raqamini keyinroq
+            tahrirlashdan qo&apos;shsangiz ishlab ketadi.
+          </p>
+          <Field label="Pasport seriya raqami">
             <div className="flex gap-2">
               <input
-                required
                 value={pPassportSeries}
                 onChange={(e) => setPPassportSeries(e.target.value.toUpperCase().slice(0, 2))}
                 placeholder="AD"
@@ -468,7 +469,6 @@ export default function ParentsPage() {
                 className={`w-20 ${inputClass}`}
               />
               <input
-                required
                 value={pPassportNumber}
                 onChange={(e) => setPPassportNumber(e.target.value.replace(/\D/g, "").slice(0, 7))}
                 placeholder="1234567"
@@ -477,18 +477,17 @@ export default function ParentsPage() {
               />
             </div>
           </Field>
-          <Field label="PINFIL" required>
+          <Field label="PINFIL">
             <input
-              required
               value={pPinfl}
               onChange={(e) => setPPinfl(e.target.value.replace(/\D/g, ""))}
               maxLength={14}
               className={inputClass}
             />
           </Field>
-          <Field label="Farzandi" required>
-            <select required value={pChildId} onChange={(e) => handleChildChange(e.target.value)} className={inputClass}>
-              <option value="">Farzandni tanlang</option>
+          <Field label="Farzandi">
+            <select value={pChildId} onChange={(e) => handleChildChange(e.target.value)} className={inputClass}>
+              <option value="">Hozircha bog&apos;lanmasin</option>
               {children.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.first_name} {c.last_name}
@@ -497,14 +496,13 @@ export default function ParentsPage() {
             </select>
           </Field>
           {pChildId && (
-            <Field label="Qarindoshligi" required>
+            <Field label="Qarindoshligi">
               <select
-                required
                 value={pRelation}
                 onChange={(e) => setPRelation(e.target.value as "father" | "mother")}
                 className={inputClass}
               >
-                <option value="">Otasimi, onasimi?</option>
+                <option value="">Ko&apos;rsatilmagan</option>
                 {!pChildHasFather && <option value="father">Otasi</option>}
                 <option value="mother">Onasi</option>
               </select>
@@ -594,17 +592,18 @@ export default function ParentsPage() {
           <p className="text-sm text-[var(--color-muted)]">Yuklanmoqda...</p>
         ) : editMode ? (
           <form onSubmit={handleEditSubmit} className="flex flex-col gap-4">
-            <Field label="Ismi" required>
+            {/* Ota-onani ismsiz ham yaratish mumkin, shuning uchun bu yerda ham
+                majburiy emas — aks holda ismsiz yaratilgan yozuvni umuman
+                saqlab bo'lmasdi. */}
+            <Field label="Ismi">
               <input
-                required
                 value={editForm.first_name}
                 onChange={(e) => setEditForm({ ...editForm, first_name: e.target.value })}
                 className={inputClass}
               />
             </Field>
-            <Field label="Familyasi" required>
+            <Field label="Familyasi">
               <input
-                required
                 value={editForm.last_name}
                 onChange={(e) => setEditForm({ ...editForm, last_name: e.target.value })}
                 className={inputClass}

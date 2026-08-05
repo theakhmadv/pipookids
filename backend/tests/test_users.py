@@ -83,6 +83,63 @@ async def test_create_second_father_fails(db, tenant, child, admin_user):
         )
 
 
+# --- Ixtiyoriy maydonlar -----------------------------------------------------
+
+
+async def test_create_parent_with_nothing_filled_in(db, tenant, admin_user):
+    """Ota-ona ma'lumotlari bo'lak-bo'lak keladi — bittasi ham majburiy emas.
+
+    Ilgari hammasi majburiy edi va admin qo'shishni keyinga qoldirar yoki
+    maydonlarni o'ylab topilgan qiymat bilan to'ldirardi.
+    """
+    parent = await create_parent(
+        db,
+        tenant_id=tenant.id,
+        payload=ParentCreateRequest(),
+        actor_user_id=admin_user.id,
+    )
+
+    assert parent.role == "parent"
+    assert parent.phone is None
+    assert parent.first_name is None
+    assert parent.pinfl is None
+
+
+async def test_two_parents_without_a_phone_do_not_collide(db, tenant, admin_user):
+    """`phone` ustuni `UNIQUE`, lekin Postgres'da NULL'lar to'qnashmaydi.
+
+    Bo'sh telefon `""` bo'lib ketsa ikkinchi ota-ona indeksga urilardi —
+    shuning uchun bu yerda aynan `None` saqlanayotgani tekshiriladi.
+    """
+    first = await create_parent(
+        db, tenant_id=tenant.id, payload=ParentCreateRequest(first_name="Birinchi"), actor_user_id=admin_user.id
+    )
+    second = await create_parent(
+        db, tenant_id=tenant.id, payload=ParentCreateRequest(first_name="Ikkinchi"), actor_user_id=admin_user.id
+    )
+
+    assert first.id != second.id
+    assert first.phone is None and second.phone is None
+
+
+async def test_create_parent_without_a_child_leaves_it_unlinked(db, tenant, child, admin_user):
+    """Farzand tanlanmasa ota-ona bog'lanmagan holda yaratiladi.
+
+    Bolaning ota-onalar ro'yxati bo'sh qolishi kerak — aks holda tanlanmagan
+    farzandga jimgina bog'lanib ketgan bo'lardi.
+    """
+    from app.modules.children.repository import list_parents_for_child
+
+    await create_parent(
+        db,
+        tenant_id=tenant.id,
+        payload=ParentCreateRequest(first_name="Bog'lanmagan", phone="+998901112288"),
+        actor_user_id=admin_user.id,
+    )
+
+    assert await list_parents_for_child(db, child_id=child.id) == []
+
+
 async def test_list_by_tenant_respects_limit(db, tenant, admin_user, teacher_user, parent_user):
     users = await list_by_tenant(db, tenant_id=tenant.id, limit=1)
     assert len(users) == 1
