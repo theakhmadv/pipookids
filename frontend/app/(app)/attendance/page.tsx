@@ -13,6 +13,7 @@ import {
   listChildren,
   listGroups,
   markAttendance,
+  markAttendanceBulk,
 } from "@/lib/api";
 import { useAutoReload } from "@/lib/useAutoReload";
 
@@ -78,6 +79,17 @@ export default function AttendancePage() {
   const [editComment, setEditComment] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
+
+  // Belgilangan zahoti ekranda ko'rinadigan qatlam.
+  //
+  // Ilgari har bir belgilash `reload()` chaqirardi: guruhlar, 500 tagacha bola
+  // va BUTUN OYLIK davomat qaytadan so'ralardi — 23 bolali guruhni belgilash
+  // 23 marta shu yukni ko'tarardi. Katakcha esa javob kelgunicha o'zgarmasdi,
+  // ya'ni telefonda har bosishdan keyin kutish kerak edi.
+  //
+  // Endi ekran darhol o'zgaradi, so'rov fonda ketadi, xato bo'lsa qaytariladi.
+  const [localMarks, setLocalMarks] = useState<Record<string, string>>({});
 
   const isAdmin = user?.role === "tenant_admin";
   const isTeacher = user?.role === "teacher";
@@ -128,6 +140,8 @@ export default function AttendancePage() {
       setGroups(groupsData);
       setChildren(childrenData);
       setRecords(attendanceData);
+      // Serverdan kelgani endi haqiqat — mahalliy ustma-ust qatlam keraksiz.
+      setLocalMarks({});
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
@@ -143,6 +157,23 @@ export default function AttendancePage() {
     return map;
   }, [records]);
 
+  const statusFor = useCallback(
+    (childId: string, iso: string) => {
+      const key = `${childId}_${iso}`;
+      return localMarks[key] ?? statusMap.get(key);
+    },
+    [localMarks, statusMap]
+  );
+
+  function setLocalMark(key: string, status: string | undefined) {
+    setLocalMarks((prev) => {
+      const next = { ...prev };
+      if (status === undefined) delete next[key];
+      else next[key] = status;
+      return next;
+    });
+  }
+
   // Bosilgan sana boshqa oyda qolib ketmasligi kerak: oy almashtirilganda
   // statistika o'sha oyning ichidagi kunga qaytadi. Joriy oy uchun bu bugun,
   // o'tgan oylar uchun esa oxirgi kun — ya'ni oyning yakuniy holati.
@@ -151,6 +182,10 @@ export default function AttendancePage() {
     if (todayIso.startsWith(period)) return todayIso;
     return toISODate(viewDates[viewDates.length - 1]);
   }, [statsDate, period, todayIso, viewDates]);
+
+  // "Hammasi keldi" nechta bolaga tegishli ekani tugmada yozilib turadi —
+  // tarbiyachi bosishdan oldin nima bo'lishini bilsin.
+  const activeChildCount = useMemo(() => children.filter((c) => c.is_active).length, [children]);
 
   // Telefondagi kun sarlavhasi uchun: "Dush", "Sesh"...
   const statsDayWeekday = useMemo(() => {
@@ -172,21 +207,58 @@ export default function AttendancePage() {
       const name = c.group_id ? (groups.find((g) => g.id === c.group_id)?.name ?? "Guruh") : "Guruhsiz";
       const bucket = buckets.get(key) ?? { key, name, present: 0, total: 0 };
       bucket.total += 1;
-      const status = statusMap.get(`${c.id}_${activeStatsDate}`);
+      const status = statusFor(c.id, activeStatsDate);
       if (status === "present" || status === "late" || status === "excused") bucket.present += 1;
       buckets.set(key, bucket);
     }
     return [...buckets.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [children, groups, statusMap, activeStatsDate]);
+  }, [children, groups, statusFor, activeStatsDate]);
 
   async function toggleAttendance(childId: string, date: string, currentlyPresent: boolean) {
     if (!token) return;
+    const key = `${childId}_${date}`;
+    const previous = statusFor(childId, date);
+    const next = currentlyPresent ? "absent" : "present";
+
     setError(null);
+    setLocalMark(key, next);
     try {
-      await markAttendance(token, { child_id: childId, date, status: currentlyPresent ? "absent" : "present" });
-      await reload();
+      await markAttendance(token, { child_id: childId, date, status: next });
+    } catch (err) {
+      // Server qabul qilmadi — ekran haqiqatga qaytadi, aks holda tarbiyachi
+      // belgilanmagan bolani belgilangan deb o'ylardi.
+      setLocalMark(key, previous);
+      setError(err instanceof ApiError ? err.message : "Davomat belgilashda xatolik");
+    }
+  }
+
+  // "Hammasi keldi" — butun guruh bir bosishda.
+  //
+  // Odatiy hol: deyarli hamma keladi. 23 tani bittalab bosish o'rniga bitta
+  // bosish va kelmaganini qaytarib bosish — 23 emas, 1 + 2 harakat.
+  async function markAllPresent() {
+    if (!token || bulkSaving) return;
+    const ids = children.filter((c) => c.is_active).map((c) => c.id);
+    if (ids.length === 0) return;
+
+    setError(null);
+    setBulkSaving(true);
+    setLocalMarks((prev) => {
+      const next = { ...prev };
+      for (const id of ids) next[`${id}_${activeStatsDate}`] = "present";
+      return next;
+    });
+
+    try {
+      await markAttendanceBulk(token, { child_ids: ids, date: activeStatsDate, status: "present" });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Davomat belgilashda xatolik");
+      // Server "hammasi yoki hech biri" ishlaydi, ya'ni bu yerda holat
+      // noaniq emas — lekin qaysi bola nima bo'lganini taxmin qilgandan
+      // ko'ra serverdan qaytadan so'ragan ishonchli.
+      await reload();
+    } finally {
+      setBulkSaving(false);
     }
   }
 
@@ -364,6 +436,20 @@ export default function AttendancePage() {
         {hint}
       </p>
 
+      {/* Faqat tarbiyachiga va faqat bugunga.
+          Admin uchun ataylab yo'q: adminning har bir o'zgartirishi izoh talab
+          qiladi (backenddagi qoida), ommaviy tugma esa uni chetlab o'tardi. */}
+      {isTeacher && activeStatsDate === todayIso && activeChildCount > 0 && (
+        <button
+          type="button"
+          onClick={markAllPresent}
+          disabled={bulkSaving}
+          className="mb-4 w-full rounded-xl border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-3 font-medium text-white hover:brightness-110 disabled:opacity-50 sm:w-auto"
+        >
+          {bulkSaving ? "Belgilanmoqda..." : `Hammasi keldi (${activeChildCount} ta)`}
+        </button>
+      )}
+
       {/* TELEFON — bitta kun, bitta ro'yxat.
           Oy to'rida 31 ta ustun bor va telefonda tarbiyachi bugungi ustunni
           topgunicha ekranni yon tomonga surib chiqishi kerak edi. Aslida unga
@@ -414,7 +500,7 @@ export default function AttendancePage() {
 
         <ul className="overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
           {children.map((c) => {
-            const status = statusMap.get(`${c.id}_${activeStatsDate}`);
+            const status = statusFor(c.id, activeStatsDate);
             const present = status === "present" || status === "late" || status === "excused";
             const clickable = isAdmin || (isTeacher && activeStatsDate === todayIso);
             return (
@@ -502,7 +588,7 @@ export default function AttendancePage() {
                   </td>
                   {viewDates.map((d, i) => {
                     const iso = toISODate(d);
-                    const status = statusMap.get(`${c.id}_${iso}`);
+                    const status = statusFor(c.id, iso);
                     const present = status === "present" || status === "late" || status === "excused";
                     const clickable = isAdmin || (isTeacher && iso === todayIso);
                     return (
