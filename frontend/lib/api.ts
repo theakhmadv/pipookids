@@ -479,16 +479,19 @@ export function deleteChild(token: string, childId: string): Promise<void> {
   return request<void>(`/children/${childId}`, authed(token, { method: "DELETE" }));
 }
 
+// Ism va familyadan boshqasi bo'sh qolishi mumkin. Bo'sh maydon `null` bo'lib
+// ketishi shart, `""` emas: backend uzunlik va format qoidalarini bo'sh satrga
+// ham qo'llaydi va so'rov 422 bilan qaytardi.
 export function createChild(
   token: string,
   payload: {
     first_name: string;
     last_name: string;
-    middle_name: string;
-    birth_date: string;
-    birth_certificate_number: string;
-    pinfl: string;
-    group_id: string;
+    middle_name: string | null;
+    birth_date: string | null;
+    birth_certificate_number: string | null;
+    pinfl: string | null;
+    group_id: string | null;
   }
 ): Promise<ChildOut> {
   return request<ChildOut>("/children", authed(token, { method: "POST", body: JSON.stringify(payload) }));
@@ -541,18 +544,20 @@ export function createTeacher(
   return request<UserOut>("/users/teachers", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
+// Bu yerda hech bir maydon majburiy emas — createChild'dagi kabi, bo'shi `null`
+// bo'lib ketadi.
 export function createParent(
   token: string,
   payload: {
-    first_name: string;
-    last_name: string;
-    middle_name: string;
-    birth_date: string;
-    phone: string;
-    passport_series: string;
-    pinfl: string;
-    child_id: string;
-    relation: "father" | "mother";
+    first_name: string | null;
+    last_name: string | null;
+    middle_name: string | null;
+    birth_date: string | null;
+    phone: string | null;
+    passport_series: string | null;
+    pinfl: string | null;
+    child_id: string | null;
+    relation: "father" | "mother" | null;
   }
 ): Promise<UserOut> {
   return request<UserOut>("/users/parents", authed(token, { method: "POST", body: JSON.stringify(payload) }));
@@ -586,8 +591,10 @@ export function updateUser(
   token: string,
   userId: string,
   payload: Partial<{
-    first_name: string;
-    last_name: string;
+    // Ismni bo'shatib qo'yish ham mumkin: ota-ona ismsiz yaratilgan bo'lishi
+    // mumkin, ya'ni tahrirlash uni to'ldirishga majburlamasligi kerak.
+    first_name: string | null;
+    last_name: string | null;
     middle_name: string | null;
     birth_date: string | null;
     passport_series: string | null;

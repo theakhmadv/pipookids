@@ -18,16 +18,30 @@ class TeacherCreateRequest(BaseModel):
     group_id: uuid.UUID | None = None
 
 
+# Bu yerda hech narsa majburiy emas. Ota-ona ma'lumotlari bog'chaga bir yo'la
+# emas, bo'lak-bo'lak keladi: bugun ismi ma'lum, pasporti keyin, telefoni esa
+# ba'zan umuman berilmaydi. Ilgari hammasi majburiy edi va admin qo'shishni
+# keyinga qoldirar yoki maydonlarni o'ylab topilgan qiymat bilan to'ldirardi.
+#
+# Ikkitasining oqibatini bilib turish kerak:
+#   telefon  — ota-ona tizimga aynan shu raqam orqali kiradi (OTP) va Telegram
+#              xabarlari ham shunga bog'lanadi. Telefonsiz yaratilgan ota-ona
+#              kira olmaydi va eslatma olmaydi, toki raqami tahrirlashdan
+#              qo'shilmaguncha.
+#   child_id — bo'sh qoldirilsa ota-ona hech bir bolaga bog'lanmagan holda
+#              yaratiladi. Keyinroq biriktirish PINFL orqali ishlaydi, ya'ni
+#              PINFLsiz ota-onani keyin bolaga bog'lab bo'lmaydi — bunday
+#              yozuvni tahrirlashdan PINFL qo'shib qutqarish mumkin.
 class ParentCreateRequest(BaseModel):
-    first_name: str = Field(min_length=1, max_length=100)
-    last_name: str = Field(min_length=1, max_length=100)
-    middle_name: str = Field(min_length=1, max_length=100)
-    birth_date: date
-    phone: str = Field(pattern=PHONE_PATTERN)
-    passport_series: str = Field(pattern=PASSPORT_PATTERN)
-    pinfl: str = Field(min_length=14, max_length=14)
-    child_id: uuid.UUID
-    relation: Literal["father", "mother"]
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    middle_name: str | None = Field(default=None, min_length=1, max_length=100)
+    birth_date: date | None = None
+    phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
+    passport_series: str | None = Field(default=None, pattern=PASSPORT_PATTERN)
+    pinfl: str | None = Field(default=None, min_length=14, max_length=14)
+    child_id: uuid.UUID | None = None
+    relation: Literal["father", "mother"] | None = None
 
 
 class UserUpdate(BaseModel):

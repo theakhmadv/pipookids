@@ -21,15 +21,16 @@ from pydantic import BaseModel, Field
 # Import qilishda shuni hisobga olish kerak, aks holda har bir seriyaga
 # ortiqcha harf yopishib qoladi.
 #
-# Ilgari bu yerda `^[A-Z]{1,3}(-[A-Z]{1,3})?\d{6,7}$` turardi va u shu 113 tadan
-# 73 tasini rad etardi: `T` seriyasining raqami 8 xonali (qoida 6-7 kutardi),
-# eski seriyalarda esa kirill harflari ishlatiladi. Ya'ni bog'cha admini bunday
-# bolani ilova orqali na qo'sha olardi, na tahrirlay olardi. Buni hech kim
-# sezmagan, chunki hali hech kim haqiqiy ro'yxat bilan urinib ko'rmagan edi.
+# Bu yerda ilgari qat'iy shablon turardi va u ikki marta noto'g'ri chiqdi:
+# birinchi ko'rinishi 113 tadan 73 tasini rad etardi (`T` ning raqami 8 xonali,
+# eski seriyalarda kirill), kengaytirilgani esa formadagi 7 xonalik cheklov
+# bilan qo'shilib `T` seriyali bolani umuman qo'shib bo'lmaydigan qilib
+# qo'ydi. Har safar qoida hujjatning o'zidan ko'ra torroq bo'lib chiqdi.
 #
-# `№` ixtiyoriy: frontend uni saqlashdan oldin olib tashlaydi, lekin to'g'ridan-
-# to'g'ri API'ga yuborilgan qiymat shu belgi tufayli rad etilmasligi kerak.
-BIRTH_CERTIFICATE_PATTERN = r"^[A-ZА-ЯЁ]{1,4}(-[A-ZА-ЯЁ]{1,4})?№?\d{6,8}$"
+# Shuning uchun shablon olib tashlandi: bu yerda faqat uzunlik cheklovi qoldi
+# (ustun `String(50)`). Guvohnomaning ko'rinishi vaqt o'tib o'zgaradi va uni
+# to'g'ri kiritish — bog'cha adminining ishi, tizimning emas.
+CERTIFICATE_MAX_LENGTH = 50
 
 
 class GroupCreate(BaseModel):
@@ -56,14 +57,22 @@ class GroupOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# Ism va familyadan boshqasi ixtiyoriy. Bola bog'chaga hujjatlari to'liq
+# bo'lmagan holda ham keladi — guvohnomasi qo'lida yo'q, PINFL keyin aniqlanadi,
+# guruhi hali tanlanmagan. Ilgari hammasi majburiy edi va admin yo kutishga, yo
+# o'ylab topilgan raqam yozishga majbur bo'lardi; ikkinchisi bazani soxta
+# ma'lumot bilan to'ldirardi. Yetishmagani keyin tahrirlashdan to'ldiriladi.
+#
+# Ism va familya majburiy qoladi: ustunlar `NOT NULL` va ismsiz bola ro'yxatda,
+# davomatda va hisob-fakturada bo'sh qator bo'lib ko'rinardi.
 class ChildCreate(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
-    middle_name: str = Field(min_length=1, max_length=100)
-    birth_date: date
-    birth_certificate_number: str = Field(pattern=BIRTH_CERTIFICATE_PATTERN)
-    pinfl: str = Field(min_length=14, max_length=14)
-    group_id: uuid.UUID
+    middle_name: str | None = Field(default=None, min_length=1, max_length=100)
+    birth_date: date | None = None
+    birth_certificate_number: str | None = Field(default=None, max_length=CERTIFICATE_MAX_LENGTH)
+    pinfl: str | None = Field(default=None, min_length=14, max_length=14)
+    group_id: uuid.UUID | None = None
 
 
 class ChildOut(BaseModel):
@@ -89,7 +98,7 @@ class ChildUpdate(BaseModel):
     # lekin bu yerda bo'lmagani uchun uni tahrirlab bo'lmasdi.
     middle_name: str | None = Field(default=None, min_length=1, max_length=100)
     birth_date: date | None = None
-    birth_certificate_number: str | None = Field(default=None, pattern=BIRTH_CERTIFICATE_PATTERN)
+    birth_certificate_number: str | None = Field(default=None, max_length=CERTIFICATE_MAX_LENGTH)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
     group_id: uuid.UUID | None = None
     is_active: bool | None = None

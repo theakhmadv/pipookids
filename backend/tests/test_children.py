@@ -191,16 +191,57 @@ async def test_second_father_link_is_rejected(db, tenant, child):
         )
 
 
+# --- Ixtiyoriy maydonlar -----------------------------------------------------
+
+
+async def test_add_child_with_only_a_name(db, tenant, admin_user):
+    """Bola bog'chaga hujjatlari to'liq bo'lmagan holda ham keladi.
+
+    Ilgari guvohnoma, PINFL, tug'ilgan sana va guruh ham majburiy edi — admin
+    yo kutishga, yo o'ylab topilgan raqam yozishga majbur bo'lardi.
+    """
+    child = await add_child(
+        db,
+        tenant_id=tenant.id,
+        payload=ChildCreate(first_name="Ismi", last_name="Familyasi"),
+        actor_user_id=admin_user.id,
+    )
+
+    assert child.first_name == "Ismi"
+    assert child.middle_name is None
+    assert child.birth_date is None
+    assert child.birth_certificate_number is None
+    assert child.pinfl is None
+    assert child.group_id is None
+
+
+async def test_two_children_without_a_pinfl_do_not_collide(db, tenant, admin_user):
+    """`uq_child_tenant_pinfl` faqat PINFL bor yozuvlarga tegishli.
+
+    Bo'sh PINFL `""` bo'lib ketsa ikkinchi bola indeksga urilardi.
+    """
+    first = await add_child(
+        db, tenant_id=tenant.id, payload=ChildCreate(first_name="Bir", last_name="Bola"), actor_user_id=admin_user.id
+    )
+    second = await add_child(
+        db, tenant_id=tenant.id, payload=ChildCreate(first_name="Ikki", last_name="Bola"), actor_user_id=admin_user.id
+    )
+
+    assert first.id != second.id
+    assert first.pinfl is None and second.pinfl is None
+
+
 # --- Guvohnoma raqami formati ------------------------------------------------
 
 
 class TestBirthCertificatePattern:
-    """Qoida haqiqiy hujjatlarni qabul qilishi kerak.
+    """Guvohnoma raqamida shakl qoidasi YO'Q — faqat uzunlik cheklovi.
 
-    Ilgari u `^[A-Z]{1,3}(-[A-Z]{1,3})?\\d{6,7}$` edi va haqiqiy bog'chaning
-    113 ta yozuvidan 73 tasini rad etardi — ya'ni admin ularni ilova orqali
-    na qo'sha olardi, na tahrirlay olardi. Quyidagilar o'sha ro'yxatdan
-    olingan, har bir uchraydigan ko'rinishdan bittadan.
+    Qoida ikki marta hujjatning o'zidan torroq bo'lib chiqdi: birinchi
+    ko'rinishi haqiqiy bog'chaning 113 ta yozuvidan 73 tasini rad etardi,
+    kengaytirilgani esa formadagi 7 xonalik cheklov bilan qo'shilib eng ko'p
+    uchraydigan `T` seriyasini kiritib bo'lmaydigan qilib qo'ydi. Quyidagilar
+    o'sha haqiqiy ro'yxatdan olingan va hech qachon rad etilmasligi kerak.
     """
 
     @pytest.mark.parametrize(
@@ -213,6 +254,8 @@ class TestBirthCertificatePattern:
             "VII-ИК723272",      # eski seriya, kirill harflari
             "II-HK503466",
             "T№45689115",        # `№` bilan yuborilsa ham rad etilmasin
+            "T456891159",        # kelajakda raqam yana uzayishi mumkin
+            "ab123456",          # kichik harf
         ],
     )
     def test_real_certificate_formats_are_accepted(self, certificate):
@@ -220,24 +263,18 @@ class TestBirthCertificatePattern:
 
         assert ChildUpdate(birth_certificate_number=certificate).birth_certificate_number == certificate
 
-    @pytest.mark.parametrize(
-        "certificate",
-        [
-            "12345678",       # seriyasiz
-            "AB12345",        # raqam kam
-            "AB123456789",    # raqam ko'p
-            "ab123456",       # kichik harf
-            "ABCDE123456",    # seriya uzun
-            "",
-        ],
-    )
-    def test_invalid_certificates_are_still_rejected(self, certificate):
+    def test_certificate_longer_than_the_column_is_rejected(self):
+        """Yagona qolgan cheklov — ustun eni (`String(50)`).
+
+        Bu tekshiruv bo'lmasa qiymat bazaga borib, u yerda tushunarsiz xato
+        bilan qulardi.
+        """
         from pydantic import ValidationError
 
         from app.modules.children.schemas import ChildUpdate
 
         with pytest.raises(ValidationError):
-            ChildUpdate(birth_certificate_number=certificate)
+            ChildUpdate(birth_certificate_number="T" * 51)
 
 
 # --- Tahrirlab bo'lmaydigan maydonlar --------------------------------------
