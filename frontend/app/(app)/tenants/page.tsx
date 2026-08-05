@@ -380,13 +380,13 @@ export default function TenantsPage() {
         </div>
 
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <th className="px-4 py-2 font-normal">Nomi</th>
-                <th className="px-4 py-2 font-normal">Xodimlar</th>
-                <th className="px-4 py-2 font-normal">Bolalar</th>
-                <th className="px-4 py-2 font-normal">Tarif</th>
+                <th className="hidden sm:table-cell px-4 py-2 font-normal">Xodimlar</th>
+                <th className="hidden sm:table-cell px-4 py-2 font-normal">Bolalar</th>
+                <th className="hidden lg:table-cell px-4 py-2 font-normal">Tarif</th>
                 <th className="px-4 py-2 font-normal">Holat</th>
                 <th className="px-4 py-2 font-normal">Amal</th>
               </tr>
@@ -401,9 +401,9 @@ export default function TenantsPage() {
                     <p className="text-black dark:text-zinc-100">{t.name}</p>
                     <p className="text-xs text-[var(--color-muted)]">{t.inn ?? "—"}</p>
                   </td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{t.staff_count}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{t.children_count}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{PLAN_LABELS[t.plan] ?? t.plan}</td>
+                  <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">{t.staff_count}</td>
+                  <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">{t.children_count}</td>
+                  <td className="hidden px-4 py-3 text-black lg:table-cell dark:text-zinc-100">{PLAN_LABELS[t.plan] ?? t.plan}</td>
                   <td className="px-4 py-3">
                     <StatusBadge active={t.status === "active"} />
                   </td>

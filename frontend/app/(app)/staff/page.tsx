@@ -303,13 +303,25 @@ export default function StaffPage() {
         />
 
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <SortableTh label="Ism familya" sortKey="name" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Telefon" sortKey="phone" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="Hujjat seriyasi" sortKey="passport" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
+                <SortableTh
+                  label="Hujjat seriyasi"
+                  sortKey="passport"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden lg:table-cell"
+                />
+                <SortableTh
+                  label="Guruh"
+                  sortKey="group"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden sm:table-cell"
+                />
                 <SortableTh label="Holat" sortKey="status" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Amal" sort={sort} onToggle={toggleSort} />
               </tr>
@@ -324,8 +336,12 @@ export default function StaffPage() {
                     <p className="text-black dark:text-zinc-100">{fullName(t)}</p>
                   </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{t.phone ?? "—"}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{t.passport_series ?? "—"}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{groupNameFor(t.id)}</td>
+                  <td className="hidden px-4 py-3 text-black lg:table-cell dark:text-zinc-100">
+                    {t.passport_series ?? "—"}
+                  </td>
+                  <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">
+                    {groupNameFor(t.id)}
+                  </td>
                   <td className="px-4 py-3">
                     <StatusBadge active={t.is_active} />
                   </td>

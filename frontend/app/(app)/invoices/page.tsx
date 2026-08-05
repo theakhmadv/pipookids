@@ -683,17 +683,17 @@ export default function InvoicesPage() {
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-sm">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <th className="px-4 py-2 font-normal">№</th>
+                <th className="hidden lg:table-cell px-4 py-2 font-normal">№</th>
                 <th className="px-4 py-2 font-normal">Bola</th>
-                <th className="px-4 py-2 font-normal">Davr</th>
-                <th className="px-4 py-2 font-normal">Turi</th>
-                <th className="px-4 py-2 font-normal">Summa</th>
-                <th className="px-4 py-2 font-normal">To&apos;langan</th>
+                <th className="hidden sm:table-cell px-4 py-2 font-normal">Davr</th>
+                <th className="hidden lg:table-cell px-4 py-2 font-normal">Turi</th>
+                <th className="hidden md:table-cell px-4 py-2 font-normal">Summa</th>
+                <th className="hidden lg:table-cell px-4 py-2 font-normal">To&apos;langan</th>
                 <th className="px-4 py-2 font-normal">Qoldiq</th>
-                <th className="px-4 py-2 font-normal">Yaratilgan</th>
+                <th className="hidden xl:table-cell px-4 py-2 font-normal">Yaratilgan</th>
                 <th className="px-4 py-2 font-normal">Amal</th>
               </tr>
             </thead>
@@ -703,12 +703,12 @@ export default function InvoicesPage() {
                   key={inv.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
-                  <td className="px-4 py-3 font-mono text-xs text-[var(--color-muted)]">
+                  <td className="hidden px-4 py-3 font-mono text-xs text-[var(--color-muted)] lg:table-cell">
                     {inv.id.slice(0, 8).toUpperCase()}
                   </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{childName(inv.child_id)}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{inv.period}</td>
-                  <td className="px-4 py-3">
+                  <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">{inv.period}</td>
+                  <td className="hidden px-4 py-3 lg:table-cell">
                     <span
                       className={`rounded-md px-2 py-0.5 text-xs ${
                         inv.source === "bulk"
@@ -719,8 +719,8 @@ export default function InvoicesPage() {
                       {SOURCE_LABELS[inv.source] ?? inv.source}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSom(inv.amount)}</td>
-                  <td className="px-4 py-3">
+                  <td className="hidden px-4 py-3 text-black md:table-cell dark:text-zinc-100">{formatSom(inv.amount)}</td>
+                  <td className="hidden px-4 py-3 lg:table-cell">
                     {Number(inv.paid_amount) > 0 ? (
                       <span className="font-medium text-emerald-700 dark:text-emerald-400">
                         {formatSom(inv.paid_amount)}
@@ -738,7 +738,7 @@ export default function InvoicesPage() {
                       <span className="text-[var(--color-muted)]">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-[var(--color-muted)]">{formatDate(inv.created_at)}</td>
+                  <td className="hidden px-4 py-3 text-[var(--color-muted)] xl:table-cell">{formatDate(inv.created_at)}</td>
                   <td className="px-4 py-3">
                     <RowActionsMenu actions={getActions(inv)} />
                   </td>
