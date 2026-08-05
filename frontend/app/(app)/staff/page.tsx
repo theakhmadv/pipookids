@@ -522,7 +522,7 @@ export default function StaffPage() {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <DetailRow label="F.I.Sh." value={fullName(detail)} />
+              <DetailRow label="Ism familya" value={fullName(detail)} />
               <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ? formatDate(detail.birth_date) : "—"} />
               <DetailRow label="PINFIL" value={detail.pinfl ?? "—"} />

@@ -355,7 +355,7 @@ export default function ChildrenPage() {
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <SortableTh label="F.I.Sh." sortKey="name" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Ism familya" sortKey="name" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Guvohnoma raqami" sortKey="certificate" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="PINFIL" sortKey="pinfl" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
@@ -589,7 +589,7 @@ export default function ChildrenPage() {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <DetailRow label="F.I.Sh." value={`${detail.first_name} ${detail.last_name}`} />
+              <DetailRow label="Ism familya" value={`${detail.first_name} ${detail.last_name}`} />
               <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ?? "—"} />
               <DetailRow label="Guruh" value={detail.group_name ?? "—"} />
