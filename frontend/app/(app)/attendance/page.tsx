@@ -6,10 +6,8 @@ import { Modal } from "@/components/Modal";
 import {
   ApiError,
   type AttendanceOut,
-  type AttendanceReportOut,
   type ChildOut,
   type GroupOut,
-  getAttendanceReport,
   listAttendance,
   listChildren,
   listGroups,
@@ -56,14 +54,23 @@ function currentPeriod(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** "2026-08-05" → "5-avgust". Statistika qaysi kunga tegishli ekanini aytadi. */
+function formatDayLabel(iso: string): string {
+  const [, month, day] = iso.split("-").map(Number);
+  return `${day}-${MONTH_LABELS[month - 1].toLowerCase()}`;
+}
+
 export default function AttendancePage() {
   const { user, token, loading } = useAuth();
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [records, setRecords] = useState<AttendanceOut[]>([]);
-  const [attendanceReport, setAttendanceReport] = useState<AttendanceReportOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState(() => currentPeriod());
+  // Statistika qaysi kunga tegishli. `null` — hali hech qanday sana
+  // bosilmagan, ya'ni quyida bugungi kun (yoki tanlangan oyning oxirgi kuni)
+  // o'zi tanlanadi.
+  const [statsDate, setStatsDate] = useState<string | null>(null);
   const [groupId, setGroupId] = useState("");
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editStatus, setEditStatus] = useState("present");
@@ -109,20 +116,21 @@ export default function AttendancePage() {
     try {
       const dateFrom = toISODate(viewDates[0]);
       const dateTo = toISODate(viewDates[viewDates.length - 1]);
-      const [groupsData, childrenData, attendanceData, reportData] = await Promise.all([
+      // Statistika shu uch ro'yxatdan hisoblanadi — alohida hisobot so'rovi
+      // kerak emas. Ilgari u oylik yig'indini serverdan olardi, ya'ni kun
+      // almashtirilganda yana so'rov ketishi kerak bo'lardi.
+      const [groupsData, childrenData, attendanceData] = await Promise.all([
         isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
         listChildren(token, { groupId: isAdmin ? groupId || undefined : undefined, limit: 500 }),
         listAttendance(token, { dateFrom, dateTo }),
-        isAdmin ? getAttendanceReport(token, period, groupId || undefined) : Promise.resolve(null),
       ]);
       setGroups(groupsData);
       setChildren(childrenData);
       setRecords(attendanceData);
-      setAttendanceReport(reportData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
     }
-  }, [token, isAdmin, groupId, viewDates, period]);
+  }, [token, isAdmin, groupId, viewDates]);
 
   useAutoReload(reload);
 
@@ -133,6 +141,36 @@ export default function AttendancePage() {
     }
     return map;
   }, [records]);
+
+  // Bosilgan sana boshqa oyda qolib ketmasligi kerak: oy almashtirilganda
+  // statistika o'sha oyning ichidagi kunga qaytadi. Joriy oy uchun bu bugun,
+  // o'tgan oylar uchun esa oxirgi kun — ya'ni oyning yakuniy holati.
+  const activeStatsDate = useMemo(() => {
+    if (statsDate && statsDate.startsWith(period)) return statsDate;
+    if (todayIso.startsWith(period)) return todayIso;
+    return toISODate(viewDates[viewDates.length - 1]);
+  }, [statsDate, period, todayIso, viewDates]);
+
+  // Har guruh uchun o'sha kuni nechta bola kelgani, guruhdagi bolalar soniga
+  // nisbatan: "21/23".
+  //
+  // Maxrajga faqat FAOL bolalar kiradi. Bog'chadan ketgan bola jadvalda hamon
+  // ko'rinadi (eski davomati saqlanadi), lekin uni "kelmadi" deb sanash
+  // ko'rsatkichni har oy sekin-asta pastga tortardi.
+  const dayStats = useMemo(() => {
+    const buckets = new Map<string, { key: string; name: string; present: number; total: number }>();
+    for (const c of children) {
+      if (!c.is_active) continue;
+      const key = c.group_id ?? "";
+      const name = c.group_id ? (groups.find((g) => g.id === c.group_id)?.name ?? "Guruh") : "Guruhsiz";
+      const bucket = buckets.get(key) ?? { key, name, present: 0, total: 0 };
+      bucket.total += 1;
+      const status = statusMap.get(`${c.id}_${activeStatsDate}`);
+      if (status === "present" || status === "late" || status === "excused") bucket.present += 1;
+      buckets.set(key, bucket);
+    }
+    return [...buckets.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [children, groups, statusMap, activeStatsDate]);
 
   async function toggleAttendance(childId: string, date: string, currentlyPresent: boolean) {
     if (!token) return;
@@ -246,6 +284,48 @@ export default function AttendancePage() {
         </button>
       </div>
 
+      {/* Jadvaldan OLDIN turadi. Bir oylik katakcha to'ridan "bugun nechta bola
+          keldi" degan javobni ko'z bilan sanab chiqarish kerak edi; javob
+          endi birinchi ko'rinadigan narsa. */}
+      {isAdmin && (
+        <div className="mb-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-medium text-black dark:text-white">Davomat statistikasi</h2>
+            {/* Qaysi kun ekani yozilib turishi shart — aks holda raqamlar oylik
+                yig'indi deb o'qiladi. Kunni jadvaldagi sanani bosib almashtirasiz. */}
+            <p className="text-sm text-[var(--color-muted)]">
+              {formatDayLabel(activeStatsDate)}
+              {activeStatsDate === todayIso ? " (bugun)" : ""}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-col gap-4">
+            {dayStats.map((g) => {
+              const rate = g.total > 0 ? Math.round((g.present / g.total) * 100) : 0;
+              return (
+                <div key={g.key}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium text-black dark:text-zinc-100">{g.name}</span>
+                    <span className="text-[var(--color-muted)]">
+                      {g.present}/{g.total} keldi &middot;{" "}
+                      <span className="font-medium text-black dark:text-zinc-200">{rate}%</span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-panel)] dark:bg-zinc-800">
+                    <div
+                      className="h-full rounded-full bg-[var(--color-success)] transition-all"
+                      style={{ width: `${rate}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+            {dayStats.length === 0 && (
+              <p className="py-4 text-center text-sm text-[var(--color-muted)]">Hozircha faol bola yo&apos;q</p>
+            )}
+          </div>
+        </div>
+      )}
+
       <p className="mb-4 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900">
         {hint}
       </p>
@@ -255,13 +335,38 @@ export default function AttendancePage() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <th className="sticky left-0 z-10 bg-white px-4 py-2 font-normal dark:bg-zinc-950">F.I.Sh.</th>
-                {viewDates.map((d, i) => (
-                  <th key={i} className="px-1.5 py-2 text-center font-normal">
-                    <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
-                    <div className="text-xs text-[var(--color-muted)]">{d.getDate()}</div>
-                  </th>
-                ))}
+                <th className="sticky left-0 z-10 bg-white px-4 py-2 font-normal dark:bg-zinc-950">Ism familya</th>
+                {viewDates.map((d, i) => {
+                  const iso = toISODate(d);
+                  const selected = isAdmin && iso === activeStatsDate;
+                  const label = (
+                    <>
+                      <div className="text-xs">{WEEKDAY_LABELS[d.getDay()]}</div>
+                      <div className="text-xs text-[var(--color-muted)]">{d.getDate()}</div>
+                    </>
+                  );
+                  return (
+                    <th
+                      key={i}
+                      className={`px-1.5 py-2 text-center font-normal ${
+                        selected ? "bg-[var(--color-panel)] dark:bg-zinc-900" : ""
+                      }`}
+                    >
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          onClick={() => setStatsDate(iso)}
+                          title="Statistikani shu kunga o'tkazish"
+                          className="w-full cursor-pointer rounded px-1 py-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >
+                          {label}
+                        </button>
+                      ) : (
+                        label
+                      )}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -317,34 +422,6 @@ export default function AttendancePage() {
           </table>
         </div>
       </div>
-
-      {isAdmin && (
-        <div className="mt-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className="text-base font-medium text-black dark:text-white">Davomat statistikasi</h2>
-          <div className="mt-4 flex flex-col gap-4">
-            {attendanceReport?.groups.map((g) => (
-              <div key={g.group_id ?? "no-group"}>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium text-black dark:text-zinc-100">{g.group_name}</span>
-                  <span className="text-[var(--color-muted)]">
-                    {g.present_count}/{g.total_marks} keldi &middot;{" "}
-                    <span className="font-medium text-black dark:text-zinc-200">{g.present_rate}%</span>
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-panel)] dark:bg-zinc-800">
-                  <div
-                    className="h-full rounded-full bg-[var(--color-success)] transition-all"
-                    style={{ width: `${Math.min(100, g.present_rate)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-            {attendanceReport && attendanceReport.groups.length === 0 && (
-              <p className="py-4 text-center text-sm text-[var(--color-muted)]">Bu davrda davomat belgilanmagan</p>
-            )}
-          </div>
-        </div>
-      )}
 
       <Modal open={editTarget !== null} onClose={() => setEditTarget(null)}>
         <h3 className="text-base font-medium text-black dark:text-white">Davomatni o&apos;zgartirish</h3>
