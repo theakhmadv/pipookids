@@ -833,29 +833,6 @@ export function rejectManualPayment(token: string, invoiceId: string, comment: s
   );
 }
 
-export interface AttendanceGroupBreakdown {
-  group_id: string | null;
-  group_name: string;
-  present_count: number;
-  absent_count: number;
-  total_marks: number;
-  present_rate: number;
-}
-
-export interface AttendanceReportOut {
-  period: string;
-  groups: AttendanceGroupBreakdown[];
-}
-
-export function getAttendanceReport(
-  token: string,
-  period: string,
-  groupId?: string
-): Promise<AttendanceReportOut> {
-  const query = groupId ? `&group_id=${groupId}` : "";
-  return request<AttendanceReportOut>(`/reports/attendance?period=${period}${query}`, authed(token));
-}
-
 export interface TodayGroupSummary {
   group_id: string | null;
   group_name: string;
