@@ -189,13 +189,25 @@ export default function GroupsPage() {
         </div>
 
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-sm">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <SortableTh label="Guruh nomi" sortKey="name" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="Yosh oralig'i" sortKey="age" sort={sort} onToggle={toggleSort} />
+                <SortableTh
+                  label="Yosh oralig'i"
+                  sortKey="age"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden lg:table-cell"
+                />
                 <SortableTh label="Bolalar soni" sortKey="children" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="Tarbiyachi" sortKey="teacher" sort={sort} onToggle={toggleSort} />
+                <SortableTh
+                  label="Tarbiyachi"
+                  sortKey="teacher"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden sm:table-cell"
+                />
                 <SortableTh label="Amal" sort={sort} onToggle={toggleSort} />
               </tr>
             </thead>
@@ -206,9 +218,13 @@ export default function GroupsPage() {
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{g.name}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{g.age_range ?? "—"}</td>
+                  <td className="hidden px-4 py-3 text-black lg:table-cell dark:text-zinc-100">
+                    {g.age_range ?? "—"}
+                  </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{g.children_count}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{g.teacher_name ?? "—"}</td>
+                  <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">
+                    {g.teacher_name ?? "—"}
+                  </td>
                   <td className="px-4 py-3">
                     <RowActionsMenu
                       actions={[

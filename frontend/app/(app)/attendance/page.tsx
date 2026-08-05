@@ -151,6 +151,12 @@ export default function AttendancePage() {
     return toISODate(viewDates[viewDates.length - 1]);
   }, [statsDate, period, todayIso, viewDates]);
 
+  // Telefondagi kun sarlavhasi uchun: "Dush", "Sesh"...
+  const statsDayWeekday = useMemo(() => {
+    const [y, m, d] = activeStatsDate.split("-").map(Number);
+    return WEEKDAY_LABELS[new Date(y, m - 1, d).getDay()];
+  }, [activeStatsDate]);
+
   // Har guruh uchun o'sha kuni nechta bola kelgani, guruhdagi bolalar soniga
   // nisbatan: "21/23".
   //
@@ -181,6 +187,28 @@ export default function AttendancePage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Davomat belgilashda xatolik");
     }
+  }
+
+  // Bir katakni bosganda nima bo'lishi — jadval ham, telefondagi kunlik
+  // ro'yxat ham shu yerga keladi. Ikki joyda takrorlansa qoidalar vaqt o'tib
+  // bir-biridan ajralib ketardi.
+  function handleMarkClick(child: ChildOut, iso: string, present: boolean) {
+    if (isAdmin) {
+      openEdit({ childId: child.id, childName: `${child.first_name} ${child.last_name}`, date: iso, present });
+    } else if (isTeacher && iso === todayIso) {
+      toggleAttendance(child.id, iso, present);
+    }
+  }
+
+  // Telefonda oy to'ri emas, bitta kun ko'rinadi — kunni shu yerdan surasiz.
+  // Kun boshqa oyga o'tsa davr ham birga suriladi, aks holda `activeStatsDate`
+  // uni joriy oyga qaytarib tashlardi va tugma ishlamayotgandek ko'rinardi.
+  function shiftStatsDay(delta: number) {
+    const [y, m, d] = activeStatsDate.split("-").map(Number);
+    const next = new Date(y, m - 1, d + delta);
+    setStatsDate(toISODate(next));
+    const nextPeriod = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+    if (nextPeriod !== period) setPeriod(nextPeriod);
   }
 
   function openEdit(target: EditTarget) {
@@ -330,7 +358,79 @@ export default function AttendancePage() {
         {hint}
       </p>
 
-      <div className="overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
+      {/* TELEFON — bitta kun, bitta ro'yxat.
+          Oy to'rida 31 ta ustun bor va telefonda tarbiyachi bugungi ustunni
+          topgunicha ekranni yon tomonga surib chiqishi kerak edi. Aslida unga
+          faqat bugun kerak: belgilash qoidasi ham shundan iborat. Shuning
+          uchun kichik ekranda jadval umuman ko'rsatilmaydi. */}
+      <div className="md:hidden">
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-[var(--color-panel-border)] bg-white px-2 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+          <button
+            type="button"
+            onClick={() => shiftStatsDay(-1)}
+            aria-label="Oldingi kun"
+            className="rounded-lg px-3 py-2 text-base text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+          >
+            ‹
+          </button>
+          <div className="text-center">
+            <p className="font-medium text-black dark:text-zinc-100">
+              {formatDayLabel(activeStatsDate)}
+              {activeStatsDate === todayIso ? " (bugun)" : ""}
+            </p>
+            <p className="text-xs text-[var(--color-muted)]">{statsDayWeekday}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => shiftStatsDay(1)}
+            aria-label="Keyingi kun"
+            className="rounded-lg px-3 py-2 text-base text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+          >
+            ›
+          </button>
+        </div>
+
+        <ul className="overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
+          {children.map((c) => {
+            const status = statusMap.get(`${c.id}_${activeStatsDate}`);
+            const present = status === "present" || status === "late" || status === "excused";
+            const clickable = isAdmin || (isTeacher && activeStatsDate === todayIso);
+            return (
+              <li key={c.id} className="border-b border-[var(--color-panel-border)] last:border-0 dark:border-zinc-900">
+                {/* Butun qator bosiladi. Telefonda 16px li katakchani barmoq
+                    bilan urib bo'lmasdi — endi nishon qatorning o'zi. */}
+                <button
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() => handleMarkClick(c, activeStatsDate, present)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left disabled:cursor-default"
+                >
+                  <span className="text-black dark:text-zinc-100">
+                    {c.first_name} {c.last_name}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
+                      present
+                        ? "bg-[var(--color-success)]/10 text-[var(--color-success)]"
+                        : "bg-[var(--color-panel)] text-[var(--color-muted)] dark:bg-zinc-900"
+                    } ${clickable ? "" : "opacity-60"}`}
+                  >
+                    {present ? "Keldi" : "Kelmadi"}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {children.length === 0 && (
+            <li className="px-4 py-6 text-center text-[var(--color-muted)]">
+              {isAdmin || isTeacher ? "Hozircha bolalar yo'q" : "Farzandingiz topilmadi"}
+            </li>
+          )}
+        </ul>
+      </div>
+
+      {/* KOMPYUTER — butun oy bir ekranda. */}
+      <div className="hidden overflow-hidden rounded-2xl border border-[var(--color-panel-border)] md:block dark:border-zinc-800">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -391,16 +491,7 @@ export default function AttendancePage() {
                           readOnly
                           onClick={(e) => {
                             e.preventDefault();
-                            if (isAdmin) {
-                              openEdit({
-                                childId: c.id,
-                                childName: `${c.first_name} ${c.last_name}`,
-                                date: iso,
-                                present,
-                              });
-                            } else if (isTeacher && iso === todayIso) {
-                              toggleAttendance(c.id, iso, present);
-                            }
+                            handleMarkClick(c, iso, present);
                           }}
                           className={`h-4 w-4 accent-[var(--color-brand)] ${
                             clickable ? "cursor-pointer" : "cursor-default opacity-50"

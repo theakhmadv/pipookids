@@ -382,13 +382,27 @@ export default function ParentsPage() {
         />
 
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[800px] text-left text-sm">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <SortableTh label="Ism familya" sortKey="name" sort={sort} onToggle={toggleSort} />
+                {/* Telefon telefonda ham qoladi: ota-ona bilan bog'lanish —
+                    bu ro'yxatdan eng ko'p so'raladigan narsa. */}
                 <SortableTh label="Telefon" sortKey="phone" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="PINFIL" sortKey="pinfl" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
+                <SortableTh
+                  label="PINFIL"
+                  sortKey="pinfl"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden lg:table-cell"
+                />
+                <SortableTh
+                  label="Guruh"
+                  sortKey="group"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden sm:table-cell"
+                />
                 <SortableTh label="Holat" sortKey="status" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Amal" sort={sort} onToggle={toggleSort} />
               </tr>
@@ -405,8 +419,8 @@ export default function ParentsPage() {
                       topolmaydi. Kartochkada alohida qator bo'lib turibdi. */}
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{fullName(p)}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{p.phone ?? "—"}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{p.pinfl ?? "—"}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">
+                  <td className="hidden px-4 py-3 text-black lg:table-cell dark:text-zinc-100">{p.pinfl ?? "—"}</td>
+                  <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">
                     {p.group_names.length > 0 ? p.group_names.join(", ") : "—"}
                   </td>
                   <td className="px-4 py-3">

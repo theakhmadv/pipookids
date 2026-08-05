@@ -11,6 +11,33 @@
   --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);
 
+  /* Shrift shkalasi bir pog'ona pastga tushirilgan.
+   *
+   * O'lchamlar shu yerda, chunki ilovada `text-sm` 292 marta, `text-xs` 48
+   * marta ishlatilgan — har birini qo'lda o'zgartirish har bir yangi sahifada
+   * yana takrorlanadigan ish bo'lardi. Tailwind bu qiymatlarni shu tokenlardan
+   * oladi, ya'ni bitta joy butun ilovani boshqaradi.
+   *
+   * Sabab: jadvallar telefon ekraniga sig'masdi. Bir pog'ona kichraytirish
+   * ustunlarni siqib, gorizontal surishni yo'qotishga yordam beradi va matn
+   * hali ham o'qishga qulay (eng kichigi 11px — yorliq va izohlar uchun,
+   * asosiy matn 13px).
+   *
+   * Qator balandligi ham birga tushiriladi: bo'lmasa matn kichrayib, orasidagi
+   * bo'shliq o'sha-o'sha qolib, jadval siqilmasdi. */
+  --text-xs: 0.6875rem; /* 11px */
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem; /* 13px — asosiy matn */
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem; /* 14px */
+  --text-base--line-height: 1.25rem;
+  --text-lg: 1rem; /* 16px */
+  --text-lg--line-height: 1.375rem;
+  --text-xl: 1.125rem; /* 18px */
+  --text-xl--line-height: 1.5rem;
+  --text-2xl: 1.25rem; /* 20px — sahifa sarlavhasi */
+  --text-2xl--line-height: 1.625rem;
+
   /* PipooKids brand tokens (Figma) */
   --color-brand: #345bff;
   --color-brand-border: #2749d8;

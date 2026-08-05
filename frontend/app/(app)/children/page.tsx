@@ -351,14 +351,37 @@ export default function ChildrenPage() {
           searchPlaceholder="Ism, familya yoki PINFIL bo'yicha qidirish"
         />
 
+        {/* `min-w` faqat md dan boshlab. Telefonda u jadvalni ekrandan
+            kengaytirib, gorizontal surishga majbur qilardi — hujjat ustunlari
+            esa quyida allaqachon yashiringan, ya'ni kenglik kerak emas. */}
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <SortableTh label="Ism familya" sortKey="name" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="Guvohnoma raqami" sortKey="certificate" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="PINFIL" sortKey="pinfl" sort={sort} onToggle={toggleSort} />
-                <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
+                {/* Hujjat raqamlari telefonda ko'rinmaydi: ular qidiruvda va
+                    kartochkada bor, ro'yxatda esa faqat joy egallaydi. */}
+                <SortableTh
+                  label="Guvohnoma raqami"
+                  sortKey="certificate"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden lg:table-cell"
+                />
+                <SortableTh
+                  label="PINFIL"
+                  sortKey="pinfl"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden lg:table-cell"
+                />
+                <SortableTh
+                  label="Guruh"
+                  sortKey="group"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className="hidden sm:table-cell"
+                />
                 <SortableTh label="Holat" sortKey="status" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Amal" sort={sort} onToggle={toggleSort} />
               </tr>
@@ -375,11 +398,13 @@ export default function ChildrenPage() {
                     </p>
                     <p className="text-xs text-[var(--color-muted)]">{c.birth_date ?? "—"}</p>
                   </td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">
+                  <td className="hidden px-4 py-3 text-black lg:table-cell dark:text-zinc-100">
                     {formatCertificate(c.birth_certificate_number) ?? "—"}
                   </td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{c.pinfl ?? "—"}</td>
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">{groupNameFor(c.group_id)}</td>
+                  <td className="hidden px-4 py-3 text-black lg:table-cell dark:text-zinc-100">{c.pinfl ?? "—"}</td>
+                  <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">
+                    {groupNameFor(c.group_id)}
+                  </td>
                   <td className="px-4 py-3">
                     <StatusBadge active={c.is_active} />
                   </td>
