@@ -139,7 +139,10 @@ export default function ParentsPage() {
   }, [parents, tab, filters]);
 
   const sorted = useSorted(filtered, sort, (p, key) => {
-    if (key === "name") return [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ");
+    // Saralash ustunda ko'rinayotgan matn bo'yicha borishi kerak. Ilgari u
+    // otasining ismini ham hisobga olardi va ro'yxat ko'zga tasodifiy
+    // tartibda saralangandek ko'rinardi.
+    if (key === "name") return fullName(p);
     if (key === "phone") return p.phone;
     if (key === "pinfl") return p.pinfl;
     if (key === "group") return p.group_names.join(", ") || null;
@@ -382,7 +385,7 @@ export default function ParentsPage() {
           <table className="w-full min-w-[800px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
-                <SortableTh label="F.I.Sh." sortKey="name" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Ism familya" sortKey="name" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Telefon" sortKey="phone" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="PINFIL" sortKey="pinfl" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
@@ -396,9 +399,11 @@ export default function ParentsPage() {
                   key={p.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
                 >
-                  <td className="px-4 py-3 text-black dark:text-zinc-100">
-                    {[p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ") || "—"}
-                  </td>
+                  {/* Otasining ismi ataylab yo'q. U bu yerda ism bilan familya
+                      orasiga tushib, ustunni o'qishni qiyinlashtirardi —
+                      "Aziz Akmalovich Karimov" da ko'z familyani darrov
+                      topolmaydi. Kartochkada alohida qator bo'lib turibdi. */}
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">{fullName(p)}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{p.phone ?? "—"}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{p.pinfl ?? "—"}</td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">
@@ -662,7 +667,7 @@ export default function ParentsPage() {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <DetailRow label="F.I.Sh." value={fullName(detail)} />
+              <DetailRow label="Ism familya" value={fullName(detail)} />
               <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ?? "—"} />
               <DetailRow label="Email" value={detail.email ?? "—"} />
