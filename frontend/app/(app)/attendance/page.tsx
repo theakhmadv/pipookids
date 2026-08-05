@@ -68,6 +68,7 @@ export default function AttendancePage() {
   const [children, setChildren] = useState<ChildOut[]>([]);
   const [records, setRecords] = useState<AttendanceOut[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [period, setPeriod] = useState(() => currentPeriod());
   // Statistika qaysi kunga tegishli. `null` — hali hech qanday sana
   // bosilmagan, ya'ni quyida bugungi kun (yoki tanlangan oyning oxirgi kuni)
@@ -187,6 +188,33 @@ export default function AttendancePage() {
   // tarbiyachi bosishdan oldin nima bo'lishini bilsin.
   const activeChildCount = useMemo(() => children.filter((c) => c.is_active).length, [children]);
 
+  // Guruh nomi faqat u noaniq bo'lganda ko'rsatiladi. Tarbiyachida bitta guruh
+  // bor, admin bitta guruhni tanlaganda ham savol tug'ilmaydi — faqat "Barcha
+  // guruhlar" holatida ro'yxat aralash bo'lib qoladi.
+  const showGroupName = isAdmin && !groupId;
+
+  function groupNameFor(id: string | null) {
+    return groups.find((g) => g.id === id)?.name ?? "Guruhsiz";
+  }
+
+  // Server tasdiqlagan belgilashlar — qator bir lahza yashil bo'lib o'chadi.
+  //
+  // Optimistik yangilanish bosilgan zahoti ko'rsatadi, lekin u faqat "bosildi"
+  // degani. Saqlanganini ham bilish kerak: aks holda tarmoq uzilib qolsa
+  // tarbiyachi buni faqat xato yozuvidan bilardi.
+  const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set());
+
+  const flashSaved = useCallback((key: string) => {
+    setSavedKeys((prev) => new Set(prev).add(key));
+    setTimeout(() => {
+      setSavedKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }, 1200);
+  }, []);
+
   // Telefondagi kun sarlavhasi uchun: "Dush", "Sesh"...
   const statsDayWeekday = useMemo(() => {
     const [y, m, d] = activeStatsDate.split("-").map(Number);
@@ -224,6 +252,7 @@ export default function AttendancePage() {
     setLocalMark(key, next);
     try {
       await markAttendance(token, { child_id: childId, date, status: next });
+      flashSaved(key);
     } catch (err) {
       // Server qabul qilmadi — ekran haqiqatga qaytadi, aks holda tarbiyachi
       // belgilanmagan bolani belgilangan deb o'ylardi.
@@ -251,6 +280,10 @@ export default function AttendancePage() {
 
     try {
       await markAttendanceBulk(token, { child_ids: ids, date: activeStatsDate, status: "present" });
+      // 23 ta qatorni birdan yashil qilish ko'zni charchatadi — bitta yozuv
+      // yetadi va u o'zi yo'qoladi.
+      setNotice(`${ids.length} ta bola "keldi" deb belgilandi`);
+      setTimeout(() => setNotice(null), 3000);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Davomat belgilashda xatolik");
       // Server "hammasi yoki hech biri" ishlaydi, ya'ni bu yerda holat
@@ -311,8 +344,12 @@ export default function AttendancePage() {
         status: editStatus,
         comment: editComment.trim(),
       });
+      // Admin ham butun oyni qaytadan so'ramaydi: izoh serverda saqlanadi,
+      // ekranda ko'rinadigan narsa esa holat va u shu yerda ma'lum.
+      const key = `${editTarget.childId}_${editTarget.date}`;
+      setLocalMark(key, editStatus);
+      flashSaved(key);
       setEditTarget(null);
-      await reload();
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : "Saqlashda xatolik");
     } finally {
@@ -340,6 +377,11 @@ export default function AttendancePage() {
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-[var(--color-danger)] dark:bg-red-950">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+          {notice}
         </p>
       )}
 
@@ -511,10 +553,20 @@ export default function AttendancePage() {
                   type="button"
                   disabled={!clickable}
                   onClick={() => handleMarkClick(c, activeStatsDate, present)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left disabled:cursor-default"
+                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-500 disabled:cursor-default ${
+                    savedKeys.has(`${c.id}_${activeStatsDate}`) ? "bg-[var(--color-success)]/10" : ""
+                  }`}
                 >
-                  <span className="text-black dark:text-zinc-100">
-                    {c.first_name} {c.last_name}
+                  <span>
+                    <span className="block text-black dark:text-zinc-100">
+                      {c.first_name} {c.last_name}
+                    </span>
+                    {/* Guruh faqat u noaniq bo'lganda: admin "Barcha guruhlar" ni
+                        tanlaganda ro'yxatda bir necha guruh aralashib turadi va
+                        kim qayerdan ekani ko'rinmasdi. */}
+                    {showGroupName && (
+                      <span className="block text-xs text-[var(--color-muted)]">{groupNameFor(c.group_id)}</span>
+                    )}
                   </span>
                   <span
                     className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
@@ -585,6 +637,9 @@ export default function AttendancePage() {
                 >
                   <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-3 text-black dark:bg-zinc-950 dark:text-zinc-100">
                     {c.first_name} {c.last_name}
+                    {showGroupName && (
+                      <span className="block text-xs text-[var(--color-muted)]">{groupNameFor(c.group_id)}</span>
+                    )}
                   </td>
                   {viewDates.map((d, i) => {
                     const iso = toISODate(d);
@@ -592,7 +647,12 @@ export default function AttendancePage() {
                     const present = status === "present" || status === "late" || status === "excused";
                     const clickable = isAdmin || (isTeacher && iso === todayIso);
                     return (
-                      <td key={i} className="px-1.5 py-3 text-center">
+                      <td
+                        key={i}
+                        className={`px-1.5 py-3 text-center transition-colors duration-500 ${
+                          savedKeys.has(`${c.id}_${iso}`) ? "bg-[var(--color-success)]/10" : ""
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           checked={present}
