@@ -161,8 +161,29 @@ limit_req_status 429;
 server {
     # \`www\` ham shu yerda: DNS'da ikkala yozuv ham serverga qaratilgan
     # (docs/01, 2-qadam). Bunisiz www.\${DOMAIN} ga kelgan so'rov bu blokka
-    # tushmay, nginx'ning standart serveriga borib qolardi.
+    # tushmay, nginx'ning standart serveriga borib qolardi. Certbot ham
+    # sertifikatga qaysi nomlarni qo'shishni shu ro'yxatdan topadi.
     server_name ${DOMAIN} www.${DOMAIN};
+
+    # Ilova faqat BITTA kanonik domenda ochiladi, www esa unga yo'naltiriladi.
+    # Bunisiz www da sahifa ochilardi-yu, ichida ikki narsa jimgina buzilardi:
+    #
+    #   1. Frontend API manzili qurish paytida qotiriladi
+    #      (NEXT_PUBLIC_API_URL=https://\${DOMAIN}/api). www dan ochilgan sahifa
+    #      uchun bu BOSHQA origin — backend uni CORS_ORIGINS da topmay
+    #      "Disallowed CORS origin" bilan rad etadi. Brauzer buni oddiy tarmoq
+    #      uzilishi qilib ko'rsatadi: foydalanuvchi to'g'ri login-parol bilan
+    #      ham "Serverga ulanib bo'lmadi" ni ko'rardi.
+    #   2. Refresh token cookie kanonik domenga yoziladi. www dan u uchinchi
+    #      tomon cookie'siga aylanadi — iOS Safari va Chrome uni bloklaydi,
+    #      ya'ni CORS tuzatilganda ham sessiya sahifa yangilanishida uzilardi.
+    #
+    # Shuning uchun to'g'ri yechim CORS ro'yxatiga www ni qo'shish EMAS, balki
+    # bitta kanonik domen. \`if\` bu yerda xavfsiz: server konteksti va faqat
+    # \`return\` — certbot ham aynan shu ko'rinishni o'zi yozadi.
+    if (\$host = www.${DOMAIN}) {
+        return 301 https://${DOMAIN}\$request_uri;
+    }
 
     # Barcha javoblarga qo'yiladi. \`always\` — xato javoblarida ham qolishi uchun.
     # Diqqat: biror \`location\` ichida \`add_header\` paydo bo'lsa, shu joyda

@@ -300,6 +300,34 @@ Ikki xil ko'rinishi bor va ikkalasining ham yechimi bitta.
 Ikkinchisi xavfliroq: tizim buni sezmaydi, chunki Resend "qabul qildim" deb
 javob bergan. Birinchisida esa sizga Telegram orqali ogohlantirish keladi.
 
+### Avval manzilga qarang — `www` bilan ochilganmi?
+
+Kod ekraniga umuman yetib bormay, login sahifasining o'zida qizil yozuv chiqsa
+(*"Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring"*) — bu
+pochta muammosi emas va parol ham to'g'ri. Manzil qatoriga qarang.
+
+Frontend API manzili qurish paytida kanonik domenga qotiriladi
+(`NEXT_PUBLIC_API_URL`), backend esa `CORS_ORIGINS` da faqat o'sha domenni
+biladi. `www` dan ochilgan sahifa uchun bu boshqa origin bo'lib qoladi: so'rov
+`400 Disallowed CORS origin` bilan qaytadi, brauzer esa buni oddiy tarmoq
+uzilishi qilib ko'rsatadi. Ya'ni login-parol qanchalik to'g'ri bo'lmasin, xato
+o'sha bo'laveradi.
+
+Nginx `www` ni kanonik domenga yo'naltirishi kerak — tekshiruv:
+
+```bash
+curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' https://www.<domen>/
+```
+
+`301 -> https://<domen>/` chiqsa hammasi joyida. `200` chiqsa — yo'naltirish
+yo'q, tuzatish quyida ("Eski serverni himoyaga o'tkazish" bo'limidan keyin).
+
+> `CORS_ORIGINS` ga `www` ni qo'shish bu muammoni to'liq yopmaydi: refresh
+> token cookie kanonik domenga yoziladi va `www` dan u uchinchi tomon
+> cookie'siga aylanadi — iOS Safari va Chrome uni bloklaydi, ya'ni kirish o'tsa
+> ham sessiya sahifa yangilanishida uzilardi. Bitta kanonik domen ikkala
+> muammoni ham ildizidan yopadi.
+
 ### Darhol kirgizish — kod Redis'da turadi
 
 Kod pochtaga ketmagan bo'lsa ham **yaratilgan va Redis'da saqlangan**. Uni
@@ -682,7 +710,7 @@ ssh -i ~/.ssh/pipookids_hetzner root@<IP> "nginx -t && systemctl reload nginx &&
 
 ```bash
 curl -s https://<domen>/api/health                                    # ok
-curl -s -o /dev/null -w '%{http_code}\n' https://www.<domen>/         # 200
+curl -s -o /dev/null -w '%{http_code}\n' https://www.<domen>/         # 301 (kanonik domenga)
 curl -sI https://<domen>/ | grep -i strict-transport                  # sarlavha bor
 curl -s -o /dev/null -w '%{http_code}\n' https://<domen>/api/docs     # 401
 curl -s -X POST https://<domen>/api/payme/webhook \
@@ -713,6 +741,59 @@ ssh -i ~/.ssh/pipookids_hetzner root@<IP> "grep 'limiting requests' /var/log/ngi
 ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
   "CONF=\$(readlink -f /etc/nginx/sites-enabled/* | head -1); \
    cp /root/nginx.before-hardening \$CONF && nginx -t && systemctl reload nginx"
+```
+
+---
+
+## `www` yo'naltirishini qo'shish — bir martalik
+
+Yuqoridagi *"Avval manzilga qarang"* tekshiruvi `301` o'rniga `200` qaytargan
+serverlarda kerak. `new-customer.sh` buni endi o'zi qo'yadi, ya'ni bu faqat
+shundan oldin ochilgan serverlarga tegishli.
+
+Buyruq zaxira oladi, blokni **asosiy** `server { }` ichiga qo'yadi va `nginx -t`
+o'tmasa qayta yuklamaydi. 17-qator kutilgandek bo'lmasa — hech narsa
+o'zgartirmay to'xtaydi:
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> 'bash -s' <<'REMOTE'
+set -e
+CONF=$(readlink -f /etc/nginx/sites-enabled/* | head -1)
+LINE=$(grep -n '^    server_name .* www\.' "$CONF" | head -1 | cut -d: -f1)
+[ -n "$LINE" ] || { echo "TO'XTATILDI: server_name qatori topilmadi"; exit 1; }
+DOMAIN=$(sed -n "${LINE}p" "$CONF" | awk '{print $2}' | tr -d ';')
+cp "$CONF" /root/nginx.before-www-redirect
+
+cat > /root/www-redirect.conf <<SNIP
+    # www -> kanonik domen. Frontend API manzili qurish paytida
+    # https://${DOMAIN}/api deb qotirilgan: www dan ochilgan sahifa uchun bu
+    # boshqa origin va backend uni "Disallowed CORS origin" bilan rad etadi.
+    # Natijada login-parol to'g'ri bo'lsa ham "Serverga ulanib bo'lmadi" chiqadi.
+    # Refresh token cookie ham kanonik domenga yoziladi — www dan u uchinchi
+    # tomon cookie'si bo'lib qoladi va iOS uni bloklaydi. Bitta kanonik domen
+    # ikkalasini ham yopadi.
+    if (\$host = www.${DOMAIN}) {
+        return 301 https://${DOMAIN}\$request_uri;
+    }
+SNIP
+
+sed -i "${LINE}r /root/www-redirect.conf" "$CONF"
+nginx -t && systemctl reload nginx && echo "BAJARILDI"
+REMOTE
+```
+
+Tasdiqlash — `301 -> https://<domen>/` chiqishi kerak:
+
+```bash
+curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' https://www.<domen>/
+```
+
+**Orqaga qaytarish:**
+
+```bash
+ssh -i ~/.ssh/pipookids_hetzner root@<IP> \
+  "CONF=\$(readlink -f /etc/nginx/sites-enabled/* | head -1); \
+   cp /root/nginx.before-www-redirect \$CONF && nginx -t && systemctl reload nginx"
 ```
 
 ---
