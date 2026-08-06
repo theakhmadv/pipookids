@@ -32,7 +32,7 @@ def create_access_token(*, user_id: str, tenant_id: str | None, role: str) -> st
 
 
 def create_refresh_token(*, user_id: str) -> str:
-    expires_delta = timedelta(days=settings.refresh_token_expire_days)
+    expires_delta = timedelta(hours=settings.refresh_token_expire_hours)
     return _create_token({"sub": user_id}, expires_delta, "refresh")
 
 

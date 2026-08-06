@@ -26,7 +26,7 @@ def set_refresh_cookie(response: Response, refresh_token: str) -> None:
     response.set_cookie(
         key=settings.refresh_cookie_name,
         value=refresh_token,
-        max_age=settings.refresh_token_expire_days * 24 * 3600,
+        max_age=settings.refresh_token_expire_hours * 3600,
         httponly=True,
         # Lokal dev HTTP orqali ishlaydi; production'da har doim HTTPS.
         secure=settings.is_production,

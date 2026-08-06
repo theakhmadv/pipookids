@@ -40,7 +40,7 @@ from app.modules.users.service import (
     get_user_detail,
     list_users_with_groups,
     login,
-    refresh_access_token,
+    refresh_session,
     remove_user,
     request_otp,
     request_password_reset,
@@ -103,7 +103,7 @@ async def refresh_route(
         )
 
     try:
-        access_token = await refresh_access_token(db, token)
+        tokens = await refresh_session(db, token)
     except AuthError as exc:
         # Yaroqsiz cookie brauzerda qolib ketmasin — har so'rovda bekorga urinilardi.
         # Javob shu yerda quriladi: HTTPException ko'tarilsa, unga qo'yilgan
@@ -114,7 +114,11 @@ async def refresh_route(
         clear_refresh_cookie(failure)
         return failure
 
-    return JSONResponse(content=AccessTokenResponse(access_token=access_token).model_dump())
+    # Cookie ham yangilanadi — bir soatlik hisob shu yerdan qaytadan boshlanadi.
+    # Bunisiz muddat "tegilmagan vaqt" emas, sessiyaning umri bo'lib qolardi.
+    success = JSONResponse(content=AccessTokenResponse(access_token=tokens["access_token"]).model_dump())
+    set_refresh_cookie(success, tokens["refresh_token"])
+    return success
 
 
 @router.post("/otp/request", summary="Telefon uchun kod so'rash", status_code=status.HTTP_204_NO_CONTENT)

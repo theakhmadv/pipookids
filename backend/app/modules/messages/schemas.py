@@ -3,7 +3,10 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-PHONE_PATTERN = r"^\+998\d{9}$"
+# `+` ixtiyoriy — bazada raqam `998901234567` ko'rinishida yotadi va bu yerga
+# ham o'sha ko'rinishda kelishi mumkin. Qabul qilingach `normalize_phone` dan
+# o'tadi. Batafsil izoh: `app/modules/users/schemas.py`.
+PHONE_PATTERN = r"^\+?998\d{9}$"
 
 
 class MessageCreate(BaseModel):

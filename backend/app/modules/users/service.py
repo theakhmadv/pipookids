@@ -334,7 +334,7 @@ async def revoke_user_sessions(user_id: uuid.UUID) -> None:
     await redis_client.set(
         f"{REVOKED_BEFORE_KEY_PREFIX}{user_id}",
         str(datetime.now(timezone.utc).timestamp()),
-        ex=settings.refresh_token_expire_days * 24 * 3600,
+        ex=settings.refresh_token_expire_hours * 3600,
     )
 
 
@@ -350,7 +350,17 @@ async def _is_revoked(user_id: str, issued_at: int | None) -> bool:
     return issued_at < float(revoked_before)
 
 
-async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
+async def refresh_session(db: AsyncSession, refresh_token: str) -> dict:
+    """Access tokenni yangilaydi va refresh tokenni ham QAYTA BERADI.
+
+    Refresh token bir soat yashaydi. Agar u faqat kirishda berilsa, o'sha soat
+    sessiyaning umri bo'lib qolardi va ishlab o'tirgan odam soat to'lganda
+    ishning o'rtasida chiqarib yuborilardi.
+
+    Yangisi har safar berilgani uchun soat "tegilmagan vaqt" ni sanaydi:
+    frontend access token eskirganda (30 daqiqa) yoki 401 olganda yangilaydi,
+    ya'ni faol ishlash sessiyani uzaytiradi, bir soat jimlik esa uni yopadi.
+    """
     try:
         claims = decode_token(refresh_token)
     except Exception as exc:
@@ -369,7 +379,7 @@ async def refresh_access_token(db: AsyncSession, refresh_token: str) -> str:
     if user is None or not user.is_active:
         raise AuthError("Foydalanuvchi topilmadi yoki hisobi faol emas")
 
-    return _issue_tokens(user)["access_token"]
+    return _issue_tokens(user)
 
 
 PASSWORD_RESET_KEY_PREFIX = "password_reset:"
