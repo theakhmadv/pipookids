@@ -28,7 +28,7 @@ mijozni serverini to'xtatib uzasiz.
 | Sozlama | Qiymat |
 |---|---|
 | Location | **Nuremberg** yoki **Falkenstein** (Germaniya — O'zbekistonga eng tez) |
-| Image | **Ubuntu 22.04** |
+| Image | **Ubuntu 24.04** |
 | Type | **CPX22** (2 vCPU, 4 GB RAM, 80 GB) |
 | Networking | **IPv4 and IPv6** — ikkalasi ham yoqilgan bo'lsin |
 | SSH keys | `pipookids_hetzner` kalitingizni tanlang |

@@ -18,11 +18,6 @@ async def get_by_phone(db: AsyncSession, phone: str) -> User | None:
     return result.scalar_one_or_none()
 
 
-async def get_by_pinfl(db: AsyncSession, pinfl: str) -> User | None:
-    result = await db.execute(select(User).where(User.pinfl == pinfl))
-    return result.scalars().first()
-
-
 async def get_parent_by_pinfl_in_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, pinfl: str) -> User | None:
     """PINFL bo'yicha unique cheklov yo'q — bitta jismoniy shaxs turli bog'chalarda
     (yoki xatolik natijasida bitta bog'chada) bir necha marta ro'yxatdan o'tgan bo'lishi mumkin,
