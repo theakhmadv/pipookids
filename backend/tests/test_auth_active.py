@@ -17,9 +17,18 @@ async def test_active_user_can_refresh(db, teacher_user):
 
     # Ikkalasi ham qaytadi: access token ishlash uchun, refresh token esa
     # sessiya soatini noldan boshlash uchun.
+    #
+    # Yangi token ESKISIDAN FARQ QILISHI shart emas: JWT vaqti butun soniyada
+    # yoziladi, ya'ni bir soniya ichida bir foydalanuvchiga berilgan ikki token
+    # bayt-bayt bir xil bo'ladi. Muhimi — qaytgan narsa haqiqiy refresh token
+    # va o'sha odamniki. Muddat cookie orqali uzayadi; buni
+    # test_refresh_cookie.py tekshiradi.
+    from app.core.security import decode_token
+
     assert tokens["access_token"]
-    assert tokens["refresh_token"]
-    assert tokens["refresh_token"] != token
+    refreshed = decode_token(tokens["refresh_token"])
+    assert refreshed["type"] == "refresh"
+    assert refreshed["sub"] == str(teacher_user.id)
 
 
 async def test_deactivated_user_cannot_refresh(db, teacher_user):
