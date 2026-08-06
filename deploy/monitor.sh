@@ -79,6 +79,48 @@ if [ "$current_state" != "$prev_state" ]; then
   echo "$current_state" > "$STATE_FILE"
 fi
 
+# --- Hetzner to'lovi haqida oylik eslatma ---------------------------------
+#
+# Server to'lovi jimgina o'tkazib yuboriladigan narsa: Hetzner faktura haqida
+# emailga yozadi, email o'qilmasa esa server avval bloklanadi, keyin o'chiriladi.
+# Bog'cha uchun bu ishning to'xtashi degani, sababi esa hech qayerda ko'rinmaydi.
+#
+# Shuning uchun eslatma xatolar keladigan joyga — Telegramga yuboriladi.
+# Alohida cron yozuv KERAK EMAS: bu skript baribir har 2 daqiqada yuradi,
+# holat fayli esa oyiga bir martadan ko'p yuborilmasligini ta'minlaydi.
+#
+# Vaqt Toshkent bo'yicha olinadi (server UTC da yuradi) va soat 9 dan keyin
+# yuboriladi — aks holda xabar oyning 1-kuni yarim tunda kelardi.
+#
+# `BILLING_DAY` — eng erta qaysi kundan boshlab, aniq sana emas. Shart oyiga
+# bir marta bajariladi: server 1-kuni o'chiq turgan bo'lsa, eslatma yo'qolib
+# ketmaydi va keyingi yurishda keladi.
+BILLING_STATE_FILE="${PROJECT_DIR}/.monitor_billing_state"
+BILLING_DAY=1
+BILLING_HOUR=9
+
+local_day=$(TZ=Asia/Tashkent date +%-d)
+local_hour=$(TZ=Asia/Tashkent date +%-H)
+local_month=$(TZ=Asia/Tashkent date +%Y-%m)
+prev_billing=$(cat "$BILLING_STATE_FILE" 2>/dev/null || echo "")
+
+# FORCE_BILLING_REMINDER=1 — sinash uchun: sanaga qaramay bir marta yuboradi.
+if [ "${FORCE_BILLING_REMINDER:-0}" = "1" ] ||
+   { [ "$local_day" -ge "$BILLING_DAY" ] && [ "$local_hour" -ge "$BILLING_HOUR" ] &&
+     [ "$local_month" != "$prev_billing" ]; }; then
+  send_alert "💳 Hetzner server to'lovi — ${local_month}
+
+Yangi faktura chiqqan bo'lishi kerak. Tekshiring:
+accounts.hetzner.com → Billing
+
+Kartangizning amal qilish muddati o'tmaganiga ham qarab qo'ying — eng ko'p uchraydigan sabab shu.
+
+To'lanmasa Hetzner avval eslatma yuboradi, keyin serverni bloklaydi (sayt o'chadi, ma'lumot saqlanadi), uzoq to'lanmasa o'chiradi.
+
+Zaxira har kuni 03:00 da shu chatga shifrlangan holda kelib turadi — eng yomon holatda ham ma'lumot sizda."
+  echo "$local_month" > "$BILLING_STATE_FILE"
+fi
+
 # Disk to'lib qolsa Postgres yozishni to'xtatadi va hamma narsa qulaydi. Docker
 # build keshi bir marta 45 GB gacha o'sib, shu holatga yaqinlashtirgan edi —
 # shuning uchun disk alohida kuzatiladi.
