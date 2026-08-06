@@ -76,8 +76,8 @@ async def test_verified_login_sets_an_httponly_cookie(client, db, monkeypatch):
     morsel = _cookie_attrs(response)
     assert morsel["httponly"], "JavaScript cookie'ni o'qiy olmasligi kerak"
     assert morsel["samesite"].lower() == "strict"
-    # Bir kunlik sessiya — config'dagi qiymatga bog'liq.
-    assert int(morsel["max-age"]) == settings.refresh_token_expire_days * 24 * 3600
+    # Muddat config'dagi qiymatga bog'liq — hozir bir soat.
+    assert int(morsel["max-age"]) == settings.refresh_token_expire_hours * 3600
 
 
 async def test_refresh_works_from_the_cookie_alone(client, db, teacher_user):
@@ -88,6 +88,11 @@ async def test_refresh_works_from_the_cookie_alone(client, db, teacher_user):
 
     assert response.status_code == 200, response.text
     assert response.json()["access_token"]
+    # Yangi cookie ham qaytishi shart: muddat "tegilmagan vaqt" ni sanashi
+    # kerak, aks holda u sessiyaning umri bo'lib qolardi va ishlab o'tirgan
+    # odam bir soatdan keyin ishning o'rtasida chiqarib yuborilardi.
+    assert COOKIE in response.cookies, "yangilanishda refresh cookie qaytadan berilmadi"
+    assert int(_cookie_attrs(response)["max-age"]) == settings.refresh_token_expire_hours * 3600
 
 
 async def test_refresh_without_a_cookie_is_rejected(client):

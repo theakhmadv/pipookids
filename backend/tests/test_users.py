@@ -178,3 +178,43 @@ async def test_remove_user_not_found_raises(db, tenant, admin_user):
 
     with pytest.raises(UserDetailError):
         await remove_user(db, tenant_id=tenant.id, user_id=uuid.uuid4(), actor_user_id=admin_user.id)
+
+
+# --- Telefon formati ---------------------------------------------------------
+
+
+class TestPhoneRoundTrip:
+    """API o'zi bergan telefon ko'rinishini qaytarib ola bilishi kerak.
+
+    `normalize_phone` saqlashdan oldin `+` ni olib tashlaydi, ya'ni ustunda
+    `998901234567` yotadi va `UserOut` da ham shu qaytadi. Qoida esa faqat
+    `+998901234567` ni qabul qilardi: ota-onani tahrirlashda faqat ismi
+    o'zgartirilsa, tegilmagan telefon bazadan kelgan ko'rinishda qaytib ketardi
+    va saqlash "formati noto'g'ri" bilan qulardi.
+    """
+
+    @pytest.mark.parametrize("phone", ["+998901234567", "998901234567"])
+    def test_both_shapes_are_accepted(self, phone):
+        assert UserUpdate(phone=phone).phone == phone
+
+    @pytest.mark.parametrize(
+        "phone",
+        [
+            "901234567",       # kod yo'q
+            "+99890123456",    # raqam kam
+            "+9989012345678",  # raqam ko'p
+            "+998abcdefghi",
+            "",
+        ],
+    )
+    def test_broken_numbers_are_still_rejected(self, phone):
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            UserUpdate(phone=phone)
+
+    def test_a_name_only_edit_survives_a_stored_number(self):
+        """Aynan xabar qilingan holat: bazadan kelgan raqam bilan ismni saqlash."""
+        payload = UserUpdate(first_name="Yangi", last_name="Ism", phone="998901234567")
+        assert payload.first_name == "Yangi"
+        assert payload.phone == "998901234567"

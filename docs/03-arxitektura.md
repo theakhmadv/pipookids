@@ -104,7 +104,7 @@ Ikkinchisi muhim: rol to'g'ri bo'lsa ham, begona ma'lumotga kira olmaydi.
 ## Kirish va sessiya
 
 ```
-Login → access token (30 daqiqa)  +  refresh token (1 kun)
+Login → access token (30 daqiqa)  +  refresh token (1 soat)
              ↓                              ↓
       faqat JS xotirasida          httpOnly cookie'da
       (diskda qolmaydi)            (JavaScript ko'rmaydi)
@@ -119,6 +119,16 @@ Login → access token (30 daqiqa)  +  refresh token (1 kun)
 chiqarib bo'lmaydi. Access token esa oddiy o'zgaruvchida: u 30 daqiqada
 eskiradi va sahifa yangilanishi bilan yo'qoladi, o'rniga cookie orqali yangisi
 olinadi. Ya'ni diskda hech narsa qolmaydi.
+
+**Bir soat — umr emas, kutish muddati.** `/auth/refresh` access token bilan
+birga YANGI refresh token ham beradi va cookie qaytadan yoziladi, ya'ni soat
+har safar noldan boshlanadi. Ishlab o'tirgan odam ish o'rtasida chiqarib
+yuborilmaydi; bir soat jimlikdan keyin esa sessiya yopiladi va qaytadan kirish
+kerak bo'ladi.
+
+Ilgari bu bir kun edi va u umr sifatida ishlardi: admin brauzerni yopib, bir
+necha soatdan keyin qaytsa, hech narsa so'ralmay kirib ketaverardi — kirishning
+o'zi parol va pochtadagi kodni talab qilsa ham.
 
 Kod: [`app/core/cookies.py`](../backend/app/core/cookies.py) va
 [`frontend/lib/auth.ts`](../frontend/lib/auth.ts).
@@ -320,7 +330,7 @@ Hammasi `backend/.env` orqali. Standart qiymatlar `app/core/config.py` da.
 | `REDIS_URL` | — | OTP, cheklovlar, sessiya bekor qilish |
 | `JWT_SECRET_KEY` | — | **Standart qiymatda qolsa ilova ishga tushmaydi.** Har mijozda boshqacha |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | `30` | |
+| `REFRESH_TOKEN_EXPIRE_HOURS` | `1` | Tegilmagan vaqt: har yangilashda qaytadan boshlanadi |
 | `FRONTEND_BASE_URL` | — | Payme qaytish manzili, WebApp URL |
 | `CORS_ORIGINS` | localhost | Vergul bilan. `FRONTEND_BASE_URL` avtomatik qo'shiladi |
 | `TELEGRAM_BOT_TOKEN` | — | **Har bog'chaga alohida** |

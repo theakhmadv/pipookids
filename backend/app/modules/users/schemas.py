@@ -4,7 +4,23 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
-PHONE_PATTERN = r"^\+998\d{9}$"
+# `+` ixtiyoriy, chunki BAZADA U YO'Q.
+#
+# `normalize_phone` saqlashdan oldin raqam bo'lmagan hamma narsani olib
+# tashlaydi, ya'ni ustunda `998901234567` yotadi. API esa o'sha qiymatni
+# qaytarib bergani holda faqat `+998901234567` ni qabul qilardi — ya'ni o'zi
+# bergan narsani o'zi rad etardi.
+#
+# Buning oqibati ko'rinib turgan joyda edi: ota-onani tahrirlashda faqat ismi
+# o'zgartirilsa, telefon maydoni tegilmagani uchun bazadan kelgan ko'rinishda
+# qaytib ketardi va saqlash "Telefon raqami: formati noto'g'ri" bilan qulardi.
+# Raqamni qo'lda qayta terish yordam berardi, chunki shunda forma `+998` li
+# ko'rinishni yasardi. Xodimni tahrirlashda ham xuddi shu tuzoq bor edi.
+#
+# Bu yerdagi qoidalarni ishlatadigan har bir joy qiymatni baribir
+# `normalize_phone` dan o'tkazadi, shuning uchun ikkala ko'rinishni ham qabul
+# qilish xavfsiz.
+PHONE_PATTERN = r"^\+?998\d{9}$"
 PASSPORT_PATTERN = r"^[A-Z]{2}\d{7}$"
 
 

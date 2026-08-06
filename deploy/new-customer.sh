@@ -101,7 +101,7 @@ REDIS_URL=redis://redis:6379/0
 JWT_SECRET_KEY=${JWT_SECRET}
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
-REFRESH_TOKEN_EXPIRE_DAYS=1
+REFRESH_TOKEN_EXPIRE_HOURS=1
 
 # Backend nginx ortida /api/ da turadi — Swagger manzillari shunga qarab quriladi
 ROOT_PATH=/api

@@ -26,11 +26,21 @@ class Settings(BaseSettings):
     jwt_secret_key: str = INSECURE_JWT_SECRET_DEFAULT
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
-    # Sessiya bir kunda tugaydi: bog'cha admini bog'chaning butun ma'lumotiga va
-    # puliga kalit, shuning uchun o'g'irlangan sessiya haftalab yashamasligi kerak.
-    # Ota-onalar buni sezmaydi — ular botdagi "Open" orqali Telegram imzosi bilan
-    # avtomatik qayta kiradi.
-    refresh_token_expire_days: int = 1
+    # Sessiya bir soat TEGILMAGANDAN keyin tugaydi.
+    #
+    # Bu — kutish muddati, umr emas: har safar access token yangilanganda yangi
+    # refresh token ham beriladi, ya'ni ishlab o'tirgan odam chiqarib
+    # yuborilmaydi. Soat faqat hech narsa qilinmaganda yuradi.
+    #
+    # Ilgari bu bir kun edi va u umr sifatida ishlardi: admin brauzerni yopib,
+    # bir necha soatdan keyin qaytsa, hech narsa so'ralmay kirib ketaverardi.
+    # Kirishning o'zi kuchli (parol + pochtaga kelgan kod), lekin undan keyingi
+    # bir sutka davomida o'sha qurilmani qo'lga kiritgan har kim admin
+    # huquqlariga ega bo'lardi — bog'chaning butun ma'lumoti va puli.
+    #
+    # Ota-onalar buni sezmaydi — ular botdagi "Open" orqali Telegram imzosi
+    # bilan avtomatik qayta kiradi.
+    refresh_token_expire_hours: int = 1
 
     # Refresh token brauzerga httpOnly cookie sifatida beriladi — JavaScript uni
     # o'qiy olmasin. Nom sozlanmaydi, faqat xavfsizlik bayroqlari muhitga qarab

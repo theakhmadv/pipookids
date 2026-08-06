@@ -12,7 +12,7 @@ from app.core.security import create_refresh_token
 from app.modules.users.service import (
     AuthError,
     confirm_password_reset,
-    refresh_access_token,
+    refresh_session,
     revoke_user_sessions,
 )
 
@@ -20,7 +20,7 @@ from app.modules.users.service import (
 async def test_token_works_before_logout(db, teacher_user):
     token = create_refresh_token(user_id=str(teacher_user.id))
 
-    assert await refresh_access_token(db, token)
+    assert await refresh_session(db, token)
 
 
 async def test_token_is_rejected_after_logout(db, teacher_user):
@@ -29,7 +29,7 @@ async def test_token_is_rejected_after_logout(db, teacher_user):
     await revoke_user_sessions(teacher_user.id)
 
     with pytest.raises(AuthError, match="Sessiya tugatilgan"):
-        await refresh_access_token(db, token)
+        await refresh_session(db, token)
 
 
 async def test_new_login_after_logout_works(db, teacher_user):
@@ -41,7 +41,7 @@ async def test_new_login_after_logout_works(db, teacher_user):
     # Chiqishdan keyin qaytadan kirgan foydalanuvchining tokeni ishlashi kerak
     fresh = create_refresh_token(user_id=str(teacher_user.id))
 
-    assert await refresh_access_token(db, fresh)
+    assert await refresh_session(db, fresh)
 
 
 async def test_logout_does_not_affect_other_users(db, teacher_user, parent_user):
@@ -49,7 +49,7 @@ async def test_logout_does_not_affect_other_users(db, teacher_user, parent_user)
 
     await revoke_user_sessions(teacher_user.id)
 
-    assert await refresh_access_token(db, other_token)
+    assert await refresh_session(db, other_token)
 
 
 async def test_password_reset_revokes_old_sessions(db, admin_user):
@@ -64,4 +64,4 @@ async def test_password_reset_revokes_old_sessions(db, admin_user):
 
     # Parolni o'g'irlagan odam tiklashdan keyin kirib turaverishi mumkin emas
     with pytest.raises(AuthError, match="Sessiya tugatilgan"):
-        await refresh_access_token(db, token)
+        await refresh_session(db, token)

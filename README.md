@@ -190,7 +190,8 @@ deploy/
   ravishda pochtasiga kelgan kodni kiritadi
 - Refresh token brauzerda **httpOnly cookie** da — JavaScript uni o'qiy olmaydi;
   access token esa faqat xotirada, diskda hech narsa qolmaydi
-- Sessiya **1 kunda** tugaydi
+- Sessiya **bir soat tegilmagandan keyin** tugaydi — ishlab o'tirgan odam
+  chiqarib yuborilmaydi, chunki har yangilashda muddat qaytadan boshlanadi
 - `Content-Security-Policy` begona skriptning ishga tushishiga yo'l qo'ymaydi
 - Chiqishda va parol tiklashda barcha sessiyalar bekor qilinadi
 - Nofaol qilingan hisob yangi token ololmaydi
