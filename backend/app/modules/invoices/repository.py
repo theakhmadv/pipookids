@@ -123,12 +123,6 @@ async def revert_payment_from_invoice(db: AsyncSession, *, invoice: Invoice, amo
     return invoice
 
 
-async def update_invoice_status(db: AsyncSession, *, invoice: Invoice, status: str) -> Invoice:
-    invoice.status = status
-    await db.flush()
-    return invoice
-
-
 async def update_invoice_amount(db: AsyncSession, *, invoice: Invoice, amount: Decimal) -> Invoice:
     invoice.amount = amount
     await db.flush()
@@ -188,22 +182,11 @@ async def get_payment_by_idempotency_key(
     return result.scalar_one_or_none()
 
 
-async def get_payment_by_external_id(db: AsyncSession, *, external_id: str) -> Payment | None:
-    result = await db.execute(select(Payment).where(Payment.external_id == external_id))
-    return result.scalar_one_or_none()
-
-
 async def list_payments_for_invoice(db: AsyncSession, *, invoice_id: uuid.UUID) -> list[Payment]:
     result = await db.execute(
         select(Payment).where(Payment.invoice_id == invoice_id).order_by(Payment.created_at.desc())
     )
     return list(result.scalars().all())
-
-
-async def update_payment_status(db: AsyncSession, *, payment: Payment, status: str) -> Payment:
-    payment.status = status
-    await db.flush()
-    return payment
 
 
 async def list_payments_in_range(db: AsyncSession, *, from_ms: int, to_ms: int) -> list[Payment]:

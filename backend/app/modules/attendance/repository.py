@@ -10,15 +10,6 @@ from app.modules.attendance.models import Attendance
 from app.modules.children.models import Child
 
 
-async def get_by_child_and_date(
-    db: AsyncSession, *, child_id: uuid.UUID, on_date: date
-) -> Attendance | None:
-    result = await db.execute(
-        select(Attendance).where(Attendance.child_id == child_id, Attendance.date == on_date)
-    )
-    return result.scalar_one_or_none()
-
-
 async def upsert_attendance(
     db: AsyncSession,
     *,

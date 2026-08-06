@@ -5,7 +5,7 @@
 # joylaydi. Qo'lda .env yozish yoki parol o'ylab topish kerak emas.
 #
 # Oldindan tayyor bo'lishi kerak (skript boshlanishida ro'yxat ko'rsatiladi):
-#   - Hetzner serveri (Ubuntu 22.04), IP manzili
+#   - Hetzner serveri (Ubuntu 24.04), IP manzili
 #   - Domen, DNS serverning IP siga yo'naltirilgan
 #   - Payme kassasi (Kassa ID + kalit)
 #   - Telegram bot tokeni (@BotFather)
@@ -41,7 +41,7 @@ echo
 bold "═══ Yangi bog'cha ochish ═══"
 echo
 echo "Boshlashdan oldin quyidagilar tayyor bo'lishi kerak:"
-echo "  1. Hetzner serveri (CPX22, Ubuntu 22.04) — IP manzili"
+echo "  1. Hetzner serveri (CPX22, Ubuntu 24.04) — IP manzili"
 echo "  2. Domen olingan va DNS serverning IP siga yo'naltirilgan"
 echo "  3. merchant.payme.uz da kassa — Kassa ID va kaliti"
 echo "  4. @BotFather da yangi bot — tokeni"
