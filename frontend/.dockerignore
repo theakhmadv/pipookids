@@ -10,13 +10,20 @@ build/
 !.env.example
 *.tsbuildinfo
 npm-debug.log*
-.DS_Store
+**/.DS_Store
 .vercel
 coverage/
 
-# Testlar production image'da kerak emas. `output: "standalone"` ularni
-# baribir yig'maydi, lekin build kontekstiga uzatilishi ham ortiqcha.
-*.test.ts
-*.test.tsx
+# Testlar production image'da kerak emas.
+#
+# Naqshlar `**/` bilan boshlanishi SHART. Docker naqshni kontekst ildizidan
+# boshlab solishtiradi, ya'ni `*.test.tsx` faqat ildizdagi fayllarga tegadi va
+# `components/Modal.test.tsx` uni chetlab o'tardi. Ildizdagi `vitest.setup.ts`
+# esa muvaffaqiyatli chiqarib tashlanardi — natijada image ichiga testlar
+# ularning turlarini beradigan setup faylisiz tushib, `next build` ning
+# TypeScript tekshiruvi "toBeInTheDocument mavjud emas" deb qulardi.
+# Mahalliy `tsc` bunday xatoni ko'rmaydi: u yerda setup fayli joyida.
+**/*.test.ts
+**/*.test.tsx
 vitest.config.mts
 vitest.setup.ts
