@@ -71,9 +71,10 @@ models.py       SQLAlchemy jadvallar
 
 | Modul | Nima uchun |
 |---|---|
-| `users` | Kirish (parol / OTP / Telegram), rollar, tarbiyachi va ota-ona yaratish, sessiyalarni bekor qilish |
+| `users` | Kirish (parol / OTP / Telegram), rollar, xodim va ota-ona yaratish, sessiyalarni bekor qilish |
 | `children` | Bolalar, guruhlar, ota-ona bog'lanishi |
 | `attendance` | Kunlik davomat |
+| `health` | Ertalabki tibbiy ko'rik — teri va tana harorati |
 | `invoices` | Hisoblar, to'lovlar, Payme integratsiyasi, Telegram xabarnomalari |
 | `messages` | Guruh / shaxsiy / umumiy e'lonlar |
 | `reports` | Dashboard va oylik hisobotlar |
@@ -89,7 +90,12 @@ models.py       SQLAlchemy jadvallar
 | `super_admin` | Email + parol + **email OTP** | Barcha bog'chalar (platforma egasi) |
 | `tenant_admin` | Email + parol + **email OTP** | O'z bog'chasining hammasi |
 | `teacher` | Telefon + **Telegram OTP** | Faqat o'z guruhi |
+| `nurse` | Telefon + **Telegram OTP** | Butun bog'chaning bolalari — **faqat ertalabki ko'rik** |
 | `parent` | Telefon + **Telegram OTP** yoki bot WebApp | Faqat o'z farzandi |
+
+Hamshira guruhga biriktirilmaydi: uning ishi butun bog'cha bo'yicha, shuning
+uchun cheklov guruhda emas, **bo'limlarda** — to'lovlar, davomat va xabarlar
+unga umuman ochiq emas.
 
 Ruxsat ikki qatlamda tekshiriladi:
 
@@ -265,11 +271,11 @@ sanasi Redis'da — bot restart bo'lsa kun o'tkazib yuborilmaydi va takrorlanmay
 
 ## Baza
 
-11 ta jadval (`alembic_version` dan tashqari):
+12 ta jadval (`alembic_version` dan tashqari):
 
 ```
 tenants ──┬── users ──┬── parent_child ── children ──┬── attendance
-          │           │                              │
+          │           │                              ├── health_checks
           │           └── audit_logs                 └── invoices ──┬── payments
           │                                                         │
           ├── groups ──────────────────────────────────────────────┘
@@ -283,6 +289,7 @@ tenants ──┬── users ──┬── parent_child ── children ─�
 | `uq_invoice_bulk_tenant_child_period` | Oylik generatsiya dublikatini to'sadi (qisman: `source='bulk' AND status<>'cancelled'`) |
 | `uq_child_tenant_pinfl` | Bir xil PINFIL bilan ikkinchi bola (qisman: `pinfl IS NOT NULL`) |
 | `uq_attendance_child_date` | Bir kunga ikkita davomat yozuvi |
+| `uq_health_check_child_date` | Bir kunga ikkita ko'rik yozuvi — ustunlar shu cheklov ustida yangilanadi |
 | `uq_invoice_reminder_invoice_chat` | Eslatma kuzatuvi |
 | `payments.idempotency_key` (unique) | Payme takroriy so'rovi |
 
@@ -421,6 +428,7 @@ docker compose exec -T backend python -m pytest tests/ -q
 | `test_bot_partial_flow.py` | Summani o'qish, invoys egaligi, kutish holatining tozalanishi |
 | `test_bootstrap_tenant_admin.py` | O'rnatish yaratadigan hisob — rol, bog'cha, takroriy ishga tushirish |
 | `test_rate_limit.py`, `test_password_reset.py` | Kirish himoyasi |
+| `test_health.py` | Ertalabki ko'rik — hamshira faqat bugunni belgilashi, ustunlarning bir-birini o'chirmasligi |
 | `test_children.py`, `test_users.py`, `test_attendance.py`, `test_messages.py`, `test_tenants.py`, `test_invoices.py`, `test_invoice_reminders.py` | Modul mantiqi |
 
 CI har `push` da GitHub Actions'da ishlaydi.
@@ -447,7 +455,7 @@ GET  /children  POST /children        PATCH DELETE /children/{id}
 POST /children/{id}/parents           ota-ona bog'lash
 GET  POST /groups
 
-POST /users/teachers  /users/parents
+POST /users/teachers  /users/nurses  /users/parents
 GET  /users  /users/{id}              PATCH DELETE
 
 GET  POST /invoices
@@ -460,6 +468,9 @@ PATCH /invoices/{id}/amount
 
 GET  POST /attendance
 GET  /attendance/summary
+
+GET  POST /health-checks              ertalabki ko'rik
+POST /health-checks/bulk              butun ro'yxatni bir yo'la
 
 GET  POST /messages
 GET  /reports/today  /reports/attendance  /reports/platform

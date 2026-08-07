@@ -41,6 +41,7 @@ from app.modules.children.schemas import (
     GroupOut,
     GroupUpdate,
 )
+from app.modules.health.repository import delete_health_checks_for_child
 from app.modules.users.repository import get_by_id, get_parent_by_pinfl_in_tenant
 from app.modules.users.repository import list_by_ids as list_users_by_ids
 
@@ -316,6 +317,7 @@ async def remove_child(
 
     await delete_parent_links_for_child(db, child_id=child_id)
     await delete_attendance_for_child(db, child_id=child_id)
+    await delete_health_checks_for_child(db, child_id=child_id)
 
     try:
         await delete_child(db, child=child)

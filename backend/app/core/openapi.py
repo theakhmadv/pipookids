@@ -28,7 +28,7 @@ Tizimda **ikki xil** kirish yo'li bor va ular turli rollarga tegishli.
 2. Pochtaga 6 xonali kod keladi (5 daqiqa amal qiladi).
 3. `POST /auth/login/verify` — email va kod. Javob: access token.
 
-**Tarbiyachi va ota-ona — telefon + Telegram kodi:**
+**Tarbiyachi, hamshira va ota-ona — telefon + Telegram kodi:**
 
 1. `POST /auth/otp/request` — telefon raqami. Kod Telegram botga yuboriladi.
 2. `POST /auth/otp/verify` — telefon va kod. Javob: access token.
@@ -53,6 +53,7 @@ Sessiya 1 kunda tugaydi.
 | `super_admin` | Barcha bog'chalar (`/tenants`), platforma hisoboti |
 | `tenant_admin` | O'z bog'chasining hammasi |
 | `teacher` | Faqat o'z guruhi; davomatni **faqat bugungi kun** uchun belgilaydi |
+| `nurse` | Bog'chadagi **barcha** bolalar; ertalabki ko'rikni **faqat bugungi kun** uchun belgilaydi |
 | `parent` | Faqat o'z farzandlari |
 
 Har bir so'rovda `tenant_id` tokendan olinadi — uni parametr sifatida
@@ -94,6 +95,14 @@ OPENAPI_TAGS = [
         "description": (
             "Davomat. Tarbiyachi faqat bugungi kunni belgilaydi; admin istalgan "
             "kunni o'zgartira oladi, lekin izoh yozish majburiy."
+        ),
+    },
+    {
+        "name": "health",
+        "description": (
+            "Ertalabki tibbiy ko'rik: teri va tana harorati. Hamshira faqat "
+            "bugungi kunni belgilaydi; admin istalgan kunni tuzata oladi, "
+            "lekin izoh yozish majburiy."
         ),
     },
     {

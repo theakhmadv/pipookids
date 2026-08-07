@@ -15,6 +15,7 @@ from app.core.telegram import close_telegram_session
 from app.modules.attendance.router import router as attendance_router
 from app.modules.audit.router import router as audit_router
 from app.modules.children.router import router as children_router
+from app.modules.health.router import router as health_checks_router
 from app.modules.invoices.payme_router import router as payme_router
 from app.modules.invoices.router import router as invoices_router
 from app.modules.messages.router import router as messages_router
@@ -61,6 +62,7 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(children_router)
 app.include_router(attendance_router)
+app.include_router(health_checks_router)
 app.include_router(messages_router)
 app.include_router(invoices_router)
 app.include_router(payme_router)

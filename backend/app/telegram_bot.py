@@ -41,6 +41,7 @@ from app.modules.children.repository import (
     list_children,
     list_children_for_parent,
 )
+from app.modules.health.repository import list_health_checks
 from app.modules.invoices.notifications import send_invoice_reminders
 from app.modules.invoices.payme_service import build_checkout_url
 from app.modules.invoices.repository import get_invoice_by_id_only, list_invoices
@@ -66,6 +67,7 @@ CONTACT_KEYBOARD = ReplyKeyboardMarkup(
 BTN_INVOICES = "🧾 To'lov"
 BTN_ATTENDANCE = "📋 Davomat"
 BTN_DEBTORS = "💰 Qarzdorlar"
+BTN_HEALTH = "🩺 Ko'rik"
 BTN_ME = "👤 Men"
 
 PARENT_KEYBOARD = ReplyKeyboardMarkup(
@@ -78,6 +80,14 @@ PARENT_KEYBOARD = ReplyKeyboardMarkup(
 # Endi u o'z guruhining bugungi davomatini va qarzdorlarini ko'ra oladi.
 TEACHER_KEYBOARD = ReplyKeyboardMarkup(
     keyboard=[[KeyboardButton(text=BTN_ATTENDANCE), KeyboardButton(text=BTN_DEBTORS)], [KeyboardButton(text=BTN_ME)]],
+    resize_keyboard=True,
+)
+
+# Hamshira butun bog'chani ko'radi, guruhga biriktirilmagan. Botdan unga
+# kerak bo'ladigan yagona narsa — kun o'rtasida "kim hali ko'rikdan
+# o'tmagan" degan savolga javob.
+NURSE_KEYBOARD = ReplyKeyboardMarkup(
+    keyboard=[[KeyboardButton(text=BTN_HEALTH)], [KeyboardButton(text=BTN_ME)]],
     resize_keyboard=True,
 )
 
@@ -95,18 +105,27 @@ TEACHER_COMMANDS = [
     BotCommand(command="help", description="Yordam"),
 ]
 
+NURSE_COMMANDS = [
+    BotCommand(command="korik", description="Bugungi ertalabki ko'rik"),
+    BotCommand(command="men", description="Hisobim haqida"),
+    BotCommand(command="help", description="Yordam"),
+]
+
 COMMANDS_BY_ROLE = {
     Role.PARENT.value: PARENT_COMMANDS,
     Role.TEACHER.value: TEACHER_COMMANDS,
+    Role.NURSE.value: NURSE_COMMANDS,
+}
+
+KEYBOARDS_BY_ROLE = {
+    Role.PARENT.value: PARENT_KEYBOARD,
+    Role.TEACHER.value: TEACHER_KEYBOARD,
+    Role.NURSE.value: NURSE_KEYBOARD,
 }
 
 
 def _keyboard_for(role: str) -> ReplyKeyboardMarkup | ReplyKeyboardRemove:
-    if role == Role.PARENT.value:
-        return PARENT_KEYBOARD
-    if role == Role.TEACHER.value:
-        return TEACHER_KEYBOARD
-    return ReplyKeyboardRemove()
+    return KEYBOARDS_BY_ROLE.get(role, ReplyKeyboardRemove())
 
 
 INVOICE_STATUS_LABELS = {
@@ -121,6 +140,14 @@ ATTENDANCE_STATUS_LABELS = {
     "late": "Kech qoldi ⏱️",
     "excused": "Sababli ℹ️",
 }
+
+SKIN_STATUS_LABELS = {"clean": "teri toza", "issue": "teri notoza ⚠️"}
+TEMPERATURE_STATUS_LABELS = {"normal": "harorat normal", "high": "harorat yuqori 🌡️"}
+
+# Ko'rik xabarida ismlar to'liq sanab o'tiladigan chegara. 150 bolali bog'chada
+# "hali ko'rikdan o'tmaganlar" ro'yxati butunlay yozilsa, xabar Telegram
+# chegarasiga tegadi va o'qib bo'lmaydigan devorga aylanadi.
+MAX_HEALTH_NAMES = 20
 
 # /tolov da bir yo'la yuboriladigan invoys xabarlari soni. Qolganini ilovada
 # ko'radi — chatni o'nlab xabar bilan ko'mib tashlagandan ko'ra shu ma'qul.
@@ -652,6 +679,79 @@ async def handle_debtors_command(message: Message) -> None:
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
+def _health_problem_labels(record) -> list[str]:
+    """Yozuvdagi diqqatga sazovor holatlar. Hammasi joyida bo'lsa — bo'sh ro'yxat."""
+    labels = []
+    if record.skin_status == "issue":
+        labels.append(SKIN_STATUS_LABELS["issue"])
+    if record.temperature_status == "high":
+        labels.append(TEMPERATURE_STATUS_LABELS["high"])
+    return labels
+
+
+async def handle_health_command(message: Message) -> None:
+    """Hamshiraga: bugungi ko'rikning holati.
+
+    Xabar uch savolga javob beradi va shu tartibda: nechta bola ko'rikdan
+    o'tdi, kimda muammo bor, kim qolib ketdi. Ismlar faqat oxirgi ikkitasida
+    kerak — sog'lom bolalarning ro'yxati hech qanday qaror talab qilmaydi.
+    """
+    user = await _require_linked_user(message, Role.NURSE.value)
+    if user is None:
+        return
+
+    today = date.today()
+
+    async with async_session_maker() as db:
+        children = await list_children(db, tenant_id=user.tenant_id, is_active=True)
+        if not children:
+            await message.answer("Bog'chada faol bola yo'q.")
+            return
+
+        records = await list_health_checks(
+            db,
+            tenant_id=user.tenant_id,
+            child_ids=[c.id for c in children],
+            date_from=today,
+            date_to=today,
+        )
+
+    by_child = {r.child_id: r for r in records}
+
+    # "Ko'rikdan o'tgan" — ikkala ustun ham to'ldirilgan. Yarim to'ldirilgani
+    # tugallanmagan ish: bola kelgan, terisi ko'rilgan, harorati esa yo'q.
+    done_ids = {
+        c.id for c in children if (r := by_child.get(c.id)) and r.skin_status and r.temperature_status
+    }
+    pending = [c for c in children if c.id not in done_ids]
+    problems = [(c, labels) for c in children if (r := by_child.get(c.id)) and (labels := _health_problem_labels(r))]
+
+    lines = [
+        f"🩺 <b>Ertalabki ko'rik</b> — {today.strftime('%d.%m.%Y')}",
+        f"Ko'rikdan o'tdi: {len(done_ids)}/{len(children)}",
+    ]
+
+    if problems:
+        lines += ["", f"⚠️ <b>E'tibor talab qiladi ({len(problems)} ta):</b>"]
+        for child, labels in problems[:MAX_HEALTH_NAMES]:
+            name = html_escape(f"{child.first_name} {child.last_name}")
+            lines.append(f"{name} — {', '.join(labels)}")
+        if len(problems) > MAX_HEALTH_NAMES:
+            lines.append(f"...va yana {len(problems) - MAX_HEALTH_NAMES} ta")
+
+    if pending:
+        lines += ["", f"⏳ <b>Hali ko'rilmagan ({len(pending)} ta):</b>"]
+        for child in pending[:MAX_HEALTH_NAMES]:
+            lines.append(html_escape(f"{child.first_name} {child.last_name}"))
+        if len(pending) > MAX_HEALTH_NAMES:
+            lines.append(f"...va yana {len(pending) - MAX_HEALTH_NAMES} ta")
+        lines += ["", "Belgilash uchun pastdagi \"Open\" tugmasi orqali ilovani oching."]
+    elif not problems:
+        lines += ["", "✅ Barcha bolalar ko'rikdan o'tdi, muammo yo'q."]
+
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+
 PARENT_HELP = (
     "🧾 <b>To'lov</b> (/tolov) — to'lanmagan hisoblaringiz va to'lash tugmalari.\n"
     "Bir yo'la to'lash qiyin bo'lsa \"✂️ Bo'lib to'lash\" tugmasini bosing.\n\n"
@@ -668,18 +768,32 @@ TEACHER_HELP = (
 )
 
 
+NURSE_HELP = (
+    "🩺 <b>Ko'rik</b> (/korik) — bugungi ertalabki ko'rik: kim o'tdi, kimda muammo bor, kim qolib ketdi.\n\n"
+    "👤 <b>Men</b> (/men) — hisobingiz ma'lumotlari.\n\n"
+    "Teri va tana haroratini belgilash uchun pastdagi \"Open\" tugmasi orqali ilovani oching."
+)
+
+HELP_BY_ROLE = {
+    Role.PARENT.value: PARENT_HELP,
+    Role.TEACHER.value: TEACHER_HELP,
+    Role.NURSE.value: NURSE_HELP,
+}
+
+
 async def handle_help_command(message: Message) -> None:
     user = await _require_linked_user(message)
     if user is None:
         return
 
-    body = PARENT_HELP if user.role == Role.PARENT.value else TEACHER_HELP
+    body = HELP_BY_ROLE.get(user.role, TEACHER_HELP)
     await message.answer(body, parse_mode="HTML", reply_markup=_keyboard_for(user.role))
 
 
 ROLE_LABELS = {
     Role.PARENT.value: "ota-ona",
     Role.TEACHER.value: "tarbiyachi",
+    Role.NURSE.value: "hamshira",
 }
 
 
@@ -700,7 +814,8 @@ async def handle_me_command(message: Message) -> None:
 # bajariladi. PARENT_COMMANDS/TEACHER_COMMANDS ro'yxati yoki WebApp manzili
 # o'zgarsa — raqamni oshiring.
 # 2 — /help qo'shildi va tarbiyachilar o'z buyruqlarini oldi.
-MENU_SYNC_VERSION = "2"
+# 3 — hamshira roli va uning /korik buyrug'i qo'shildi.
+MENU_SYNC_VERSION = "3"
 MENU_SYNC_REDIS_KEY = f"bot:menu_sync:{MENU_SYNC_VERSION}"
 
 # Telegram'ning umumiy chegarasi ~30 so'rov/sekund. Startup sinxronizatsiyasi fon
@@ -724,13 +839,20 @@ async def _sync_chat_menus(bot: Bot) -> None:
     async with async_session_maker() as db:
         parent_chat_ids = await list_linked_parent_chat_ids(db)
         teacher_chat_ids = await list_linked_chat_ids(db, roles=[Role.TEACHER.value])
-        all_chat_ids = await list_linked_chat_ids(db, roles=[Role.PARENT.value, Role.TEACHER.value])
+        nurse_chat_ids = await list_linked_chat_ids(db, roles=[Role.NURSE.value])
+        all_chat_ids = await list_linked_chat_ids(
+            db, roles=[Role.PARENT.value, Role.TEACHER.value, Role.NURSE.value]
+        )
 
     web_app = MenuButtonWebApp(
         text="Open", web_app=WebAppInfo(url=f"{settings.frontend_base_url}/telegram-app")
     )
 
-    for commands, chat_ids in ((PARENT_COMMANDS, parent_chat_ids), (TEACHER_COMMANDS, teacher_chat_ids)):
+    for commands, chat_ids in (
+        (PARENT_COMMANDS, parent_chat_ids),
+        (TEACHER_COMMANDS, teacher_chat_ids),
+        (NURSE_COMMANDS, nurse_chat_ids),
+    ):
         for chat_id in chat_ids:
             try:
                 await bot.set_my_commands(commands, scope=BotCommandScopeChat(chat_id=chat_id))
@@ -851,10 +973,12 @@ def build_dispatcher() -> Dispatcher:
     dp.message.register(handle_invoices_command, Command("tolov"))
     dp.message.register(handle_attendance_command, Command("davomat"))
     dp.message.register(handle_debtors_command, Command("qarzdorlar"))
+    dp.message.register(handle_health_command, Command("korik"))
     dp.message.register(handle_me_command, Command("men"))
     dp.message.register(handle_invoices_command, F.text == BTN_INVOICES)
     dp.message.register(handle_attendance_command, F.text == BTN_ATTENDANCE)
     dp.message.register(handle_debtors_command, F.text == BTN_DEBTORS)
+    dp.message.register(handle_health_command, F.text == BTN_HEALTH)
     dp.message.register(handle_me_command, F.text == BTN_ME)
 
     dp.callback_query.register(
