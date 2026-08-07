@@ -4,7 +4,12 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.health.schemas import HealthCheckBulkMarkRequest, HealthCheckMarkRequest
-from app.modules.health.service import HealthCheckError, mark, mark_many
+from app.modules.health.service import (
+    HealthCheckError,
+    get_history_for_claims,
+    mark,
+    mark_many,
+)
 from tests.conftest import TODAY, make_user
 
 
@@ -254,6 +259,134 @@ async def test_bulk_marking_ignores_repeated_children(db, tenant, child, nurse_u
         payload=HealthCheckBulkMarkRequest(child_ids=[child.id, child.id], date=TODAY, skin_status="clean"),
     )
     assert len(records) == 1
+
+
+# --- Kim nimani o'qiy oladi ----------------------------------------------
+
+
+async def _mark_today(db, tenant, nurse, child, **statuses):
+    return await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse.id,
+        marked_by_role="nurse",
+        payload=HealthCheckMarkRequest(child_id=child.id, date=TODAY, **statuses),
+    )
+
+
+async def test_teacher_sees_only_their_own_group(db, tenant, group, child, nurse_user, teacher_user):
+    """Tarbiyachiga o'z guruhi kerak — bolaning ertalab kasal ekani kun davomida
+    unga ta'sir qiladi. Boshqa guruhning bolasi esa unga tegishli emas."""
+    from app.modules.children.repository import create_child
+
+    other = await create_child(
+        db,
+        tenant_id=tenant.id,
+        first_name="Begona",
+        last_name="Bola",
+        middle_name=None,
+        birth_date=None,
+        birth_certificate_number=None,
+        pinfl=None,
+        group_id=None,
+    )
+    await db.commit()
+
+    await _mark_today(db, tenant, nurse_user, child, skin_status="clean")
+    await _mark_today(db, tenant, nurse_user, other, skin_status="issue")
+
+    records = await get_history_for_claims(
+        db,
+        tenant_id=tenant.id,
+        role="teacher",
+        user_id=teacher_user.id,
+        child_id=None,
+        date_from=TODAY,
+        date_to=TODAY,
+    )
+
+    assert [r.child_id for r in records] == [child.id]
+
+
+async def test_teacher_cannot_ask_for_a_child_outside_their_group(db, tenant, nurse_user, teacher_user):
+    from app.modules.children.repository import create_child
+
+    other = await create_child(
+        db,
+        tenant_id=tenant.id,
+        first_name="Begona",
+        last_name="Bola",
+        middle_name=None,
+        birth_date=None,
+        birth_certificate_number=None,
+        pinfl=None,
+        group_id=None,
+    )
+    await db.commit()
+    await _mark_today(db, tenant, nurse_user, other, skin_status="issue")
+
+    with pytest.raises(HealthCheckError, match="tegishli emas"):
+        await get_history_for_claims(
+            db,
+            tenant_id=tenant.id,
+            role="teacher",
+            user_id=teacher_user.id,
+            child_id=other.id,
+            date_from=TODAY,
+            date_to=TODAY,
+        )
+
+
+async def test_a_teacher_without_a_group_sees_nothing(db, tenant, child, nurse_user):
+    """Guruhsiz tarbiyachi — bo'sh ro'yxat, xato emas. Yangi qo'shilgan xodim
+    guruh biriktirilgunicha aynan shu holatda turadi."""
+    await _mark_today(db, tenant, nurse_user, child, skin_status="clean")
+
+    stray = await make_user(db, tenant_id=tenant.id, role="teacher", phone="998901000009")
+
+    records = await get_history_for_claims(
+        db,
+        tenant_id=tenant.id,
+        role="teacher",
+        user_id=stray.id,
+        child_id=None,
+        date_from=TODAY,
+        date_to=TODAY,
+    )
+
+    assert records == []
+
+
+async def test_nurse_sees_every_group(db, tenant, group, child, nurse_user):
+    from app.modules.children.repository import create_child
+
+    other = await create_child(
+        db,
+        tenant_id=tenant.id,
+        first_name="Begona",
+        last_name="Bola",
+        middle_name=None,
+        birth_date=None,
+        birth_certificate_number=None,
+        pinfl=None,
+        group_id=None,
+    )
+    await db.commit()
+
+    await _mark_today(db, tenant, nurse_user, child, skin_status="clean")
+    await _mark_today(db, tenant, nurse_user, other, skin_status="issue")
+
+    records = await get_history_for_claims(
+        db,
+        tenant_id=tenant.id,
+        role="nurse",
+        user_id=nurse_user.id,
+        child_id=None,
+        date_from=TODAY,
+        date_to=TODAY,
+    )
+
+    assert {r.child_id for r in records} == {child.id, other.id}
 
 
 # --- Bolani o'chirish ----------------------------------------------------

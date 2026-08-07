@@ -12,7 +12,7 @@ from app.modules.health.schemas import (
     HealthCheckMarkRequest,
     HealthCheckOut,
 )
-from app.modules.health.service import HealthCheckError, get_history, mark, mark_many
+from app.modules.health.service import HealthCheckError, get_history_for_claims, mark, mark_many
 
 # `/health` band — u monitoring uchun ishlatiladigan ochiq endpoint.
 router = APIRouter(prefix="/health-checks", tags=["health"])
@@ -74,7 +74,9 @@ async def mark_health_check_bulk_route(
     "",
     summary="Ko'rik yozuvlari",
     response_model=list[HealthCheckOut],
-    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.NURSE))],
+    # Tarbiyachi ham o'qiy oladi, lekin faqat o'z guruhini — cheklov
+    # servisda, chunki u ma'lumot darajasida va rolga qarab bo'lmaydi.
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.NURSE, Role.TEACHER))],
 )
 async def list_health_checks_route(
     child_id: uuid.UUID | None = None,
@@ -90,10 +92,15 @@ async def list_health_checks_route(
         date_to = date.today()
         date_from = date_to - timedelta(days=31)
 
-    return await get_history(
-        db,
-        tenant_id=_require_tenant(claims.get("tenant_id")),
-        child_id=child_id,
-        date_from=date_from,
-        date_to=date_to,
-    )
+    try:
+        return await get_history_for_claims(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            role=claims["role"],
+            user_id=uuid.UUID(claims["sub"]),
+            child_id=child_id,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except HealthCheckError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc

@@ -112,6 +112,9 @@ export default function HealthPage() {
 
   const isAdmin = user?.role === "tenant_admin";
   const isNurse = user?.role === "nurse";
+  // Tarbiyachi faqat o'qiydi. Ro'yxatning o'zi ham serverda uning guruhi
+  // bilan cheklanadi — bu yerda hech narsa filtrlanmaydi.
+  const isTeacher = user?.role === "teacher";
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -329,10 +332,10 @@ export default function HealthPage() {
   if (loading) return null;
   if (!user) return null;
 
-  if (!isAdmin && !isNurse) {
+  if (!isAdmin && !isNurse && !isTeacher) {
     return (
       <p className="text-sm text-[var(--color-muted)]">
-        Bu bo&apos;lim faqat hamshira va bog&apos;cha admin uchun mavjud.
+        Bu bo&apos;lim faqat hamshira, tarbiyachi va bog&apos;cha admin uchun mavjud.
       </p>
     );
   }
@@ -342,7 +345,9 @@ export default function HealthPage() {
     return WEEKDAY_LABELS[new Date(y, m - 1, d).getDay()];
   })();
 
-  const hint = isAdmin
+  const hint = isTeacher
+    ? "Bu ro'yxat faqat ko'rish uchun — guruhingizning bugungi ko'rigini hamshira belgilaydi."
+    : isAdmin
     ? "Admin sifatida ko'rikni to'g'ridan-to'g'ri belgilay olmaysiz — tugmani bosing, izoh yozib tasdiqlang."
     : day === todayIso
       ? "Har bir bolaning terisi va tana haroratini belgilang. Deyarli hammasi sog'lom bo'lsa — \"Hammasi joyida\" tugmasini bosing va istisnolarni qaytarib belgilang."
@@ -362,7 +367,9 @@ export default function HealthPage() {
       )}
 
       <div className="pb-4">
-        <h1 className="text-2xl font-medium text-black dark:text-white">Ertalabki ko&apos;rik</h1>
+        <h1 className="text-2xl font-medium text-black dark:text-white">
+          {isTeacher ? "Guruhim ko'rigi" : "Ertalabki ko'rik"}
+        </h1>
         <p className="mt-1 text-sm text-[var(--color-muted)]">
           {formatDayLabel(day)}
           {day === todayIso ? " (bugun)" : ""} &middot; {dayWeekday}

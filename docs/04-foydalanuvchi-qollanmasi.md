@@ -127,6 +127,7 @@ umuman yo'q, chunki u butun bog'chani ko'radi.
 |---|---|
 | O'z guruhining bolalarini ko'rish | Boshqa guruhni ko'rish |
 | Davomat belgilash — **faqat bugungi kun** | O'tgan kunlarni o'zgartirish |
+| Guruhining ertalabki ko'rigini **ko'rish** | Ko'rikni belgilash — bu hamshiraning ishi |
 | Guruhidagi ota-onalarga xabar | Butun bog'chaga e'lon |
 | Naqd to'lovni qayd etish | To'lovni yakuniy tasdiqlash |
 
@@ -321,6 +322,10 @@ tugma **faqat ko'rinib turgan bolalarga** tegishli bo'ladi.
 >
 > **Siz istalgan kunni** tuzata olasiz, lekin **izoh yozish majburiy** — xuddi
 > davomatdagi kabi.
+>
+> **Tarbiyachi o'z guruhining ko'rigini ko'radi**, lekin belgilay olmaydi.
+> Bu unga kun davomida kerak: kimning terisida muammo borligi yoki kim
+> harorat bilan kelgani tarbiyachiga ham ta'sir qiladi.
 
 Kunni almashtirish uchun yuqoridagi **‹** / **›** tugmalari yoki sana maydoni.
 

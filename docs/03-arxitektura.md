@@ -89,7 +89,7 @@ models.py       SQLAlchemy jadvallar
 |---|---|---|
 | `super_admin` | Email + parol + **email OTP** | Barcha bog'chalar (platforma egasi) |
 | `tenant_admin` | Email + parol + **email OTP** | O'z bog'chasining hammasi |
-| `teacher` | Telefon + **Telegram OTP** | Faqat o'z guruhi |
+| `teacher` | Telefon + **Telegram OTP** | Faqat o'z guruhi (ko'rikni o'qiydi, belgilamaydi) |
 | `nurse` | Telefon + **Telegram OTP** | Butun bog'chaning bolalari — **faqat ertalabki ko'rik** |
 | `parent` | Telefon + **Telegram OTP** yoki bot WebApp | Faqat o'z farzandi |
 
