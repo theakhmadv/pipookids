@@ -167,6 +167,12 @@ async def teacher_user(db, tenant, group):
 
 
 @pytest_asyncio.fixture
+async def nurse_user(db, tenant):
+    # Guruhsiz — hamshira butun bog'chani ko'radi.
+    return await make_user(db, tenant_id=tenant.id, role="nurse", phone=f"99893{uuid.uuid4().int % 10**7:07d}")
+
+
+@pytest_asyncio.fixture
 async def parent_user(db, tenant, child):
     from app.modules.children.repository import link_parent
 

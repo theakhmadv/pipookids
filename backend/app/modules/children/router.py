@@ -60,7 +60,7 @@ async def create_group_route(
     "/groups",
     summary="Guruhlar ro'yxati",
     response_model=list[GroupOut],
-    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.PARENT))],
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.TEACHER, Role.NURSE, Role.PARENT))],
 )
 async def list_groups_route(
     tenant_id: str | None = Depends(get_current_tenant_id),

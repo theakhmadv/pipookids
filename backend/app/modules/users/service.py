@@ -41,7 +41,9 @@ from app.modules.users.repository import (
     update_user,
 )
 from app.modules.users.schemas import (
+    NurseCreateRequest,
     ParentCreateRequest,
+    StaffCreateRequest,
     TeacherCreateRequest,
     UserChildOut,
     UserDetailOut,
@@ -119,22 +121,23 @@ async def _enforce_request_throttle(scope: str, identifier: str, *, limit: int, 
         raise RateLimitError("Juda ko'p so'rov yuborildi. Iltimos, birozdan so'ng qayta urinib ko'ring.")
 
 
-async def create_teacher(
-    db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest, actor_user_id: uuid.UUID
+async def _create_staff(
+    db: AsyncSession, *, tenant_id: uuid.UUID, role: str, payload: StaffCreateRequest
 ) -> User:
+    """Telefon orqali kiradigan xodimni yaratadi (tarbiyachi, hamshira).
+
+    Rolga bog'liq bo'lmagan qism shu yerda: raqamning bandligini tekshirish va
+    yozuvni qo'shish. Guruh biriktirish faqat tarbiyachiga tegishli va u
+    chaqiruvchida qoladi.
+    """
     phone = normalize_phone(payload.phone)
     if await get_by_phone(db, phone) is not None:
         raise UserCreateError("Bu telefon raqami allaqachon ro'yxatdan o'tgan")
 
-    if payload.group_id is not None:
-        group = await get_group(db, tenant_id=tenant_id, group_id=payload.group_id)
-        if group is None:
-            raise UserCreateError("Guruh topilmadi")
-
-    teacher = await create_user(
+    return await create_user(
         db,
         tenant_id=tenant_id,
-        role=Role.TEACHER.value,
+        role=role,
         first_name=payload.first_name,
         last_name=payload.last_name,
         birth_date=payload.birth_date,
@@ -143,7 +146,21 @@ async def create_teacher(
         phone=phone,
     )
 
+
+async def create_teacher(
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: TeacherCreateRequest, actor_user_id: uuid.UUID
+) -> User:
+    # Guruh yaratishdan OLDIN tekshiriladi: aks holda mavjud bo'lmagan guruh
+    # ko'rsatilganda xodim yaratilib, keyin xato qaytardi.
+    group = None
     if payload.group_id is not None:
+        group = await get_group(db, tenant_id=tenant_id, group_id=payload.group_id)
+        if group is None:
+            raise UserCreateError("Guruh topilmadi")
+
+    teacher = await _create_staff(db, tenant_id=tenant_id, role=Role.TEACHER.value, payload=payload)
+
+    if group is not None:
         await set_group_teacher(db, group=group, teacher_id=teacher.id)
 
     await create_audit_log(
@@ -157,6 +174,24 @@ async def create_teacher(
     )
     await db.commit()
     return teacher
+
+
+async def create_nurse(
+    db: AsyncSession, *, tenant_id: uuid.UUID, payload: NurseCreateRequest, actor_user_id: uuid.UUID
+) -> User:
+    nurse = await _create_staff(db, tenant_id=tenant_id, role=Role.NURSE.value, payload=payload)
+
+    await create_audit_log(
+        db,
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action="user.create_nurse",
+        entity_type="user",
+        entity_id=nurse.id,
+        details={"first_name": nurse.first_name, "last_name": nurse.last_name},
+    )
+    await db.commit()
+    return nurse
 
 
 async def create_parent(
@@ -444,7 +479,7 @@ OTP_REQUEST_LIMIT = 3
 OTP_REQUEST_WINDOW_SECONDS = 10 * 60
 
 
-PHONE_LOGIN_ROLES = {Role.PARENT.value, Role.TEACHER.value}
+PHONE_LOGIN_ROLES = {Role.PARENT.value, Role.TEACHER.value, Role.NURSE.value}
 
 
 async def request_otp(db: AsyncSession, *, phone: str) -> None:

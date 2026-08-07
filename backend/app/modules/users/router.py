@@ -15,6 +15,7 @@ from app.modules.users.schemas import (
     LoginRequest,
     LoginResponse,
     LoginVerifyRequest,
+    NurseCreateRequest,
     OtpRequestRequest,
     OtpVerifyRequest,
     ParentCreateRequest,
@@ -35,6 +36,7 @@ from app.modules.users.service import (
     UserDetailError,
     authenticate_telegram_webapp,
     confirm_password_reset,
+    create_nurse,
     create_parent,
     create_teacher,
     get_user_detail,
@@ -216,6 +218,29 @@ async def create_teacher_route(
 ) -> UserOut:
     try:
         return await create_teacher(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            payload=payload,
+            actor_user_id=uuid.UUID(claims["sub"]),
+        )
+    except UserCreateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@users_router.post(
+    "/nurses",
+    summary="Hamshira qo'shish",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
+)
+async def create_nurse_route(
+    payload: NurseCreateRequest,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> UserOut:
+    try:
+        return await create_nurse(
             db,
             tenant_id=_require_tenant(claims.get("tenant_id")),
             payload=payload,

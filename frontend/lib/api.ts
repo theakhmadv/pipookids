@@ -544,6 +544,21 @@ export function createTeacher(
   return request<UserOut>("/users/teachers", authed(token, { method: "POST", body: JSON.stringify(payload) }));
 }
 
+// Hamshirada guruh yo'q — u butun bog'chaning bolalarini ko'radi.
+export function createNurse(
+  token: string,
+  payload: {
+    first_name: string;
+    last_name: string;
+    birth_date?: string;
+    passport_series?: string;
+    pinfl?: string;
+    phone: string;
+  }
+): Promise<UserOut> {
+  return request<UserOut>("/users/nurses", authed(token, { method: "POST", body: JSON.stringify(payload) }));
+}
+
 // Bu yerda hech bir maydon majburiy emas — createChild'dagi kabi, bo'shi `null`
 // bo'lib ketadi.
 export function createParent(
@@ -653,6 +668,67 @@ export function listAttendance(
   if (filters?.dateTo) params.set("date_to", filters.dateTo);
   const query = params.toString() ? `?${params.toString()}` : "";
   return request<AttendanceOut[]>(`/attendance${query}`, authed(token));
+}
+
+export type SkinStatus = "clean" | "issue";
+export type TemperatureStatus = "normal" | "high";
+
+export interface HealthCheckOut {
+  id: string;
+  child_id: string;
+  date: string;
+  /** `null` — hali tekshirilmagan (bu "hammasi joyida" dan farq qiladi). */
+  skin_status: SkinStatus | null;
+  temperature_status: TemperatureStatus | null;
+  comment: string | null;
+  marked_by: string;
+}
+
+/** Faqat yuborilgan ustunlar yangilanadi — teri belgilash haroratni o'chirmaydi. */
+export function markHealthCheck(
+  token: string,
+  payload: {
+    child_id: string;
+    date: string;
+    skin_status?: SkinStatus;
+    temperature_status?: TemperatureStatus;
+    comment?: string;
+  }
+): Promise<HealthCheckOut> {
+  return request<HealthCheckOut>(
+    "/health-checks",
+    authed(token, { method: "POST", body: JSON.stringify(payload) })
+  );
+}
+
+// Butun bog'chani bir yo'la belgilash — bittalab yuborilganda telefon 150 ta
+// so'rovni ketma-ket kutardi.
+export function markHealthCheckBulk(
+  token: string,
+  payload: {
+    child_ids: string[];
+    date: string;
+    skin_status?: SkinStatus;
+    temperature_status?: TemperatureStatus;
+    comment?: string;
+  }
+): Promise<HealthCheckOut[]> {
+  return request<HealthCheckOut[]>(
+    "/health-checks/bulk",
+    authed(token, { method: "POST", body: JSON.stringify(payload) })
+  );
+}
+
+export function listHealthChecks(
+  token: string,
+  filters?: { childId?: string; dateFrom?: string; dateTo?: string }
+): Promise<HealthCheckOut[]> {
+  const params = new URLSearchParams();
+  if (filters?.childId) params.set("child_id", filters.childId);
+  if (filters?.dateFrom) params.set("date_from", filters.dateFrom);
+  if (filters?.dateTo) params.set("date_to", filters.dateTo);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return request<HealthCheckOut[]>(`/health-checks${query}`, authed(token));
 }
 
 export interface MessageOut {

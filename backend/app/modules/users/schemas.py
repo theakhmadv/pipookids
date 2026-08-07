@@ -24,14 +24,27 @@ PHONE_PATTERN = r"^\+?998\d{9}$"
 PASSPORT_PATTERN = r"^[A-Z]{2}\d{7}$"
 
 
-class TeacherCreateRequest(BaseModel):
+# Telefon orqali kiradigan xodimning umumiy ma'lumotlari. Telefon majburiy —
+# u xodimning yagona kirish yo'li (Telegramga keladigan kod shu raqamga
+# bog'lanadi), ya'ni raqamsiz yaratilgan xodim tizimga umuman kira olmaydi.
+class StaffCreateRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     birth_date: date | None = None
     passport_series: str | None = Field(default=None, pattern=PASSPORT_PATTERN)
     pinfl: str | None = Field(default=None, min_length=14, max_length=14)
     phone: str = Field(pattern=PHONE_PATTERN)
+
+
+class TeacherCreateRequest(StaffCreateRequest):
     group_id: uuid.UUID | None = None
+
+
+# Hamshirada guruh yo'q va bu ataylab: u butun bog'chaning bolalarini ertalab
+# ko'rikdan o'tkazadi, ya'ni bitta guruhga biriktirish uning ishini
+# cheklab qo'yardi.
+class NurseCreateRequest(StaffCreateRequest):
+    pass
 
 
 # Bu yerda hech narsa majburiy emas. Ota-ona ma'lumotlari bog'chaga bir yo'la

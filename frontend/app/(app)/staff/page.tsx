@@ -21,6 +21,7 @@ import {
   type GroupOut,
   type UserDetailOut,
   type UserOut,
+  createNurse,
   createTeacher,
   deleteUser,
   getUser,
@@ -28,13 +29,20 @@ import {
   listUsers,
   updateUser,
 } from "@/lib/api";
+import { ROLE_LABELS } from "@/lib/roles";
 import { useAutoReload } from "@/lib/useAutoReload";
 import { usePanelFromQuery } from "@/lib/usePanelFromQuery";
 
 type Tab = "all" | "active" | "inactive";
-type SortKey = "name" | "phone" | "passport" | "group" | "status";
+type SortKey = "name" | "role" | "phone" | "passport" | "group" | "status";
+
+// Bu sahifada ko'rinadigan rollar. Ikkalasi ham telefon orqali kiradi va
+// ikkalasini ham bog'cha admini yaratadi — farqi guruhda: tarbiyachi bitta
+// guruhga biriktiriladi, hamshira esa butun bog'chani ko'radi.
+type StaffRole = "teacher" | "nurse";
 
 const EMPTY_FORM = {
+  role: "teacher" as StaffRole,
   first_name: "",
   last_name: "",
   middle_name: "",
@@ -51,7 +59,7 @@ function formatDate(value: string): string {
 
 export default function StaffPage() {
   const { user, token, loading } = useAuth();
-  const [teachers, setTeachers] = useState<UserOut[]>([]);
+  const [staff, setStaff] = useState<UserOut[]>([]);
   const [groups, setGroups] = useState<GroupOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -73,11 +81,15 @@ export default function StaffPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const [teachersData, groupsData] = await Promise.all([
+      // Rol bo'yicha filtr serverda bitta qiymat qabul qiladi, shuning uchun
+      // ikki so'rov. Filtrsiz so'rash adminlar va ota-onalarni ham tortib
+      // kelardi — ular bu sahifaga tegishli emas.
+      const [teachersData, nursesData, groupsData] = await Promise.all([
         listUsers(token, { role: "teacher", limit: 500 }),
+        listUsers(token, { role: "nurse", limit: 500 }),
         listGroups(token),
       ]);
-      setTeachers(teachersData);
+      setStaff([...teachersData, ...nursesData]);
       setGroups(groupsData);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ma'lumotlarni yuklashda xatolik");
@@ -88,15 +100,15 @@ export default function StaffPage() {
 
   const counts = useMemo(
     () => ({
-      all: teachers.length,
-      active: teachers.filter((t) => t.is_active).length,
-      inactive: teachers.filter((t) => !t.is_active).length,
+      all: staff.length,
+      active: staff.filter((t) => t.is_active).length,
+      inactive: staff.filter((t) => !t.is_active).length,
     }),
-    [teachers]
+    [staff]
   );
 
   const filtered = useMemo(() => {
-    let list = teachers;
+    let list = staff;
     if (tab === "active") list = list.filter((t) => t.is_active);
     if (tab === "inactive") list = list.filter((t) => !t.is_active);
     return list.filter((t) =>
@@ -110,14 +122,15 @@ export default function StaffPage() {
         birthDate: t.birth_date,
       })
     );
-  }, [teachers, tab, filters]);
+  }, [staff, tab, filters]);
 
-  function groupNameFor(teacherId: string): string {
-    return groups.find((g) => g.teacher_id === teacherId)?.name ?? "—";
+  function groupNameFor(userId: string): string {
+    return groups.find((g) => g.teacher_id === userId)?.name ?? "—";
   }
 
   const sorted = useSorted(filtered, sort, (t, key) => {
     if (key === "name") return [t.first_name, t.last_name].filter(Boolean).join(" ");
+    if (key === "role") return ROLE_LABELS[t.role] ?? t.role;
     if (key === "phone") return t.phone;
     if (key === "passport") return t.passport_series;
     if (key === "group") return t.group_names.join(", ") || null;
@@ -159,6 +172,7 @@ export default function StaffPage() {
   function startEdit() {
     if (!detail) return;
     setEditForm({
+      role: detail.role as StaffRole,
       first_name: detail.first_name ?? "",
       last_name: detail.last_name ?? "",
       middle_name: detail.middle_name ?? "",
@@ -177,15 +191,21 @@ export default function StaffPage() {
     setError(null);
     setSaving(true);
     try {
-      await createTeacher(token, {
+      const common = {
         first_name: createForm.first_name,
         last_name: createForm.last_name,
         birth_date: createForm.birth_date || undefined,
         passport_series: createForm.passport_series || undefined,
         pinfl: createForm.pinfl || undefined,
         phone: createForm.phone,
-        group_id: createForm.group_id || undefined,
-      });
+      };
+      // Hamshirada guruh yo'q — u butun bog'chani ko'radi, shuning uchun
+      // alohida endpoint.
+      if (createForm.role === "nurse") {
+        await createNurse(token, common);
+      } else {
+        await createTeacher(token, { ...common, group_id: createForm.group_id || undefined });
+      }
       setCreateForm(EMPTY_FORM);
       setShowCreate(false);
       setNotice("Xodim yaratildi");
@@ -211,7 +231,9 @@ export default function StaffPage() {
         passport_series: editForm.passport_series || null,
         pinfl: editForm.pinfl || null,
         phone: editForm.phone || null,
-        group_id: editForm.group_id || null,
+        // Hamshirada guruh tushunchasi yo'q — maydonni yubormaymiz, aks holda
+        // backend uni tarbiyachi guruhini bo'shatish deb o'qishi mumkin edi.
+        ...(editForm.role === "nurse" ? {} : { group_id: editForm.group_id || null }),
       });
       setDetail(updated);
       setEditMode(false);
@@ -307,6 +329,7 @@ export default function StaffPage() {
             <thead>
               <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                 <SortableTh label="Ism familya" sortKey="name" sort={sort} onToggle={toggleSort} />
+                <SortableTh label="Rol" sortKey="role" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Telefon" sortKey="phone" sort={sort} onToggle={toggleSort} />
                 <SortableTh
                   label="Hujjat seriyasi"
@@ -335,6 +358,9 @@ export default function StaffPage() {
                   <td className="px-4 py-3">
                     <p className="text-black dark:text-zinc-100">{fullName(t)}</p>
                   </td>
+                  <td className="px-4 py-3 text-black dark:text-zinc-100">
+                    {ROLE_LABELS[t.role] ?? t.role}
+                  </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{t.phone ?? "—"}</td>
                   <td className="hidden px-4 py-3 text-black lg:table-cell dark:text-zinc-100">
                     {t.passport_series ?? "—"}
@@ -361,7 +387,7 @@ export default function StaffPage() {
               ))}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                  <td colSpan={7} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Hozircha xodim yo&apos;q
                   </td>
                 </tr>
@@ -374,6 +400,19 @@ export default function StaffPage() {
       {/* Create panel */}
       <SidePanel open={showCreate} onClose={() => setShowCreate(false)} title="Yangi xodim qo'shish">
         <form onSubmit={handleCreateSubmit} className="flex flex-col gap-4">
+          {/* Rol birinchi maydon: undan keyingi forma shunga qarab o'zgaradi
+              (hamshirada guruh yo'q), ya'ni oxirida tanlansa admin allaqachon
+              to'ldirgan maydon g'oyib bo'lardi. */}
+          <Field label="Roli" required>
+            <select
+              value={createForm.role}
+              onChange={(e) => setCreateForm({ ...createForm, role: e.target.value as StaffRole })}
+              className={inputClass}
+            >
+              <option value="teacher">Tarbiyachi</option>
+              <option value="nurse">Hamshira</option>
+            </select>
+          </Field>
           <Field label="Ismi" required>
             <input
               required
@@ -417,20 +456,22 @@ export default function StaffPage() {
               className={inputClass}
             />
           </Field>
-          <Field label="Guruh">
-            <select
-              value={createForm.group_id}
-              onChange={(e) => setCreateForm({ ...createForm, group_id: e.target.value })}
-              className={inputClass}
-            >
-              <option value="">Guruh tayinlanmagan</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {createForm.role === "teacher" && (
+            <Field label="Guruh">
+              <select
+                value={createForm.group_id}
+                onChange={(e) => setCreateForm({ ...createForm, group_id: e.target.value })}
+                className={inputClass}
+              >
+                <option value="">Guruh tayinlanmagan</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
 
           <div className="mt-2 flex gap-2">
             <button
@@ -505,20 +546,22 @@ export default function StaffPage() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Guruh">
-              <select
-                value={editForm.group_id}
-                onChange={(e) => setEditForm({ ...editForm, group_id: e.target.value })}
-                className={inputClass}
-              >
-                <option value="">Guruh tayinlanmagan</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            {editForm.role === "teacher" && (
+              <Field label="Guruh">
+                <select
+                  value={editForm.group_id}
+                  onChange={(e) => setEditForm({ ...editForm, group_id: e.target.value })}
+                  className={inputClass}
+                >
+                  <option value="">Guruh tayinlanmagan</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <div className="mt-2 flex gap-2">
               <button
                 disabled={saving}
@@ -539,12 +582,13 @@ export default function StaffPage() {
           <>
             <div className="flex flex-col gap-3">
               <DetailRow label="Ism familya" value={fullName(detail)} />
+              <DetailRow label="Roli" value={ROLE_LABELS[detail.role] ?? detail.role} />
               <DetailRow label="Otasining ismi" value={detail.middle_name ?? "—"} />
               <DetailRow label="Tug'ilgan sana" value={detail.birth_date ? formatDate(detail.birth_date) : "—"} />
               <DetailRow label="PINFIL" value={detail.pinfl ?? "—"} />
               <DetailRow label="Pasport seriya raqami" value={detail.passport_series ?? "—"} />
               <DetailRow label="Telefon" value={detail.phone ?? "—"} />
-              <DetailRow label="Guruh" value={detail.group_name ?? "—"} />
+              {detail.role === "teacher" && <DetailRow label="Guruh" value={detail.group_name ?? "—"} />}
               <DetailRow label="Holat" value={detail.is_active ? "Faol" : "Nofaol"} />
             </div>
 

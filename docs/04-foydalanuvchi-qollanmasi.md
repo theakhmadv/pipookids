@@ -11,14 +11,15 @@ Bog'cha admini uchun. Tizimga birinchi marta kirgandan boshlab kundalik ishgacha
 1. [Birinchi kirish](#1-birinchi-kirish)
 2. [Boshlang'ich sozlash](#2-boshlangich-sozlash)
 3. [Bolalarni kiritish](#3-bolalarni-kiritish)
-4. [Tarbiyachilar](#4-tarbiyachilar)
+4. [Xodimlar: tarbiyachi va hamshira](#4-xodimlar-tarbiyachi-va-hamshira)
 5. [Ota-onalar](#5-ota-onalar)
 6. [To'lovlar](#6-tolovlar)
 7. [Davomat](#7-davomat)
-8. [Xabarlar](#8-xabarlar)
-9. [Bosh sahifa va tarix](#9-bosh-sahifa-va-tarix)
-10. [Ota-ona nima ko'radi](#10-ota-ona-nima-koradi)
-11. [Tez-tez so'raladigan savollar](#11-tez-tez-soraladigan-savollar)
+8. [Ertalabki ko'rik](#8-ertalabki-korik)
+9. [Xabarlar](#9-xabarlar)
+10. [Bosh sahifa va tarix](#10-bosh-sahifa-va-tarix)
+11. [Ota-ona nima ko'radi](#11-ota-ona-nima-koradi)
+12. [Tez-tez so'raladigan savollar](#12-tez-tez-soraladigan-savollar)
 
 ---
 
@@ -104,14 +105,16 @@ tizim o'chirishga ruxsat bermaydi.
 
 ---
 
-## 4. Tarbiyachilar
+## 4. Xodimlar: tarbiyachi va hamshira
 
-**Xodimlar** → **"+ Xodim qo'shish"**
+**Xodimlar** → **"+ Xodim qo'shish"** → birinchi maydonda **rolni** tanlaysiz:
+**Tarbiyachi** yoki **Hamshira**.
 
-Telefon raqami majburiy — tarbiyachi **shu raqam orqali** tizimga kiradi.
-Guruhni ham darhol biriktiring.
+Telefon raqami ikkalasi uchun ham majburiy — xodim **shu raqam orqali** tizimga
+kiradi. Tarbiyachiga guruhni ham darhol biriktiring; hamshirada guruh maydoni
+umuman yo'q, chunki u butun bog'chani ko'radi.
 
-### Tarbiyachi qanday kiradi
+### Xodim qanday kiradi
 
 1. Botga o'tadi (`@quyoshcha_bogcha_bot`)
 2. **/start** bosadi
@@ -128,6 +131,16 @@ Guruhni ham darhol biriktiring.
 | Naqd to'lovni qayd etish | To'lovni yakuniy tasdiqlash |
 
 Tarbiyachi qayd etgan to'lov **siz tasdiqlaguningizcha** hisobga olinmaydi.
+
+### Hamshira nima qila oladi
+
+| Qila oladi | Qila olmaydi |
+|---|---|
+| **Barcha** guruhdagi bolalarni ko'rish | Bolani qo'shish yoki tahrirlash |
+| Ertalabki ko'rikni belgilash — **faqat bugungi kun** | O'tgan kunlarni o'zgartirish |
+| — | To'lovlar, davomat, xabarlar |
+
+Hamshiraning ishi [8-bo'limda](#8-ertalabki-korik) batafsil.
 
 ---
 
@@ -265,7 +278,61 @@ Oyni almashtirish uchun yuqoridagi **← Oldingi oy** / **Keyingi oy →**.
 
 ---
 
-## 8. Xabarlar
+## 8. Ertalabki ko'rik
+
+**Ko'rik** → bir kunning ro'yxati: bog'chadagi **barcha faol bolalar**, har
+birida ikkita ustun.
+
+| Ustun | Tanlovlar |
+|---|---|
+| **Teri** | Toza / Notoza |
+| **Tana harorati** | Normal / Yuqori |
+
+Bu bo'limni **hamshira** to'ldiradi — tarbiyachi bolalarni "keldi / kelmadi"
+deb belgilaganidek, hamshira ertalab har bir bolani ko'rikdan o'tkazadi.
+
+### Kunning holati
+
+Ro'yxatdan yuqorida uchta raqam turadi — ular birinchi ko'rinadigan narsa,
+chunki 150 qatorli ro'yxatni ko'zdan kechirib javob topish kerak bo'lardi:
+
+| Raqam | Nima |
+|---|---|
+| **Ko'rikdan o'tdi** | Ikkala ustuni ham belgilangan bolalar |
+| **Qolgan** | Hali tegilmaganlar |
+| **E'tibor talab qiladi** | Terisi notoza yoki harorati yuqori bo'lganlar |
+
+> **Belgilanmagan** bola "hammasi joyida" degani **emas**. Shuning uchun ikkala
+> tanlov ham bo'sh qator sifatida ko'rinadi — kim o'tkazib yuborilgani ko'rinib
+> tursin.
+
+### Tez to'ldirish
+
+Odatda deyarli hamma sog'lom. Shuning uchun **"Hammasi joyida (N ta)"** tugmasi
+butun ro'yxatni bir bosishda belgilaydi — hamshira keyin faqat istisnolarni
+qaytarib bosadi.
+
+Filter va qidiruv shu yerda ham ishlaydi: guruh bo'yicha filtrlab qo'yilsa,
+tugma **faqat ko'rinib turgan bolalarga** tegishli bo'ladi.
+
+### Kimga nima ruxsat
+
+> **Hamshira faqat bugungi kunni** belgilaydi.
+>
+> **Siz istalgan kunni** tuzata olasiz, lekin **izoh yozish majburiy** — xuddi
+> davomatdagi kabi.
+
+Kunni almashtirish uchun yuqoridagi **‹** / **›** tugmalari yoki sana maydoni.
+
+### Botda
+
+Hamshira kun davomida telefonda bo'ladi, kompyuter oldida emas. Botda
+**/korik** (yoki **🩺 Ko'rik** tugmasi) qisqa javob beradi: nechta bola
+o'tdi, kimda muammo bor va kim qolib ketdi.
+
+---
+
+## 9. Xabarlar
 
 **Xabarlar** → xabar turini tanlaysiz:
 
@@ -283,7 +350,7 @@ Xabar **Telegram orqali** boradi. Faqat botga ulangan ota-onalar oladi.
 
 ---
 
-## 9. Bosh sahifa va tarix
+## 10. Bosh sahifa va tarix
 
 **Bosh sahifa** — bugungi holat:
 - Bugun kelgan bolalar (guruhlar bo'yicha)
@@ -295,7 +362,7 @@ o'chirib bo'lmaydi.
 
 ---
 
-## 10. Ota-ona nima ko'radi
+## 11. Ota-ona nima ko'radi
 
 Ota-ona hamma narsani **Telegram bot** orqali qiladi.
 
@@ -340,7 +407,7 @@ tarixini va davomatni batafsil ko'radi.
 
 ---
 
-## 11. Tez-tez so'raladigan savollar
+## 12. Tez-tez so'raladigan savollar
 
 **Ota-ona xabar olmayapti.**
 Botga ulanganmi? U `/start` bosib telefon raqamini yuborishi kerak. Bola bilan

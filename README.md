@@ -28,10 +28,11 @@ bilan ishlaydi. Ota-onalarning puli to'g'ridan-to'g'ri o'sha bog'chaga tushadi.
 | Bo'lim | Imkoniyatlar |
 |---|---|
 | Bolalar | Qo'shish, tahrirlash, guruhga biriktirish, faol/nofaol qilish, ota-ona bog'lash |
-| Xodimlar | Tarbiyachi qo'shish, guruhga biriktirish, o'chirish |
+| Xodimlar | Tarbiyachi va hamshira qo'shish, tarbiyachini guruhga biriktirish, o'chirish |
 | Ota-onalar | Ro'yxat, tahrirlash, farzandlarini ko'rish |
 | To'lovlar | Oylik hisob generatsiyasi, qo'shimcha hisob, naqd/bank qayd etish, tarbiyachi kiritganini tasdiqlash, bekor qilish, chek chiqarish |
 | Davomat | Kunlik belgilash (izoh bilan), oylik jadval |
+| Ko'rik | Ertalabki tibbiy ko'rik: teri va tana harorati, kunlik holat va tuzatish (izoh bilan) |
 | Xabarlar | Guruhga, bitta ota-onaga yoki butun bog'chaga Telegram orqali |
 | Tarix | Kim nima o'zgartirgani — o'zgarmas yozuv |
 
@@ -39,6 +40,20 @@ bilan ishlaydi. Ota-onalarning puli to'g'ridan-to'g'ri o'sha bog'chaga tushadi.
 
 O'z guruhining bolalari, davomatini belgilash (**faqat bugungi kun**), guruhidagi
 ota-onalarga xabar, naqd to'lovni qayd etish (admin tasdiqlaydi).
+
+Telefon raqami orqali kiradi — kod Telegram botga keladi.
+
+### Hamshira
+
+Bog'chadagi **barcha** bolalar (guruhga biriktirilmaydi) va ertalabki ko'rik:
+har bir bolaning **terisi** (toza / notoza) va **tana harorati** (normal /
+yuqori). Deyarli hammasi sog'lom bo'lgani uchun "Hammasi joyida" tugmasi butun
+ro'yxatni bir bosishda belgilaydi, istisnolari qaytarib belgilanadi.
+Belgilash **faqat bugungi kun** uchun — o'tgan kunni admin izoh bilan tuzatadi.
+
+Kirish tarbiyachiniki bilan bir xil: telefon raqami va Telegram'dagi kod.
+Botda `/korik` kun o'rtasida "kim qolib ketdi, kimda muammo bor" degan
+javobni beradi.
 
 ### Ota-ona — Telegram bot orqali
 
@@ -61,7 +76,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**242 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**298 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -142,6 +157,7 @@ backend/
       users/             kirish, rollar, xodimlar, ota-onalar
       children/          bolalar, guruhlar, ota-ona bog'lanishi
       attendance/        davomat
+      health/            ertalabki tibbiy ko'rik (teri, tana harorati)
       invoices/          hisoblar, to'lovlar, Payme, xabarnomalar
       messages/          Telegram xabarlari
       reports/           dashboard va oylik hisobotlar
@@ -152,7 +168,7 @@ backend/
     create_superadmin.py   super-admin — faqat kerak bo'lganda
     run_migrations.py      konteyner ishga tushganda avtomatik migratsiya
   alembic/versions/      migratsiyalar
-  tests/                 242 ta test
+  tests/                 298 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar
@@ -177,7 +193,9 @@ deploy/
 
 - Har bog'cha alohida serverda va alohida bazada
 - Kod ichida ham `tenant_id` ajratishi saqlanadi (11 ta kirish yo'li tekshirilgan)
-- Tarbiyachi faqat o'z guruhini, ota-ona faqat o'z farzandini ko'radi
+- Tarbiyachi faqat o'z guruhini, ota-ona faqat o'z farzandini ko'radi; hamshira
+  butun bog'chani ko'radi, lekin faqat ertalabki ko'rikni — to'lov va davomat
+  unga ochiq emas
 - Parol `bcrypt`; 5 noto'g'ri urinishdan keyin 15 daqiqa blok
 - Kirish, kod so'rash va parol tiklash yo'llari nginx'da **IP bo'yicha** ham
   cheklanadi — ilovaning o'z cheklovi email/telefon bo'yicha sanaydi va har
