@@ -33,7 +33,7 @@ const LINKS = [
   { href: "/parents", label: "Ota-onalar", icon: Users, roles: ["tenant_admin"] },
   { href: "/invoices", label: "To'lovlar", icon: Landmark, roles: ["tenant_admin", "teacher", "parent"] },
   { href: "/attendance", label: "Davomat", icon: ClipboardList, roles: ["tenant_admin", "teacher", "parent"] },
-  { href: "/health", label: "Ko'rik", icon: Stethoscope, roles: ["tenant_admin", "nurse"] },
+  { href: "/health", label: "Ko'rik", icon: Stethoscope, roles: ["tenant_admin", "nurse", "teacher"] },
   { href: "/messages", label: "Xabarlar", icon: Inbox, roles: ["tenant_admin", "teacher", "parent"] },
   { href: "/audit-logs", label: "Tarix", icon: History, roles: ["tenant_admin"] },
 ];

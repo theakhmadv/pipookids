@@ -52,7 +52,7 @@ Sessiya 1 kunda tugaydi.
 |---|---|
 | `super_admin` | Barcha bog'chalar (`/tenants`), platforma hisoboti |
 | `tenant_admin` | O'z bog'chasining hammasi |
-| `teacher` | Faqat o'z guruhi; davomatni **faqat bugungi kun** uchun belgilaydi |
+| `teacher` | Faqat o'z guruhi; davomatni **faqat bugungi kun** uchun belgilaydi, ko'rikni esa faqat o'qiydi |
 | `nurse` | Bog'chadagi **barcha** bolalar; ertalabki ko'rikni **faqat bugungi kun** uchun belgilaydi |
 | `parent` | Faqat o'z farzandlari |
 
@@ -102,7 +102,8 @@ OPENAPI_TAGS = [
         "description": (
             "Ertalabki tibbiy ko'rik: teri va tana harorati. Hamshira faqat "
             "bugungi kunni belgilaydi; admin istalgan kunni tuzata oladi, "
-            "lekin izoh yozish majburiy."
+            "lekin izoh yozish majburiy. Tarbiyachi o'z guruhining yozuvlarini "
+            "o'qiy oladi, belgilay olmaydi."
         ),
     },
     {

@@ -39,7 +39,8 @@ bilan ishlaydi. Ota-onalarning puli to'g'ridan-to'g'ri o'sha bog'chaga tushadi.
 ### Tarbiyachi
 
 O'z guruhining bolalari, davomatini belgilash (**faqat bugungi kun**), guruhidagi
-ota-onalarga xabar, naqd to'lovni qayd etish (admin tasdiqlaydi).
+ota-onalarga xabar, naqd to'lovni qayd etish (admin tasdiqlaydi). Guruhining
+ertalabki ko'rigini ham ko'radi — o'qish uchun, belgilash hamshiraning ishi.
 
 Telefon raqami orqali kiradi — kod Telegram botga keladi.
 
@@ -76,7 +77,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**298 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**302 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -168,7 +169,7 @@ backend/
     create_superadmin.py   super-admin — faqat kerak bo'lganda
     run_migrations.py      konteyner ishga tushganda avtomatik migratsiya
   alembic/versions/      migratsiyalar
-  tests/                 298 ta test
+  tests/                 302 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar

@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
-from app.modules.children.repository import get_child
+from app.modules.children.repository import get_child, get_group_for_teacher, list_children
 from app.modules.health.models import HealthCheck
 from app.modules.health.repository import list_health_checks, upsert_health_check
 from app.modules.health.schemas import HealthCheckBulkMarkRequest, HealthCheckMarkRequest
@@ -106,18 +106,43 @@ async def mark_many(
     return records
 
 
-async def get_history(
+async def get_history_for_claims(
     db: AsyncSession,
     *,
     tenant_id: uuid.UUID,
+    role: str,
+    user_id: uuid.UUID,
     child_id: uuid.UUID | None,
     date_from: date | None,
     date_to: date | None,
 ) -> list[HealthCheck]:
+    """Ko'rik yozuvlari — so'ragan odam ko'rishga haqli bo'lganlari.
+
+    Tarbiyachi o'z guruhi bilan cheklanadi: bolaning ertalab kasal ekani unga
+    kun davomida kerak bo'ladi (kim bilan ehtiyot bo'lish, kimni ota-onasiga
+    aytish), lekin bu boshqa guruhning bolasiga tegishli emas.
+
+    Admin va hamshira butun bog'chani ko'radi — cheklov `child_ids=None`.
+    """
+    child_ids: list[uuid.UUID] | None
+    if role == Role.TEACHER.value:
+        teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user_id)
+        if teacher_group is None:
+            # Guruhsiz tarbiyachi — ko'rsatadigan narsa yo'q. Bu xato emas:
+            # yangi qo'shilgan xodim guruh biriktirilgunicha shu holatda turadi.
+            child_ids = []
+        else:
+            own_children = await list_children(db, tenant_id=tenant_id, group_id=teacher_group.id)
+            own_child_ids = {child.id for child in own_children}
+            if child_id is not None:
+                if child_id not in own_child_ids:
+                    raise HealthCheckError("Bu bola sizga tegishli emas")
+                child_ids = [child_id]
+            else:
+                child_ids = list(own_child_ids)
+    else:
+        child_ids = [child_id] if child_id is not None else None
+
     return await list_health_checks(
-        db,
-        tenant_id=tenant_id,
-        child_ids=[child_id] if child_id is not None else None,
-        date_from=date_from,
-        date_to=date_to,
+        db, tenant_id=tenant_id, child_ids=child_ids, date_from=date_from, date_to=date_to
     )
