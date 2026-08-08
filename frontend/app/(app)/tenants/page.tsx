@@ -371,7 +371,7 @@ export default function TenantsPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Nomi bo'yicha qidirish"
+              placeholder="Nomi bo'yicha"
               className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--color-muted)] dark:text-zinc-50"
             />
             <Search className="size-5 shrink-0 text-[var(--color-muted)]" strokeWidth={1.75} />

@@ -486,7 +486,7 @@ export default function HealthPage() {
           onChange={setFilters}
           groupNames={groups.map((g) => g.name)}
           resultCount={filtered.length}
-          searchPlaceholder="Ism, familya yoki PINFIL bo'yicha qidirish"
+          searchPlaceholder="Ism, familya yoki PINFIL"
         />
 
         {/* TELEFON — kartochkalar. Jadvalning to'rt ustuni kichik ekranda

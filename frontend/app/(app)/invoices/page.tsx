@@ -641,7 +641,7 @@ export default function InvoicesPage() {
           type="text"
           value={childQuery}
           onChange={(e) => setChildQuery(e.target.value)}
-          placeholder="Bola ismi yoki PINFIL bo'yicha qidirish"
+          placeholder="Bola ismi yoki PINFIL"
           className="min-w-0 flex-1 rounded-lg border border-[var(--color-panel-border)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
         />
       </div>

@@ -82,7 +82,9 @@ export function TableFilters({
   onChange,
   groupNames,
   resultCount,
-  searchPlaceholder = "Ism yoki familya bo'yicha qidirish",
+  // Yonida qidiruv belgisi turgani uchun "bo'yicha qidirish" ortiqcha edi, va
+  // u eng tor telefonda (360px) maydonga sig'may kesilib qolardi.
+  searchPlaceholder = "Ism yoki familya",
 }: {
   filters: TableFilterState;
   onChange: (next: TableFilterState) => void;
