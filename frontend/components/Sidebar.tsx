@@ -120,23 +120,29 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
   return (
     <>
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] border-r border-[var(--color-panel-border)] bg-[var(--color-panel)] lg:block dark:border-zinc-800 dark:bg-zinc-950">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] border-r border-[var(--color-panel-border)] bg-[var(--color-panel)] pt-safe lg:block dark:border-zinc-800 dark:bg-zinc-950">
         <SidebarContent active={active} role={role} />
       </aside>
 
-      {/* Mobile top bar with menu toggle */}
-      <div className="flex items-center justify-between border-b border-[var(--color-panel-border)] bg-white px-4 py-3 lg:hidden dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex items-center gap-2">
-          <GraduationCap className="size-6 text-black dark:text-white" strokeWidth={1.75} />
-          <p className="text-lg font-bold text-black dark:text-white">{BRAND_NAME}</p>
+      {/* Mobile top bar with menu toggle.
+          Yopishib turadi: hamshira 150 bolali ro'yxatni pastga surganda menyu
+          tugmasi ekrandan chiqib ketardi va boshqa bo'limga o'tish uchun avval
+          ro'yxatning boshiga qaytish kerak bo'lardi.
+          `pt-safe` — Telegram to'liq ekranida tepadagi band joy uchun. */}
+      <div className="sticky top-0 z-30 border-b border-[var(--color-panel-border)] bg-white pt-safe lg:hidden dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-2">
+            <GraduationCap className="size-6 text-black dark:text-white" strokeWidth={1.75} />
+            <p className="text-lg font-bold text-black dark:text-white">{BRAND_NAME}</p>
+          </div>
+          <button
+            onClick={() => setMobileOpen(true)}
+            aria-label="Menyu"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--color-panel-border)] text-black dark:border-zinc-700 dark:text-zinc-200"
+          >
+            <Menu className="size-5" />
+          </button>
         </div>
-        <button
-          onClick={() => setMobileOpen(true)}
-          aria-label="Menyu"
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--color-panel-border)] text-black dark:border-zinc-700 dark:text-zinc-200"
-        >
-          <Menu className="size-5" />
-        </button>
       </div>
 
       {/* Mobile drawer */}
@@ -149,7 +155,7 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
             onClick={() => setMobileOpen(false)}
           />
           <div
-            className={`absolute inset-y-0 left-0 flex w-[280px] flex-col bg-[var(--color-panel)] shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
+            className={`absolute inset-y-0 left-0 flex w-[280px] flex-col bg-[var(--color-panel)] pt-safe shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
               mobileVisible ? "translate-x-0" : "-translate-x-full"
             }`}
           >

@@ -74,13 +74,11 @@ body {
   }
 }
 
-/* Telegram to'liq ekran rejimida tepadan joy qoldiriladi.
+/* Telegram to'liq ekran rejimida tepada band bo'lgan joy.
  *
  * To'liq ekranda ilova butun ekranni egallaydi — telefon "chelkasi" va
  * Telegram'ning o'z suzuvchi tugmalari (yopish, menyu) ham ilovaning ustida
- * qoladi. Joy qoldirilmasa sahifa sarlavhasi ular ostiga tushib ketardi va
- * mobil ko'rinishdagi menyu tugmasi Telegram'ning yopish tugmasi bilan bir
- * joyda bo'lardi.
+ * qoladi. Joy qoldirilmasa sahifa sarlavhasi ular ostiga tushib ketadi.
  *
  * Ikkala o'zgaruvchini ham Telegram o'zi qo'yadi va ular boshqa narsani
  * o'lchaydi: `safe-area` — qurilmaning o'zi (chelka, status qatori),
@@ -90,10 +88,28 @@ body {
  * Klassni `setupTelegramViewport` faqat Telegram to'liq ekranga o'tganini
  * tasdiqlaganda qo'yadi (lib/telegram.ts) — aks holda oddiy brauzerda va
  * eski Telegram mijozlarida tepada sababsiz bo'sh joy qolardi. */
-:root.tg-fullscreen body {
-  padding-top: calc(
+:root {
+  --app-safe-top: 0px;
+}
+
+:root.tg-fullscreen {
+  --app-safe-top: calc(
     var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)
   );
+}
+
+/* Joyni `body` emas, aynan tepada turadigan elementlar qoldiradi.
+ *
+ * Ilgari bu `body` ning `padding-top` i edi va u yetarli emasdi: menyu paneli
+ * `position: fixed` bilan qo'yilgan, ya'ni u `body` ning ichki chekkasini
+ * umuman ko'rmaydi va oynaning eng tepasidan boshlanadi. Natijada menyu
+ * ochilganda logotip Telegram'ning yopish tugmasi ostida qolardi.
+ *
+ * Endi har bir tepadagi element o'zi joy qoldiradi — shunda yopishib
+ * turadigan sarlavha ham, menyu paneli ham to'g'ri joylashadi va oddiy
+ * brauzerda (o'zgaruvchi 0px) hech narsa o'zgarmaydi. */
+.pt-safe {
+  padding-top: var(--app-safe-top);
 }
 
 /* Sensorli ekranda maydonlar 16px — aks holda iOS sahifani o'zi kattalashtiradi.
