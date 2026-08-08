@@ -10,6 +10,7 @@ from app.core.security import hash_password
 from app.modules.audit.repository import create_audit_log
 from app.modules.tenants.models import Tenant
 from app.modules.tenants.repository import (
+    STAFF_ROLES,
     count_all_children,
     count_all_users_by_role,
     count_children_by_tenant,
@@ -104,8 +105,8 @@ async def get_tenant_detail(
 
     admins = await list_by_tenant(db, tenant_id=tenant_id, role=Role.TENANT_ADMIN.value)
     children_count = await count_children_for_tenant(db, tenant_id=tenant_id)
-    staff_count = await count_users_for_tenant(db, tenant_id=tenant_id, role=Role.TEACHER.value)
-    parents_count = await count_users_for_tenant(db, tenant_id=tenant_id, role=Role.PARENT.value)
+    staff_count = await count_users_for_tenant(db, tenant_id=tenant_id, roles=STAFF_ROLES)
+    parents_count = await count_users_for_tenant(db, tenant_id=tenant_id, roles=(Role.PARENT.value,))
 
     return TenantDetailOut(
         id=tenant.id,
@@ -278,8 +279,8 @@ def _current_month_ms_range() -> tuple[int, int, str]:
 async def get_platform_summary(db: AsyncSession) -> PlatformSummaryOut:
     status_counts = await count_tenants_by_status(db)
     total_children = await count_all_children(db)
-    total_staff = await count_all_users_by_role(db, role=Role.TEACHER.value)
-    total_parents = await count_all_users_by_role(db, role=Role.PARENT.value)
+    total_staff = await count_all_users_by_role(db, roles=STAFF_ROLES)
+    total_parents = await count_all_users_by_role(db, roles=(Role.PARENT.value,))
     ms_from, ms_to, month = _current_month_ms_range()
     monthly_revenue = await sum_platform_revenue(db, ms_from=ms_from, ms_to=ms_to)
 
