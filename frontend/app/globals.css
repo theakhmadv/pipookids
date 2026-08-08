@@ -74,6 +74,33 @@ body {
   }
 }
 
+/* Sensorli ekranda maydonlar 16px — aks holda iOS sahifani o'zi kattalashtiradi.
+ *
+ * Safari shrifti 16px dan KICHIK maydonga bosilganda sahifaga zoom qiladi va
+ * o'zi qaytarmaydi. Yuqoridagi shkala `text-sm` ni 13px qilgani uchun bu
+ * ilovadagi HAR BIR maydonga tegishli edi: hamshira ertalabki ko'rikda har bir
+ * bolaning haroratini kiritadi va har bosishda ekran sakrab, uni qo'lda
+ * qaytarishga majbur qilardi. Qidiruv maydonlarida ham xuddi shunday.
+ *
+ * `maximum-scale=1` bilan zoomni butunlay o'chirish ham mumkin edi, lekin u
+ * ko'zi yaxshi ko'rmaydigan odamdan sahifani kattalashtirish imkonini tortib
+ * oladi. Maydonni kattalashtirish esa hech kimdan hech narsa olmaydi va
+ * barmoq uchun ham qulayroq.
+ *
+ * `pointer: coarse` — kenglik emas: iPhone landshaftda 768px dan kengroq
+ * bo'lishi mumkin, zoom esa baribir ishlaydi.
+ *
+ * Qoida ATAYLAB `@layer` dan tashqarida: Tailwind utilitalari qatlamda turadi,
+ * qatlamsiz qoida esa ulardan ustun keladi — shuning uchun `!important`
+ * kerak emas va `text-sm` klassi bosib ketmaydi. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
