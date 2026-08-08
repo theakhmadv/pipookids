@@ -58,6 +58,19 @@ logger = logging.getLogger("pipookids.telegram_bot")
 TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 REMINDER_HOUR = 10
 
+
+def _bugun() -> date:
+    """Bugungi kun — Toshkent bo'yicha, server soati bo'yicha emas.
+
+    Server UTC'da yuradi. `date.today()` esa yarim tundan soat 5 gacha
+    KECHAGI sanani beradi (UTC+5), ya'ni bot o'sha oynada kechagi davomatni
+    va kechagi ko'rikni ko'rsatardi — ilovaning o'zi esa allaqachon yangi
+    kunga o'tgan bo'lardi. Belgilash qoidalari ham shu vaqt mintaqasiga
+    tayanadi, ya'ni ular bir xil kunni tushunishi shart.
+    """
+    return datetime.now(TASHKENT_TZ).date()
+
+
 CONTACT_KEYBOARD = ReplyKeyboardMarkup(
     keyboard=[[KeyboardButton(text="📱 Telefon raqamni yuborish", request_contact=True)]],
     resize_keyboard=True,
@@ -550,7 +563,7 @@ async def handle_attendance_command(message: Message) -> None:
         await _send_teacher_attendance(message, user)
         return
 
-    today = date.today()
+    today = _bugun()
     month_start = today.replace(day=1)
 
     async with async_session_maker() as db:
@@ -587,7 +600,7 @@ async def handle_attendance_command(message: Message) -> None:
 
 async def _send_teacher_attendance(message: Message, user) -> None:
     """Tarbiyachining guruhi bo'yicha bugungi davomat."""
-    today = date.today()
+    today = _bugun()
 
     async with async_session_maker() as db:
         group = await get_group_for_teacher(db, tenant_id=user.tenant_id, teacher_id=user.id)
@@ -701,7 +714,7 @@ async def handle_health_command(message: Message) -> None:
     if user is None:
         return
 
-    today = date.today()
+    today = _bugun()
 
     async with async_session_maker() as db:
         children = await list_children(db, tenant_id=user.tenant_id, is_active=True)

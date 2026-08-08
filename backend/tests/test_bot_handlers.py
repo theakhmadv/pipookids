@@ -23,8 +23,10 @@ from app.modules.invoices.repository import create_invoice
 from app.telegram_bot import (
     BTN_DEBTORS,
     MAX_INVOICE_MESSAGES,
+    handle_attendance_command,
     handle_contact,
     handle_debtors_command,
+    handle_health_command,
     handle_help_command,
     handle_invoices_command,
     handle_me_command,
@@ -32,7 +34,7 @@ from app.telegram_bot import (
     has_decimal_part,
     parse_amount,
 )
-from tests.conftest import make_user
+from tests.conftest import TODAY, make_user
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -367,6 +369,162 @@ async def test_teacher_without_group_gets_a_clear_answer(db, tenant):
     await handle_debtors_command(message)
 
     assert "guruh biriktirilmagan" in message.joined()
+
+
+# --- /korik: ertalabki ko'rik -----------------------------------------------
+
+
+async def _check(db, child, nurse, **fields):
+    from app.modules.health.repository import upsert_health_check
+
+    await upsert_health_check(db, child_id=child.id, on_date=TODAY, fields=fields, marked_by=nurse.id)
+    await db.commit()
+
+
+async def test_health_command_is_nurse_only(db, tenant, child, teacher_user):
+    """Ko'rik ma'lumoti tarbiyachiga botda berilmaydi.
+
+    U ilovada o'z guruhini ko'radi, lekin botdagi bu buyruq butun bog'cha
+    bo'yicha javob beradi — ya'ni boshqa guruhlarni ham ochib qo'yardi."""
+    message = await linked(db, teacher_user, "666000101")
+
+    await handle_health_command(message)
+
+    assert "hisobingiz uchun mavjud emas" in message.joined()
+
+
+async def test_health_command_lists_who_is_left(db, tenant, child, nurse_user):
+    """Hamshiraga eng kerakli javob — kim qolib ketgani."""
+    message = await linked(db, nurse_user, "666000102")
+
+    await handle_health_command(message)
+
+    joined = message.joined()
+    assert "Hali ko'rilmagan" in joined
+    assert child.first_name in joined
+    assert "0/1" in joined
+
+
+async def test_health_command_reports_the_temperature_itself(db, tenant, child, nurse_user):
+    """"Harorat yuqori" o'rniga aniq son — 37.1 bilan 39.4 orasidagi farq
+    hamshira uchun qaror farqi."""
+    await _check(db, child, nurse_user, skin_status="clean", temperature=Decimal("38.2"), temperature_status="high")
+    message = await linked(db, nurse_user, "666000103")
+
+    await handle_health_command(message)
+
+    joined = message.joined()
+    assert "38.2" in joined
+    assert "E'tibor talab qiladi" in joined
+
+
+async def test_health_command_says_when_everything_is_done(db, tenant, child, nurse_user):
+    await _check(
+        db, child, nurse_user, skin_status="clean", temperature=Decimal("36.6"), temperature_status="normal"
+    )
+    message = await linked(db, nurse_user, "666000104")
+
+    await handle_health_command(message)
+
+    joined = message.joined()
+    assert "1/1" in joined
+    assert "muammo yo'q" in joined
+    assert "Hali ko'rilmagan" not in joined
+
+
+# --- /davomat ---------------------------------------------------------------
+
+
+async def test_attendance_command_shows_the_teachers_own_group(db, tenant, group, child, teacher_user):
+    message = await linked(db, teacher_user, "666000201")
+
+    await handle_attendance_command(message)
+
+    joined = message.joined()
+    assert group.name in joined
+    assert child.first_name in joined
+    # Belgilanmagan bola ko'rinib turishi kerak — aynan u tarbiyachidan
+    # harakat talab qiladi.
+    assert "belgilanmagan" in joined
+
+
+async def test_attendance_command_tells_a_teacher_without_a_group(db, tenant):
+    stray = await make_user(db, tenant_id=tenant.id, role=Role.TEACHER.value, phone="998901000301")
+    message = await linked(db, stray, "666000202")
+
+    await handle_attendance_command(message)
+
+    assert "guruh biriktirilmagan" in message.joined()
+
+
+async def test_attendance_command_is_not_for_the_nurse(db, tenant, child, nurse_user):
+    message = await linked(db, nurse_user, "666000203")
+
+    await handle_attendance_command(message)
+
+    assert "hisobingiz uchun mavjud emas" in message.joined()
+
+
+# --- Kutilmagan xato --------------------------------------------------------
+
+
+async def test_unexpected_error_answers_the_user_and_alerts(monkeypatch):
+    """Ilgari handler qulasa bot butunlay jim qolardi: foydalanuvchi javob
+    olmasdi, admin esa bilmasdi — buzilgan buyruq haftalab shunday
+    turishi mumkin edi."""
+    alerts: list[str] = []
+
+    async def fake_alert(*, source, context, exc):
+        alerts.append(f"{source}: {context}")
+
+    monkeypatch.setattr(bot_module, "alert_error", fake_alert)
+
+    @dataclass
+    class FakeUpdate:
+        message: Any = None
+        callback_query: Any = None
+
+    class FakeErrorEvent:
+        update = FakeUpdate(message=FakeMessage(chat_id=888000111, text="/tolov"))
+        exception = RuntimeError("nimadir buzildi")
+
+    sent: list[tuple[int, str]] = []
+
+    class ErrorBot:
+        async def send_message(self, chat_id, text):
+            sent.append((chat_id, text))
+
+    handled = await bot_module.handle_bot_error(FakeErrorEvent(), ErrorBot())
+
+    assert handled is True
+    assert alerts == ["bot: /tolov"]
+    assert sent and "Kutilmagan xatolik" in sent[0][1]
+
+
+async def test_error_without_a_chat_still_alerts(monkeypatch):
+    """Chat aniqlanmasa ham admin xabardor bo'lishi kerak."""
+    alerts: list[str] = []
+
+    async def fake_alert(*, source, context, exc):
+        alerts.append(context)
+
+    monkeypatch.setattr(bot_module, "alert_error", fake_alert)
+
+    @dataclass
+    class FakeUpdate:
+        message: Any = None
+        callback_query: Any = None
+
+    class FakeErrorEvent:
+        update = FakeUpdate()
+        exception = RuntimeError("chatsiz xato")
+
+    class ErrorBot:
+        async def send_message(self, chat_id, text):  # pragma: no cover — chaqirilmasligi kerak
+            raise AssertionError("chat yo'q, xabar yuborilmasligi kerak")
+
+    assert await bot_module.handle_bot_error(FakeErrorEvent(), ErrorBot()) is True
+    assert alerts == ["noma'lum yangilanish"]
 
 
 # --- Tugma matnlari handlerlar bilan mos kelishi ----------------------------
