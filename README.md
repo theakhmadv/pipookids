@@ -42,7 +42,9 @@ O'z guruhining bolalari, davomatini belgilash (**faqat bugungi kun**), guruhidag
 ota-onalarga xabar, naqd to'lovni qayd etish (admin tasdiqlaydi). Guruhining
 ertalabki ko'rigini ham ko'radi — o'qish uchun, belgilash hamshiraning ishi.
 
-Telefon raqami orqali kiradi — kod Telegram botga keladi.
+Telefon raqami orqali kiradi — kod Telegram botga keladi. Bosh sahifada o'z
+guruhining ko'rsatkichlari: davomat va foizi, ertalabki ko'rik, tushum —
+kunlik, haftalik, oylik va yillik kesimda.
 
 ### Hamshira
 
@@ -60,6 +62,10 @@ Belgilash **faqat bugungi kun** uchun — o'tgan kunni admin izoh bilan tuzatadi
 Kirish tarbiyachiniki bilan bir xil: telefon raqami va Telegram'dagi kod.
 Botda `/korik` kun o'rtasida "kim qolib ketdi, kimda muammo bor" degan
 javobni beradi.
+
+Bosh sahifada butun bog'cha bo'yicha ko'rsatkichlar: ko'rikdan o'tganlar,
+qolganlar, terisi notoza va harorati yuqori bolalar — guruhlarga bo'lib,
+kunlik/haftalik/oylik/yillik kesimda. To'lov va davomat unga ochiq emas.
 
 ### Ota-ona — Telegram bot orqali
 
@@ -82,7 +88,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**312 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**322 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -174,7 +180,7 @@ backend/
     create_superadmin.py   super-admin — faqat kerak bo'lganda
     run_migrations.py      konteyner ishga tushganda avtomatik migratsiya
   alembic/versions/      migratsiyalar
-  tests/                 312 ta test
+  tests/                 322 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar

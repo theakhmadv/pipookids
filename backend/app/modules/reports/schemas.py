@@ -23,8 +23,37 @@ class TodayGroupSummary(BaseModel):
     group_id: uuid.UUID | None
     group_name: str
     present_count: int
+    absent_count: int
     payment_total: Decimal
     payment_count: int
+
+
+class HealthGroupSummary(BaseModel):
+    group_id: uuid.UUID | None
+    group_name: str
+    # Ikkala ustuni ham to'ldirilgan yozuvlar soni.
+    checked: int
+    skin_issues: int
+    fever: int
+    # Guruhdagi hozirgi faol bolalar soni. Bir kunlik hisobotda "nechtasi
+    # qoldi" shundan chiqadi; uzunroq davrda u maxraj bo'la olmaydi (dam
+    # olish kunlari va bayramlar hisobga olinmaydi), shuning uchun faqat
+    # kontekst uchun beriladi.
+    active_children: int
+
+
+class HealthSummaryOut(BaseModel):
+    period: str
+    date_from: date
+    date_to: date
+    groups: list[HealthGroupSummary]
+    total_checked: int
+    total_skin_issues: int
+    total_fever: int
+    total_active_children: int
+    # Oraliqda necha kun ko'rik o'tkazilgani. "150 ta ko'rik" o'zi hech narsa
+    # aytmaydi — bu bir kunda ham, bir oyda ham bo'lishi mumkin.
+    days_with_checks: int
 
 
 class TodaySummaryOut(BaseModel):
@@ -36,4 +65,5 @@ class TodaySummaryOut(BaseModel):
     date_to: date
     groups: list[TodayGroupSummary]
     total_present: int
+    total_absent: int
     total_payment: Decimal

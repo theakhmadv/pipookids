@@ -919,6 +919,7 @@ export interface TodayGroupSummary {
   group_id: string | null;
   group_name: string;
   present_count: number;
+  absent_count: number;
   payment_total: string;
   payment_count: number;
 }
@@ -932,7 +933,45 @@ export interface TodaySummaryOut {
   date_to: string;
   groups: TodayGroupSummary[];
   total_present: number;
+  total_absent: number;
   total_payment: string;
+}
+
+export interface HealthGroupSummary {
+  group_id: string | null;
+  group_name: string;
+  /** Ikkala ustuni ham to'ldirilgan yozuvlar soni. */
+  checked: number;
+  skin_issues: number;
+  fever: number;
+  active_children: number;
+}
+
+export interface HealthSummaryOut {
+  period: ReportPeriod;
+  date_from: string;
+  date_to: string;
+  groups: HealthGroupSummary[];
+  total_checked: number;
+  total_skin_issues: number;
+  total_fever: number;
+  total_active_children: number;
+  /** Oraliqda necha kun ko'rik o'tkazilgani — "150 ta ko'rik" o'zi hech narsa
+   * aytmaydi, bu bir kunda ham, bir oyda ham bo'lishi mumkin. */
+  days_with_checks: number;
+}
+
+/** Ertalabki ko'rik ko'rsatkichlari. Tarbiyachiga o'z guruhi, hamshira va
+ * adminga butun bog'cha — cheklovni server qo'yadi. */
+export function getHealthSummary(
+  token: string,
+  params?: { period?: ReportPeriod; onDate?: string }
+): Promise<HealthSummaryOut> {
+  const query = new URLSearchParams();
+  if (params?.period) query.set("period", params.period);
+  if (params?.onDate) query.set("on_date", params.onDate);
+  const suffix = query.toString() ? `?${query}` : "";
+  return request<HealthSummaryOut>(`/reports/health-summary${suffix}`, authed(token));
 }
 
 /** Tanlangan davr bo'yicha hisobot. `onDate` — davr ichidagi istalgan kun
