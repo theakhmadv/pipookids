@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
@@ -20,10 +21,12 @@ async def test_nurse_can_mark_today(db, tenant, child, nurse_user):
         marked_by=nurse_user.id,
         marked_by_role="nurse",
         payload=HealthCheckMarkRequest(
-            child_id=child.id, date=TODAY, skin_status="clean", temperature_status="normal"
+            child_id=child.id, date=TODAY, skin_status="clean", temperature=Decimal("36.6")
         ),
     )
     assert record.skin_status == "clean"
+    assert record.temperature == Decimal("36.6")
+    # Holat mijozdan kelmadi — u shu raqamdan hisoblandi.
     assert record.temperature_status == "normal"
 
 
@@ -90,7 +93,7 @@ async def test_marking_temperature_keeps_the_skin_status(db, tenant, child, nurs
         tenant_id=tenant.id,
         marked_by=nurse_user.id,
         marked_by_role="nurse",
-        payload=HealthCheckMarkRequest(child_id=child.id, date=TODAY, temperature_status="high"),
+        payload=HealthCheckMarkRequest(child_id=child.id, date=TODAY, temperature=Decimal("38.2")),
     )
 
     assert record.skin_status == "clean"
@@ -141,7 +144,7 @@ async def test_admin_can_correct_a_past_day_with_a_comment(db, tenant, child, ad
         payload=HealthCheckMarkRequest(
             child_id=child.id,
             date=TODAY - timedelta(days=1),
-            temperature_status="high",
+            temperature=Decimal("38.2"),
             comment="hamshira xato belgilagan",
         ),
     )
@@ -159,6 +162,80 @@ async def test_unknown_child_is_rejected(db, tenant, nurse_user):
             marked_by_role="nurse",
             payload=HealthCheckMarkRequest(child_id=uuid.uuid4(), date=TODAY, skin_status="clean"),
         )
+
+
+# --- Harorat: son va undan hisoblanadigan holat --------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("36.6", "normal"),
+        ("36.9", "normal"),
+        # Chegaraning o'zi ham "yuqori" — 37.0 dan BOSHLAB.
+        ("37.0", "high"),
+        ("39.4", "high"),
+    ],
+)
+async def test_status_is_derived_from_the_number(db, tenant, child, nurse_user, value, expected):
+    record = await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse_user.id,
+        marked_by_role="nurse",
+        payload=HealthCheckMarkRequest(child_id=child.id, date=TODAY, temperature=Decimal(value)),
+    )
+    assert record.temperature_status == expected
+
+
+@pytest.mark.parametrize("value", ["366", "33.9", "42.1", "0"])
+async def test_an_impossible_reading_is_rejected(child, value):
+    """`36.6` o'rniga `366` terish telefonda juda oson.
+
+    Chegarasiz bunday qiymat jimgina "yuqori harorat" bo'lib o'tib ketardi va
+    yozuvda hech qachon o'lchanmagan son qolardi.
+    """
+    with pytest.raises(ValidationError):
+        HealthCheckMarkRequest(child_id=child.id, date=TODAY, temperature=Decimal(value))
+
+
+async def test_the_client_cannot_set_the_status_itself(db, tenant, child, nurse_user):
+    """Holat faqat sondan hisoblanadi.
+
+    Ikkalasi ham qabul qilinsa, ular vaqt o'tib bir-biriga zid bo'lib qolardi:
+    `38.2` yozuvi "normal" deb belgilangan holda saqlanishi mumkin edi.
+    """
+    payload = HealthCheckMarkRequest(
+        child_id=child.id, date=TODAY, temperature=Decimal("38.2"), temperature_status="normal"
+    )
+    # Pydantic notanish maydonni tashlab yuboradi — u sxemada umuman yo'q.
+    assert not hasattr(payload, "temperature_status")
+
+    record = await mark(
+        db, tenant_id=tenant.id, marked_by=nurse_user.id, marked_by_role="nurse", payload=payload
+    )
+    assert record.temperature_status == "high"
+
+
+async def test_correcting_the_number_moves_the_status_with_it(db, tenant, child, nurse_user, admin_user):
+    await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse_user.id,
+        marked_by_role="nurse",
+        payload=HealthCheckMarkRequest(child_id=child.id, date=TODAY, temperature=Decimal("38.2")),
+    )
+    record = await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=admin_user.id,
+        marked_by_role="tenant_admin",
+        payload=HealthCheckMarkRequest(
+            child_id=child.id, date=TODAY, temperature=Decimal("36.6"), comment="termometr xato ko'rsatgan"
+        ),
+    )
+    assert record.temperature == Decimal("36.6")
+    assert record.temperature_status == "normal"
 
 
 # --- Ommaviy belgilash ---------------------------------------------------
@@ -186,12 +263,15 @@ async def test_nurse_can_mark_everyone_at_once(db, tenant, group, child, nurse_u
         marked_by=nurse_user.id,
         marked_by_role="nurse",
         payload=HealthCheckBulkMarkRequest(
-            child_ids=[child.id, second.id], date=TODAY, skin_status="clean", temperature_status="normal"
+            child_ids=[child.id, second.id], date=TODAY, skin_status="clean"
         ),
     )
 
     assert len(records) == 2
-    assert {r.temperature_status for r in records} == {"normal"}
+    assert {r.skin_status for r in records} == {"clean"}
+    # Ommaviy tugma haroratga TEGMAYDI: uni butun ro'yxatga bir xil qilib
+    # qo'yish o'lchanmagan qiymatni yozib qo'yish bo'lardi.
+    assert {r.temperature for r in records} == {None}
 
 
 async def test_bulk_marking_is_all_or_nothing(db, tenant, child, nurse_user, monkeypatch):

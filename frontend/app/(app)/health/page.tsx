@@ -13,6 +13,9 @@ import {
 } from "@/components/TableFilters";
 import {
   ApiError,
+  FEVER_THRESHOLD,
+  MAX_TEMPERATURE,
+  MIN_TEMPERATURE,
   type ChildOut,
   type GroupOut,
   type HealthCheckOut,
@@ -51,10 +54,18 @@ const SKIN_OPTIONS: { value: SkinStatus; label: string; good: boolean }[] = [
   { value: "issue", label: "Notoza", good: false },
 ];
 
-const TEMPERATURE_OPTIONS: { value: TemperatureStatus; label: string; good: boolean }[] = [
-  { value: "normal", label: "Normal", good: true },
-  { value: "high", label: "Yuqori", good: false },
-];
+/** Kiritilgan matndan haroratni o'qiydi.
+ *
+ * Vergul ham qabul qilinadi: telefon klaviaturasi tilga qarab `36,6` beradi va
+ * ilgari bunday qiymat jimgina rad etilardi. `null` — raqam emas yoki termometr
+ * ko'rsatishi mumkin bo'lgan oraliqdan tashqarida (`36.6` o'rniga `366`).
+ */
+function parseTemperature(text: string): number | null {
+  const value = Number(text.trim().replace(",", "."));
+  if (!Number.isFinite(value)) return null;
+  if (value < MIN_TEMPERATURE || value > MAX_TEMPERATURE) return null;
+  return Math.round(value * 10) / 10;
+}
 
 function toISODate(d: Date): string {
   const year = d.getFullYear();
@@ -72,17 +83,46 @@ function formatDayLabel(iso: string): string {
 /** Bir bolaning bir kundagi holati. `null` — hali tekshirilmagan. */
 interface CellState {
   skin: SkinStatus | null;
-  temperature: TemperatureStatus | null;
+  /** Termometr ko'rsatgan son, matn ko'rinishida ("36.6"). */
+  temperature: string | null;
+  temperatureStatus: TemperatureStatus | null;
 }
 
-const EMPTY_CELL: CellState = { skin: null, temperature: null };
+const EMPTY_CELL: CellState = { skin: null, temperature: null, temperatureStatus: null };
+
+/** Serverga yuboriladigan o'zgarish — har safar BITTA ustun.
+ *
+ * Ikkalasini birga yuborish mumkin edi, lekin hamshira ularni alohida
+ * kiritadi va yuborilmagan ustunga tegilmasligi shu yerdan ko'rinib tursin.
+ */
+type MarkPatch = { skin_status: SkinStatus } | { temperature: string };
 
 interface EditTarget {
   childId: string;
   childName: string;
-  field: "skin" | "temperature";
-  value: SkinStatus | TemperatureStatus;
+  patch: MarkPatch;
   label: string;
+}
+
+function describePatch(patch: MarkPatch): string {
+  return "skin_status" in patch
+    ? `Teri: ${patch.skin_status === "clean" ? "Toza" : "Notoza"}`
+    : `Tana harorati: ${patch.temperature}°`;
+}
+
+/** O'zgarishni ekrandagi holatga qo'llaydi — server javobini kutmasdan.
+ *
+ * Harorat holati bu yerda ham hisoblanadi, serverdagi qoida bilan bir xil
+ * chegara bo'yicha: aks holda kiritilgan `38.2` javob kelgunicha "normal"
+ * rangida turardi. */
+function withPatch(state: CellState, patch: MarkPatch): CellState {
+  if ("skin_status" in patch) return { ...state, skin: patch.skin_status };
+  const value = Number(patch.temperature);
+  return {
+    ...state,
+    temperature: patch.temperature,
+    temperatureStatus: value >= FEVER_THRESHOLD ? "high" : "normal",
+  };
 }
 
 export default function HealthPage() {
@@ -141,7 +181,11 @@ export default function HealthPage() {
   const serverState = useMemo(() => {
     const map = new Map<string, CellState>();
     for (const r of records) {
-      map.set(r.child_id, { skin: r.skin_status, temperature: r.temperature_status });
+      map.set(r.child_id, {
+        skin: r.skin_status,
+        temperature: r.temperature,
+        temperatureStatus: r.temperature_status,
+      });
     }
     return map;
   }, [records]);
@@ -176,7 +220,9 @@ export default function HealthPage() {
     if (key === "name") return `${c.first_name} ${c.last_name}`;
     if (key === "group") return groupNameFor(c.group_id);
     const state = stateFor(c.id);
-    return key === "skin" ? state.skin : state.temperature;
+    // Harorat son sifatida saralanadi — matn bo'lsa "9.5" "37.0" dan keyin
+    // kelardi.
+    return key === "skin" ? state.skin : state.temperature === null ? null : Number(state.temperature);
   });
 
   // Kun holati: nechta bola to'liq ko'rikdan o'tdi va nechtasi e'tibor talab
@@ -186,8 +232,10 @@ export default function HealthPage() {
     let attention = 0;
     for (const c of children) {
       const state = stateFor(c.id);
+      // "O'tdi" — terisi ham belgilangan, harorati ham o'lchangan. Yarmi
+      // to'ldirilgani tugallanmagan ish.
       if (state.skin && state.temperature) done += 1;
-      if (state.skin === "issue" || state.temperature === "high") attention += 1;
+      if (state.skin === "issue" || state.temperatureStatus === "high") attention += 1;
     }
     return { done, attention, total: children.length };
   }, [children, stateFor]);
@@ -219,26 +267,19 @@ export default function HealthPage() {
     setDay(toISODate(new Date(y, m - 1, d + delta)));
   }
 
-  async function applyMark(
-    child: ChildOut,
-    field: "skin" | "temperature",
-    value: SkinStatus | TemperatureStatus,
-    comment?: string
-  ) {
+  async function applyMark(child: ChildOut, patch: MarkPatch, comment?: string) {
     if (!token) return;
     const previous = stateFor(child.id);
     // Yuborilmagan ustunga tegilmaydi — teri belgilash haroratni o'chirmasligi
-    // kerak, shuning uchun so'rovda faqat bosilgan ustun ketadi.
-    setLocalState(child.id, { ...previous, [field]: value });
+    // kerak, shuning uchun so'rovda faqat o'zgargan ustun ketadi.
+    setLocalState(child.id, withPatch(previous, patch));
 
     setError(null);
     try {
       await markHealthCheck(token, {
         child_id: child.id,
         date: day,
-        ...(field === "skin"
-          ? { skin_status: value as SkinStatus }
-          : { temperature_status: value as TemperatureStatus }),
+        ...patch,
         ...(comment ? { comment } : {}),
       });
       flashSaved(child.id);
@@ -251,32 +292,30 @@ export default function HealthPage() {
     }
   }
 
-  function handleCellClick(
-    child: ChildOut,
-    field: "skin" | "temperature",
-    value: SkinStatus | TemperatureStatus,
-    label: string
-  ) {
+  /** Belgilash yo'li: hamshira darhol yozadi, admin esa avval izoh yozadi. */
+  function submitMark(child: ChildOut, patch: MarkPatch) {
     if (isAdmin) {
       setEditTarget({
         childId: child.id,
         childName: `${child.first_name} ${child.last_name}`,
-        field,
-        value,
-        label,
+        patch,
+        label: describePatch(patch),
       });
       setEditComment("");
       setEditError(null);
       return;
     }
-    if (canMark) applyMark(child, field, value).catch(() => undefined);
+    if (canMark) applyMark(child, patch).catch(() => undefined);
   }
 
-  // "Hammasi joyida" — butun ro'yxat bir bosishda.
+  // "Hamma terisi toza" — ro'yxatning yarmi bir bosishda.
   //
-  // Odatiy hol: deyarli hamma sog'lom. 150 tani bittalab bosish o'rniga bitta
-  // bosish va muammosini qaytarib belgilash.
-  async function markAllHealthy() {
+  // Odatiy hol: deyarli hammaning terisi toza. 150 tani bittalab bosish
+  // o'rniga bitta bosish va istisnolarini qaytarib belgilash.
+  //
+  // Harorat bu yerda ATAYLAB yo'q: u o'lchangan son va uni butun ro'yxatga bir
+  // xil qilib qo'yish o'lchanmagan qiymatni yozib qo'yish bo'lardi.
+  async function markAllSkinClean() {
     if (!token || bulkSaving) return;
     const ids = filtered.map((c) => c.id);
     if (ids.length === 0) return;
@@ -285,18 +324,15 @@ export default function HealthPage() {
     setBulkSaving(true);
     setLocalMarks((prev) => {
       const next = { ...prev };
-      for (const id of ids) next[id] = { skin: "clean", temperature: "normal" };
+      for (const id of ids) {
+        next[id] = { ...(prev[id] ?? serverState.get(id) ?? EMPTY_CELL), skin: "clean" };
+      }
       return next;
     });
 
     try {
-      await markHealthCheckBulk(token, {
-        child_ids: ids,
-        date: day,
-        skin_status: "clean",
-        temperature_status: "normal",
-      });
-      setNotice(`${ids.length} ta bola "hammasi joyida" deb belgilandi`);
+      await markHealthCheckBulk(token, { child_ids: ids, date: day, skin_status: "clean" });
+      setNotice(`${ids.length} ta bolaning terisi "toza" deb belgilandi`);
       setTimeout(() => setNotice(null), 3000);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ko'rikni belgilashda xatolik");
@@ -320,7 +356,7 @@ export default function HealthPage() {
     setSaving(true);
     setEditError(null);
     try {
-      await applyMark(child, editTarget.field, editTarget.value, editComment.trim());
+      await applyMark(child, editTarget.patch, editComment.trim());
       setEditTarget(null);
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : "Saqlashda xatolik");
@@ -350,7 +386,7 @@ export default function HealthPage() {
     : isAdmin
     ? "Admin sifatida ko'rikni to'g'ridan-to'g'ri belgilay olmaysiz — tugmani bosing, izoh yozib tasdiqlang."
     : day === todayIso
-      ? "Har bir bolaning terisi va tana haroratini belgilang. Deyarli hammasi sog'lom bo'lsa — \"Hammasi joyida\" tugmasini bosing va istisnolarni qaytarib belgilang."
+      ? "Terini tugma bilan, haroratni termometr ko'rsatgan son bilan kiriting (masalan 36.6). Deyarli hammaning terisi toza bo'lsa — \"Hamma terisi toza\" tugmasini bosing va istisnolarni qaytarib belgilang."
       : "Faqat bugungi kunni belgilashingiz mumkin. O'tgan kunlarni o'zgartirish uchun adminga murojaat qiling.";
 
   return (
@@ -436,11 +472,11 @@ export default function HealthPage() {
       {canMark && filtered.length > 0 && (
         <button
           type="button"
-          onClick={markAllHealthy}
+          onClick={markAllSkinClean}
           disabled={bulkSaving}
           className="mb-4 w-full rounded-xl border border-[var(--color-brand-border)] bg-[var(--color-brand)] px-4 py-3 font-medium text-white hover:brightness-110 disabled:opacity-50 sm:w-auto"
         >
-          {bulkSaving ? "Belgilanmoqda..." : `Hammasi joyida (${filtered.length} ta)`}
+          {bulkSaving ? "Belgilanmoqda..." : `Hamma terisi toza (${filtered.length} ta)`}
         </button>
       )}
 
@@ -475,14 +511,13 @@ export default function HealthPage() {
                     options={SKIN_OPTIONS}
                     current={state.skin}
                     disabled={!isAdmin && !canMark}
-                    onPick={(value, label) => handleCellClick(c, "skin", value, label)}
+                    onPick={(value) => submitMark(c, { skin_status: value })}
                   />
-                  <StatusPicker
+                  <TemperatureInput
                     title="Tana harorati"
-                    options={TEMPERATURE_OPTIONS}
-                    current={state.temperature}
+                    state={state}
                     disabled={!isAdmin && !canMark}
-                    onPick={(value, label) => handleCellClick(c, "temperature", value, label)}
+                    onCommit={(value) => submitMark(c, { temperature: value })}
                   />
                 </div>
               </li>
@@ -523,15 +558,14 @@ export default function HealthPage() {
                         options={SKIN_OPTIONS}
                         current={state.skin}
                         disabled={!isAdmin && !canMark}
-                        onPick={(value, label) => handleCellClick(c, "skin", value, label)}
+                        onPick={(value) => submitMark(c, { skin_status: value })}
                       />
                     </td>
                     <td className="px-4 py-3">
-                      <StatusPicker
-                        options={TEMPERATURE_OPTIONS}
-                        current={state.temperature}
+                      <TemperatureInput
+                        state={state}
                         disabled={!isAdmin && !canMark}
-                        onPick={(value, label) => handleCellClick(c, "temperature", value, label)}
+                        onCommit={(value) => submitMark(c, { temperature: value })}
                       />
                     </td>
                   </tr>
@@ -553,8 +587,7 @@ export default function HealthPage() {
         <h3 className="text-base font-medium text-black dark:text-white">Ko&apos;rikni o&apos;zgartirish</h3>
         {editTarget && (
           <p className="mt-1 text-sm text-[var(--color-muted)]">
-            {editTarget.childName} &middot; {formatDayLabel(day)} &middot;{" "}
-            {editTarget.field === "skin" ? "Teri" : "Tana harorati"}: {editTarget.label}
+            {editTarget.childName} &middot; {formatDayLabel(day)} &middot; {editTarget.label}
           </p>
         )}
 
@@ -608,7 +641,7 @@ function StatCard({ label, value, danger }: { label: string; value: string; dang
   );
 }
 
-/** Ikki tanlovli katak: "Toza/Notoza", "Normal/Yuqori".
+/** Ikki tanlovli katak: "Toza / Notoza".
  *
  * Ataylab ikkita alohida tugma, bitta almashtirgich emas: almashtirgichda
  * "hali tekshirilmagan" va "tekshirildi, hammasi joyida" bir xil ko'rinardi va
@@ -625,7 +658,7 @@ function StatusPicker<T extends string>({
   options: { value: T; label: string; good: boolean }[];
   current: T | null;
   disabled?: boolean;
-  onPick: (value: T, label: string) => void;
+  onPick: (value: T) => void;
 }) {
   return (
     <div className="flex items-center gap-2">
@@ -641,7 +674,7 @@ function StatusPicker<T extends string>({
               key={option.value}
               type="button"
               disabled={disabled}
-              onClick={() => onPick(option.value, option.label)}
+              onClick={() => onPick(option.value)}
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:cursor-default disabled:opacity-60 ${
                 selected
                   ? selectedClass
@@ -652,6 +685,83 @@ function StatusPicker<T extends string>({
             </button>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/** Termometr ko'rsatgan sonni kiritish katagi.
+ *
+ * Yozilayotgan matn shu yerda turadi, yuqorida emas: har bosilgan harf butun
+ * ro'yxatni qayta chizib yuborardi va 150 qatorli jadvalda terish sezilarli
+ * darajada kechikardi.
+ *
+ * Saqlash `blur` va `Enter` da bo'ladi — har harfda emas. "36" ni yozib
+ * o'tishda u vaqtincha yaroqli son bo'lib ko'rinadi va darhol yuborilsa,
+ * hamshira `36.6` ni yozib bo'lgunicha bazaga `36` tushib ketardi.
+ */
+function TemperatureInput({
+  title,
+  state,
+  disabled,
+  onCommit,
+}: {
+  title?: string;
+  state: CellState;
+  disabled?: boolean;
+  onCommit: (value: string) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const saved = state.temperature ?? "";
+  // Tahrirlanayotgan bo'lsa o'sha matn, aks holda serverdagi qiymat. Shu
+  // tartib muhim: fondagi yangilanish terilayotgan raqamni bosib ketmasin.
+  const shown = text ?? saved;
+  const invalid = shown.trim() !== "" && parseTemperature(shown) === null;
+
+  function commit() {
+    const value = parseTemperature(shown);
+    setText(null);
+    // O'zgarmagan qiymat qayta yuborilmaydi — shunchaki katakni bosib
+    // chiqish 150 ta keraksiz so'rov yasardi.
+    if (value !== null && value.toFixed(1) !== saved) onCommit(value.toFixed(1));
+  }
+
+  const tone = !state.temperature
+    ? "border-[var(--color-panel-border)] dark:border-zinc-700"
+    : state.temperatureStatus === "high"
+      ? "border-[var(--color-danger)] bg-[var(--color-danger)]/10 text-[var(--color-danger)]"
+      : "border-[var(--color-success)] bg-[var(--color-success)]/10 text-[var(--color-success)]";
+
+  return (
+    <div className="flex items-center gap-2">
+      {title && <span className="w-28 shrink-0 text-xs text-[var(--color-muted)]">{title}</span>}
+      <div className="flex items-center gap-1.5">
+        <input
+          // `text` + `inputMode`, `number` emas: `number` da telefonda g'ildirak
+          // bilan tasodifan qiymat o'zgaradi va vergulli kiritish brauzerga
+          // qarab jimgina bo'sh satrga aylanadi.
+          type="text"
+          inputMode="decimal"
+          disabled={disabled}
+          value={shown}
+          placeholder="36.6"
+          aria-label="Tana harorati"
+          aria-invalid={invalid}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") setText(null);
+          }}
+          className={`w-20 rounded-lg border px-2.5 py-1 text-center text-sm font-medium outline-none transition-colors focus:border-[var(--color-brand)] disabled:cursor-default disabled:opacity-60 dark:bg-zinc-900 ${
+            invalid ? "border-[var(--color-danger)] text-[var(--color-danger)]" : tone
+          }`}
+        />
+        {invalid && (
+          <span className="text-xs text-[var(--color-danger)]">
+            {MIN_TEMPERATURE}–{MAX_TEMPERATURE}
+          </span>
+        )}
       </div>
     </div>
   );

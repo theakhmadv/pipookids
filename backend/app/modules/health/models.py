@@ -1,7 +1,8 @@
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import Date, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Date, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -29,7 +30,12 @@ class HealthCheck(Base):
     date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     # "clean" | "issue"
     skin_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    # "normal" | "high"
+    # Termometr ko'rsatgan son, masalan 36.6. Bir kasrli: termometrlar
+    # shundan aniqroq ko'rsatmaydi va 37.25 kabi qiymat soxta aniqlik berardi.
+    temperature: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
+    # "normal" | "high" — `temperature` dan hisoblanadi, mijozdan qabul
+    # qilinmaydi. Alohida ustunda turadi, chunki chegara keyin o'zgarsa ham
+    # yozuv o'sha kungi qarorni saqlab qolishi kerak.
     temperature_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     marked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)

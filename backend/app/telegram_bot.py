@@ -142,7 +142,6 @@ ATTENDANCE_STATUS_LABELS = {
 }
 
 SKIN_STATUS_LABELS = {"clean": "teri toza", "issue": "teri notoza ⚠️"}
-TEMPERATURE_STATUS_LABELS = {"normal": "harorat normal", "high": "harorat yuqori 🌡️"}
 
 # Ko'rik xabarida ismlar to'liq sanab o'tiladigan chegara. 150 bolali bog'chada
 # "hali ko'rikdan o'tmaganlar" ro'yxati butunlay yozilsa, xabar Telegram
@@ -685,7 +684,9 @@ def _health_problem_labels(record) -> list[str]:
     if record.skin_status == "issue":
         labels.append(SKIN_STATUS_LABELS["issue"])
     if record.temperature_status == "high":
-        labels.append(TEMPERATURE_STATUS_LABELS["high"])
+        # Aynan qaysi son o'lchangani muhim: 37.1 bilan 39.4 orasidagi farq
+        # "yuqori" so'zida yo'qolib ketardi, hamshiraga esa u qaror uchun kerak.
+        labels.append(f"harorat {record.temperature} 🌡️" if record.temperature else "harorat yuqori 🌡️")
     return labels
 
 
@@ -721,7 +722,7 @@ async def handle_health_command(message: Message) -> None:
     # "Ko'rikdan o'tgan" — ikkala ustun ham to'ldirilgan. Yarim to'ldirilgani
     # tugallanmagan ish: bola kelgan, terisi ko'rilgan, harorati esa yo'q.
     done_ids = {
-        c.id for c in children if (r := by_child.get(c.id)) and r.skin_status and r.temperature_status
+        c.id for c in children if (r := by_child.get(c.id)) and r.skin_status and r.temperature
     }
     pending = [c for c in children if c.id not in done_ids]
     problems = [(c, labels) for c in children if (r := by_child.get(c.id)) and (labels := _health_problem_labels(r))]
