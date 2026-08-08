@@ -1,0 +1,62 @@
+/** Telegram Mini App oynasini sozlash.
+ *
+ * Bot ichida ilova standart holatda ekranning yarmida ochiladi. Bog'cha uchun
+ * bu kam: hamshira 150 bolali ro'yxatni to'ldiradi, tarbiyachi davomat
+ * jadvalini ko'radi — ikkalasiga ham butun ekran kerak.
+ */
+
+export interface TelegramWebApp {
+  initData: string;
+  ready: () => void;
+  /** Ekranning to'liq balandligiga yoyadi (Telegram sarlavhasi tepada qoladi). */
+  expand: () => void;
+  /** Bot API 8.0. Eski mijozlarda yo'q — shuning uchun ixtiyoriy. */
+  requestFullscreen?: () => void;
+  isFullscreen?: boolean;
+  /** Bot API 7.7. Ro'yxatni pastga surganda ilova yopilib ketmasligi uchun. */
+  disableVerticalSwipes?: () => void;
+  onEvent?: (event: string, handler: () => void) => void;
+}
+
+declare global {
+  interface Window {
+    Telegram?: { WebApp?: TelegramWebApp };
+  }
+}
+
+/** To'liq ekran holatida `<html>` ga qo'yiladigan klass — CSS shu bo'yicha
+ * tepadan joy qoldiradi (globals.css ga qarang). */
+const FULLSCREEN_CLASS = "tg-fullscreen";
+
+/** Eski Telegram mijozida metod umuman yo'q, yangisida esa u xato berishi
+ * mumkin (masalan, desktopda). Ikkalasi ham ilovani to'xtatmasligi kerak:
+ * yoyilgan holat baribir ishlaydi va bu yetarli. */
+function tryCall(fn: (() => void) | undefined) {
+  try {
+    fn?.();
+  } catch {
+    // Metod qo'llab-quvvatlanmadi — yoyilgan holat bilan davom etamiz.
+  }
+}
+
+export function setupTelegramViewport(webApp: TelegramWebApp): void {
+  webApp.ready();
+
+  // `expand` birinchi va shartsiz: to'liq ekran ishlamasa ham ilova hech
+  // bo'lmaganda butun balandlikni egallashi kerak.
+  tryCall(() => webApp.expand());
+
+  // Vertikal surish bilan yopilishni o'chirish. Bunisiz uzun ro'yxatni
+  // pastga surganda ilova tasodifan yopilib ketardi — hamshira uchun bu har
+  // ertalab takrorlanadigan holat.
+  tryCall(webApp.disableVerticalSwipes);
+
+  // Klass faqat Telegram to'liq ekranga o'tganini TASDIQLAGANDA qo'yiladi.
+  // Optimistik qo'yilsa, to'liq ekran ishlamagan mijozda tepada sababsiz
+  // bo'sh joy qolardi.
+  webApp.onEvent?.("fullscreenChanged", () => {
+    document.documentElement.classList.toggle(FULLSCREEN_CLASS, !!webApp.isFullscreen);
+  });
+
+  tryCall(webApp.requestFullscreen);
+}

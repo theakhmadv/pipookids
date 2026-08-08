@@ -74,6 +74,28 @@ body {
   }
 }
 
+/* Telegram to'liq ekran rejimida tepadan joy qoldiriladi.
+ *
+ * To'liq ekranda ilova butun ekranni egallaydi — telefon "chelkasi" va
+ * Telegram'ning o'z suzuvchi tugmalari (yopish, menyu) ham ilovaning ustida
+ * qoladi. Joy qoldirilmasa sahifa sarlavhasi ular ostiga tushib ketardi va
+ * mobil ko'rinishdagi menyu tugmasi Telegram'ning yopish tugmasi bilan bir
+ * joyda bo'lardi.
+ *
+ * Ikkala o'zgaruvchini ham Telegram o'zi qo'yadi va ular boshqa narsani
+ * o'lchaydi: `safe-area` — qurilmaning o'zi (chelka, status qatori),
+ * `content-safe-area` — Telegram interfeysi egallagan joy. Ikkalasi
+ * qo'shiladi, chunki ular ustma-ust tushmaydi.
+ *
+ * Klassni `setupTelegramViewport` faqat Telegram to'liq ekranga o'tganini
+ * tasdiqlaganda qo'yadi (lib/telegram.ts) — aks holda oddiy brauzerda va
+ * eski Telegram mijozlarida tepada sababsiz bo'sh joy qolardi. */
+:root.tg-fullscreen body {
+  padding-top: calc(
+    var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)
+  );
+}
+
 /* Sensorli ekranda maydonlar 16px — aks holda iOS sahifani o'zi kattalashtiradi.
  *
  * Safari shrifti 16px dan KICHIK maydonga bosilganda sahifaga zoom qiladi va
