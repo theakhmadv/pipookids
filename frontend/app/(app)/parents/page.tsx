@@ -378,7 +378,7 @@ export default function ParentsPage() {
           onChange={setFilters}
           groupNames={groups.map((g) => g.name)}
           resultCount={filtered.length}
-          searchPlaceholder="Ism, familya yoki PINFIL bo'yicha qidirish"
+          searchPlaceholder="Ism, familya yoki PINFIL"
         />
 
         <div className="mt-2 overflow-x-auto">

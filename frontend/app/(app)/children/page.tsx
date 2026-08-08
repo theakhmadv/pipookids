@@ -348,7 +348,7 @@ export default function ChildrenPage() {
           onChange={setFilters}
           groupNames={groups.map((g) => g.name)}
           resultCount={filtered.length}
-          searchPlaceholder="Ism, familya yoki PINFIL bo'yicha qidirish"
+          searchPlaceholder="Ism, familya yoki PINFIL"
         />
 
         {/* `min-w` faqat md dan boshlab. Telefonda u jadvalni ekrandan
