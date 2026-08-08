@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AuthProvider, useAuth } from "@/components/AuthProvider";
+import { PullToRefresh } from "@/components/PullToRefresh";
 
 function AppShellGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -21,6 +22,9 @@ function AppShellGate({ children }: { children: React.ReactNode }) {
 export default function AppGroupLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
+      {/* Barcha ichki sahifalarda ishlaydi — yangilash bitta bo'limga emas,
+          ilovaning o'ziga tegishli ishora. */}
+      <PullToRefresh />
       <AppShellGate>{children}</AppShellGate>
     </AuthProvider>
   );
