@@ -169,6 +169,13 @@ kodlari bekor bo'ladi.
 
 ## Telegram bot javob bermayapti
 
+> **Avval: bu xabar deploy'dan keyin keldimi?** Ilgari har deploy soxta
+> ogohlantirish berishi mumkin edi — konteynerlar qayta ko'tarilayotgan
+> paytda monitoring ularni "o'lgan" deb hisoblardi. Endi u xabar
+> yuborishdan oldin 30 soniya kutib qayta tekshiradi, ya'ni deploy jim
+> o'tishi kerak. Shunga qaramay qizil xabar kelsa — bu haqiqiy, quyidagini
+> qiling.
+
 **1. Bot konteyneri:**
 
 ```bash

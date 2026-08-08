@@ -23,13 +23,17 @@ send_alert() {
 
 prev_state=$(cat "$STATE_FILE" 2>/dev/null || echo "unknown")
 
-health_ok=false
-if curl -sf --max-time 10 "$HEALTH_URL" > /dev/null 2>&1; then
-  health_ok=true
-fi
-
 cd "$PROJECT_DIR"
-down_containers=$(docker compose -f docker-compose.prod.yml ps --format json 2>/dev/null | python3 -c "
+
+# Uchala signalni bir yo'la o'qiydi va `current_state` ni qo'yadi.
+# Funksiyaga o'ralganining sababi quyida — uni ikki marta chaqirish kerak.
+run_checks() {
+  health_ok=false
+  if curl -sf --max-time 10 "$HEALTH_URL" > /dev/null 2>&1; then
+    health_ok=true
+  fi
+
+  down_containers=$(docker compose -f docker-compose.prod.yml ps --format json 2>/dev/null | python3 -c "
 import sys, json
 down = []
 for line in sys.stdin:
@@ -42,22 +46,45 @@ for line in sys.stdin:
 print(','.join(down))
 ")
 
-# Bot webhook rejimida ishlaganda yangi jimgina buzilish yo'li paydo bo'ladi:
-# konteyner tirik, lekin Telegram yangilanishlarni yetkaza olmayapti (nginx
-# sozlamasi, sertifikat yoki mos kelmagan sir). Buni konteyner holati
-# ko'rsatmaydi — shuning uchun botning o'z sog'liq manzili tekshiriladi.
-# Polling rejimida bu manzil yo'q va tekshiruv o'tkazib yuboriladi.
-bot_ok=true
-if grep -q '^TELEGRAM_WEBHOOK_SECRET=.' "${PROJECT_DIR}/backend/.env" 2>/dev/null; then
-  if ! curl -sf --max-time 5 http://127.0.0.1:8081/healthz > /dev/null 2>&1; then
-    bot_ok=false
+  # Bot webhook rejimida ishlaganda yangi jimgina buzilish yo'li paydo bo'ladi:
+  # konteyner tirik, lekin Telegram yangilanishlarni yetkaza olmayapti (nginx
+  # sozlamasi, sertifikat yoki mos kelmagan sir). Buni konteyner holati
+  # ko'rsatmaydi — shuning uchun botning o'z sog'liq manzili tekshiriladi.
+  # Polling rejimida bu manzil yo'q va tekshiruv o'tkazib yuboriladi.
+  bot_ok=true
+  if grep -q '^TELEGRAM_WEBHOOK_SECRET=.' "${PROJECT_DIR}/backend/.env" 2>/dev/null; then
+    if ! curl -sf --max-time 5 http://127.0.0.1:8081/healthz > /dev/null 2>&1; then
+      bot_ok=false
+    fi
   fi
-fi
 
-if [ "$health_ok" = true ] && [ "$bot_ok" = true ] && [ -z "$down_containers" ]; then
-  current_state="ok"
-else
-  current_state="down"
+  if [ "$health_ok" = true ] && [ "$bot_ok" = true ] && [ -z "$down_containers" ]; then
+    current_state="ok"
+  else
+    current_state="down"
+  fi
+}
+
+# Yomon xabar bir marta ko'rgandan keyin YUBORILMAYDI — avval qayta tekshiriladi.
+#
+# Deploy paytida konteynerlar qayta ko'tariladi va bir necha soniya javob
+# bermay turadi. Bu skript har 2 daqiqada yurgani uchun ertami-kechmi o'sha
+# oynaga tushadi va "🔴 server muammosi" yuboradi, orqasidan esa "✅ tiklandi".
+# Kod umuman o'zgarmagan bo'lsa ham, har deployda shu takrorlanardi.
+#
+# Zarari xabarning o'zida emas: bir necha marta yolg'on qichqirilgach, qizil
+# xabarga qaralmay qo'yiladi — va haqiqiy uzilish o'sha e'tiborsizlik ichida
+# ko'rinmay ketadi.
+#
+# Kutish ataylab qayta ishga tushish vaqtidan uzunroq. Haqiqiy uzilish bundan
+# qisqa bo'lmaydi, ya'ni xabar berish kechikadi (bir marta, yarim daqiqaga),
+# lekin yo'qolmaydi.
+RECHECK_DELAY=30
+
+run_checks
+if [ "$current_state" = "down" ]; then
+  sleep "$RECHECK_DELAY"
+  run_checks
 fi
 
 if [ "$current_state" != "$prev_state" ]; then
