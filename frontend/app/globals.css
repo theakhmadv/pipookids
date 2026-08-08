@@ -90,12 +90,20 @@ body {
  * eski Telegram mijozlarida tepada sababsiz bo'sh joy qolardi. */
 :root {
   --app-safe-top: 0px;
+  --app-safe-top-device: 0px;
 }
 
 :root.tg-fullscreen {
   --app-safe-top: calc(
     var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)
   );
+  /* Faqat qurilmaning o'zi egallagan joy — chelka va status qatori.
+   *
+   * Butun kenglikni egallaydigan sarlavhaga ikkala chekka ham kerak, chunki u
+   * Telegram tugmalari turgan o'ng chekkagacha cho'ziladi. Chapdan ochiladigan
+   * 280px lik menyu esa u yergacha yetib bormaydi — unga Telegram interfeysi
+   * uchun joy qoldirish ortiqcha va menyuni juda pastga surib yuborardi. */
+  --app-safe-top-device: var(--tg-safe-area-inset-top, 0px);
 }
 
 /* Joyni `body` emas, aynan tepada turadigan elementlar qoldiradi.
@@ -110,6 +118,10 @@ body {
  * brauzerda (o'zgaruvchi 0px) hech narsa o'zgarmaydi. */
 .pt-safe {
   padding-top: var(--app-safe-top);
+}
+
+.pt-safe-device {
+  padding-top: var(--app-safe-top-device);
 }
 
 /* Sensorli ekranda maydonlar 16px — aks holda iOS sahifani o'zi kattalashtiradi.

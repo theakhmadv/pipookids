@@ -28,6 +28,19 @@ declare global {
  * tepadan joy qoldiradi (globals.css ga qarang). */
 const FULLSCREEN_CLASS = "tg-fullscreen";
 
+/** Ilova Telegram ichida ochilganini bildiradi.
+ *
+ * Kerak, chunki Telegram ichida brauzerning o'z "pastga tortib yangilash"
+ * imkoniyati yo'q — uni o'zimiz beramiz (components/PullToRefresh.tsx).
+ * Oddiy brauzerda esa u ortiqcha: u yerda bu ish allaqachon ishlaydi va
+ * ikkitasi ustma-ust tushardi. */
+const IN_TELEGRAM_CLASS = "tg-app";
+
+/** Ilova hozir Telegram ichida ishlayaptimi. */
+export function isInsideTelegram(): boolean {
+  return document.documentElement.classList.contains(IN_TELEGRAM_CLASS);
+}
+
 /** Eski Telegram mijozida metod umuman yo'q, yangisida esa u xato berishi
  * mumkin (masalan, desktopda). Ikkalasi ham ilovani to'xtatmasligi kerak:
  * yoyilgan holat baribir ishlaydi va bu yetarli. */
@@ -41,6 +54,7 @@ function tryCall(fn: (() => void) | undefined) {
 
 export function setupTelegramViewport(webApp: TelegramWebApp): void {
   webApp.ready();
+  document.documentElement.classList.add(IN_TELEGRAM_CLASS);
 
   // `expand` birinchi va shartsiz: to'liq ekran ishlamasa ham ilova hech
   // bo'lmaganda butun balandlikni egallashi kerak.

@@ -155,11 +155,14 @@ export function Sidebar({ active, role }: { active?: string; role?: string }) {
             onClick={() => setMobileOpen(false)}
           />
           <div
-            className={`absolute inset-y-0 left-0 flex w-[280px] flex-col bg-[var(--color-panel)] pt-safe shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
+            className={`absolute inset-y-0 left-0 flex w-[280px] flex-col bg-[var(--color-panel)] pt-safe-device shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
               mobileVisible ? "translate-x-0" : "-translate-x-full"
             }`}
           >
-            <div className="flex shrink-0 justify-end p-4">
+            {/* Yopish tugmasi ostidan logotip keladi va ikkalasi ham o'z
+                ichki chekkasiga ega — birgalikda ular menyuni keraksiz
+                pastga surardi. Bu yerdagi chekka shuning uchun eng kichigi. */}
+            <div className="flex shrink-0 justify-end px-4 pt-2">
               <button
                 onClick={() => setMobileOpen(false)}
                 aria-label="Yopish"

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setupTelegramViewport, type TelegramWebApp } from "@/lib/telegram";
+import { isInsideTelegram, setupTelegramViewport, type TelegramWebApp } from "@/lib/telegram";
 
 function makeWebApp(extra: Partial<TelegramWebApp> = {}): TelegramWebApp {
   return {
@@ -19,7 +19,24 @@ function makeWebApp(extra: Partial<TelegramWebApp> = {}): TelegramWebApp {
 }
 
 afterEach(() => {
-  document.documentElement.classList.remove("tg-fullscreen");
+  document.documentElement.classList.remove("tg-fullscreen", "tg-app");
+});
+
+describe("isInsideTelegram", () => {
+  it("sozlashdan oldin yolg'on, keyin rost", () => {
+    // Pastga tortib yangilash shu belgiga qarab yoqiladi — oddiy brauzerda
+    // u yoqilmasligi kerak, chunki u yerda bu ish allaqachon bor.
+    expect(isInsideTelegram()).toBe(false);
+    setupTelegramViewport(makeWebApp());
+    expect(isInsideTelegram()).toBe(true);
+  });
+
+  it("to'liq ekran ishlamasa ham qo'yiladi", () => {
+    // Eski mijozda to'liq ekran yo'q, lekin ilova baribir Telegram ichida.
+    setupTelegramViewport(makeWebApp());
+    expect(document.documentElement.classList.contains("tg-fullscreen")).toBe(false);
+    expect(isInsideTelegram()).toBe(true);
+  });
 });
 
 describe("setupTelegramViewport", () => {
