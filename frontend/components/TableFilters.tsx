@@ -27,7 +27,7 @@ export const EMPTY_FILTERS: TableFilterState = {
   birthTo: "",
 };
 
-export function activeFilterCount(filters: TableFilterState): number {
+function activeFilterCount(filters: TableFilterState): number {
   return Object.values(filters).filter((value) => value.trim() !== "").length;
 }
 

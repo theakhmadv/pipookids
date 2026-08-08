@@ -29,7 +29,7 @@ const pickerClass =
 /** Bugungi sana `YYYY-MM-DD` ko'rinishida, mahalliy vaqt bo'yicha.
  * `toISOString()` UTC'ga o'tkazadi — O'zbekistonda kechqurun bu ertangi sanani
  * beradi, shuning uchun ishlatilmaydi. */
-export function todayValue(): string {
+function todayValue(): string {
   const now = new Date();
   const month = `${now.getMonth() + 1}`.padStart(2, "0");
   const day = `${now.getDate()}`.padStart(2, "0");
