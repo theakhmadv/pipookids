@@ -77,7 +77,7 @@ models.py       SQLAlchemy jadvallar
 | `health` | Ertalabki tibbiy ko'rik — teri holati va tana haroratining soni |
 | `invoices` | Hisoblar, to'lovlar, Payme integratsiyasi, Telegram xabarnomalari |
 | `messages` | Guruh / shaxsiy / umumiy e'lonlar |
-| `reports` | Dashboard va oylik hisobotlar |
+| `reports` | Dashboard va davr bo'yicha hisobotlar (kunlik/haftalik/oylik/yillik) |
 | `tenants` | Bog'chalar — faqat super-admin |
 | `audit` | O'zgarishlar tarixi |
 
@@ -435,6 +435,7 @@ docker compose exec -T backend python -m pytest tests/ -q
 | `test_bootstrap_tenant_admin.py` | O'rnatish yaratadigan hisob — rol, bog'cha, takroriy ishga tushirish |
 | `test_rate_limit.py`, `test_password_reset.py` | Kirish himoyasi |
 | `test_health.py` | Ertalabki ko'rik — hamshira faqat bugunni belgilashi, ustunlarning bir-birini o'chirmasligi |
+| `test_dashboard_scoping.py` | Dashboard ko'rsatkichlari kimga qanchasini ko'rsatishi — tarbiyachi o'z guruhi bilan cheklanishi |
 | `test_children.py`, `test_users.py`, `test_attendance.py`, `test_messages.py`, `test_tenants.py`, `test_invoices.py`, `test_invoice_reminders.py` | Modul mantiqi |
 
 CI har `push` da GitHub Actions'da ishlaydi.
@@ -479,6 +480,8 @@ GET  POST /health-checks              ertalabki ko'rik
 POST /health-checks/bulk              butun ro'yxatni bir yo'la
 
 GET  POST /messages
+GET  /reports/summary                 davomat + tushum (tarbiyachi: o'z guruhi)
+GET  /reports/health-summary          ertalabki ko'rik ko'rsatkichlari
 GET  /reports/today  /reports/attendance  /reports/platform
 GET  /audit-logs
 

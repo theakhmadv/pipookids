@@ -7,13 +7,18 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.reports.repository import (
+    active_children_by_group,
+    attendance_absent_by_group,
     attendance_breakdown_by_group,
     attendance_present_by_group,
+    health_stats_by_group,
     payments_by_group,
 )
 from app.modules.reports.schemas import (
     AttendanceGroupBreakdown,
     AttendanceReportOut,
+    HealthGroupSummary,
+    HealthSummaryOut,
     TodayGroupSummary,
     TodaySummaryOut,
 )
@@ -108,42 +113,74 @@ def resolve_period(period: str, anchor: date) -> tuple[date, date]:
 
 
 async def get_period_summary(
-    db: AsyncSession, *, tenant_id: uuid.UUID, period: str = "day", anchor: date | None = None
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    period: str = "day",
+    anchor: date | None = None,
+    group_id: uuid.UUID | None = None,
 ) -> TodaySummaryOut:
+    """Davomat va tushum — davr bo'yicha, guruhlarga bo'lib.
+
+    `group_id` berilsa faqat o'sha guruh qoladi: tarbiyachi shu yo'l bilan
+    o'z guruhining ko'rsatkichlarini ko'radi va boshqasi unga ko'rinmaydi.
+    """
     today = datetime.now(TASHKENT_TZ).date()
     date_from, date_to = resolve_period(period, anchor or today)
     ms_from, ms_to = _range_to_ms(date_from, date_to)
 
     attendance_rows = await attendance_present_by_group(
-        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, present_statuses=PRESENT_STATUSES
+        db,
+        tenant_id=tenant_id,
+        date_from=date_from,
+        date_to=date_to,
+        present_statuses=PRESENT_STATUSES,
+        group_id=group_id,
     )
-    payment_rows = await payments_by_group(db, tenant_id=tenant_id, ms_from=ms_from, ms_to=ms_to)
+    absent_rows = await attendance_absent_by_group(
+        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
+    )
+    payment_rows = await payments_by_group(
+        db, tenant_id=tenant_id, ms_from=ms_from, ms_to=ms_to, group_id=group_id
+    )
 
     groups: dict[uuid.UUID | None, dict] = {}
 
     def _bucket(group_id: uuid.UUID | None, group_name: str | None) -> dict:
         return groups.setdefault(
             group_id,
-            {"group_name": group_name or "Guruhsiz", "present_count": 0, "payment_total": Decimal("0"), "payment_count": 0},
+            {
+                "group_name": group_name or "Guruhsiz",
+                "present_count": 0,
+                "absent_count": 0,
+                "payment_total": Decimal("0"),
+                "payment_count": 0,
+            },
         )
 
-    for group_id, group_name, count in attendance_rows:
-        _bucket(group_id, group_name)["present_count"] += count
+    for row_group_id, group_name, count in attendance_rows:
+        _bucket(row_group_id, group_name)["present_count"] += count
 
-    for group_id, group_name, total, count in payment_rows:
-        bucket = _bucket(group_id, group_name)
+    for row_group_id, count in absent_rows:
+        # Nomi yo'q: "kelmadi" so'rovi faqat sanaydi. Guruh boshqa so'rovlardan
+        # allaqachon tanilgan bo'lsa nomi o'sha yerdan qoladi.
+        _bucket(row_group_id, None)["absent_count"] += count
+
+    for row_group_id, group_name, total, count in payment_rows:
+        bucket = _bucket(row_group_id, group_name)
         bucket["payment_total"] += total or Decimal("0")
         bucket["payment_count"] += count
 
     items = [
         TodayGroupSummary(
-            group_id=group_id,
+            group_id=row_group_id,
             group_name=data["group_name"],
             present_count=data["present_count"],
+            absent_count=data["absent_count"],
             payment_total=data["payment_total"],
             payment_count=data["payment_count"],
         )
-        for group_id, data in groups.items()
+        for row_group_id, data in groups.items()
     ]
     items.sort(key=lambda g: g.group_name)
 
@@ -154,5 +191,85 @@ async def get_period_summary(
         date_to=date_to,
         groups=items,
         total_present=sum(g.present_count for g in items),
+        total_absent=sum(g.absent_count for g in items),
         total_payment=sum((g.payment_total for g in items), Decimal("0")),
+    )
+
+
+async def get_health_summary(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    period: str = "day",
+    anchor: date | None = None,
+    group_id: uuid.UUID | None = None,
+) -> HealthSummaryOut:
+    """Ertalabki ko'rik ko'rsatkichlari — hamshira va tarbiyachi dashboardi uchun.
+
+    Faol bolalar soni alohida so'raladi va yozuvlar bilan qo'shiladi: ko'rikdan
+    o'tmagan guruh yozuvlar jadvalida umuman ko'rinmaydi, lekin dashboardda
+    aynan o'sha guruh ko'rinishi kerak — "0/23" degan qator "qator yo'q" dan
+    ancha ko'proq narsa aytadi.
+    """
+    today = datetime.now(TASHKENT_TZ).date()
+    date_from, date_to = resolve_period(period, anchor or today)
+
+    stat_rows = await health_stats_by_group(
+        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
+    )
+    children_rows = await active_children_by_group(db, tenant_id=tenant_id, group_id=group_id)
+
+    groups: dict[uuid.UUID | None, dict] = {}
+
+    def _bucket(row_group_id: uuid.UUID | None, group_name: str | None) -> dict:
+        bucket = groups.setdefault(
+            row_group_id,
+            {
+                "group_name": group_name or "Guruhsiz",
+                "checked": 0,
+                "skin_issues": 0,
+                "fever": 0,
+                "active_children": 0,
+            },
+        )
+        if group_name:
+            bucket["group_name"] = group_name
+        return bucket
+
+    days_with_checks = 0
+    for row_group_id, group_name, checked, skin_issues, fever, days in stat_rows:
+        bucket = _bucket(row_group_id, group_name)
+        bucket["checked"] += checked
+        bucket["skin_issues"] += skin_issues
+        bucket["fever"] += fever
+        # Guruhlar bo'yicha kunlar bir-birini takrorlaydi, shuning uchun eng
+        # kattasi olinadi — yig'indi bir kunni bir necha marta sanardi.
+        days_with_checks = max(days_with_checks, days)
+
+    for row_group_id, group_name, count in children_rows:
+        _bucket(row_group_id, group_name)["active_children"] += count
+
+    items = [
+        HealthGroupSummary(
+            group_id=row_group_id,
+            group_name=data["group_name"],
+            checked=data["checked"],
+            skin_issues=data["skin_issues"],
+            fever=data["fever"],
+            active_children=data["active_children"],
+        )
+        for row_group_id, data in groups.items()
+    ]
+    items.sort(key=lambda g: g.group_name)
+
+    return HealthSummaryOut(
+        period=period,
+        date_from=date_from,
+        date_to=date_to,
+        groups=items,
+        total_checked=sum(g.checked for g in items),
+        total_skin_issues=sum(g.skin_issues for g in items),
+        total_fever=sum(g.fever for g in items),
+        total_active_children=sum(g.active_children for g in items),
+        days_with_checks=days_with_checks,
     )
