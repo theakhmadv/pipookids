@@ -5,18 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError, telegramWebAppLogin } from "@/lib/api";
 import { setAccessToken } from "@/lib/auth";
-
-declare global {
-  interface Window {
-    Telegram?: {
-      WebApp?: {
-        ready: () => void;
-        expand: () => void;
-        initData: string;
-      };
-    };
-  }
-}
+import { setupTelegramViewport } from "@/lib/telegram";
 
 export default function TelegramAppPage() {
   const router = useRouter();
@@ -29,8 +18,10 @@ export default function TelegramAppPage() {
       return;
     }
 
-    webApp.ready();
-    webApp.expand();
+    // Oyna shu yerda sozlanadi — ilovaning Telegram ichidagi yagona kirish
+    // nuqtasi shu sahifa. Keyingi sahifalarga o'tish oynani qaytarmaydi:
+    // yoyilgan holat sahifaga emas, Telegram konteyneriga tegishli.
+    setupTelegramViewport(webApp);
 
     try {
       const tokens = await telegramWebAppLogin(webApp.initData);
