@@ -74,7 +74,7 @@ models.py       SQLAlchemy jadvallar
 | `users` | Kirish (parol / OTP / Telegram), rollar, xodim va ota-ona yaratish, sessiyalarni bekor qilish |
 | `children` | Bolalar, guruhlar, ota-ona bog'lanishi |
 | `attendance` | Kunlik davomat |
-| `health` | Ertalabki tibbiy ko'rik — teri va tana harorati |
+| `health` | Ertalabki tibbiy ko'rik — teri holati va tana haroratining soni |
 | `invoices` | Hisoblar, to'lovlar, Payme integratsiyasi, Telegram xabarnomalari |
 | `messages` | Guruh / shaxsiy / umumiy e'lonlar |
 | `reports` | Dashboard va oylik hisobotlar |
@@ -290,6 +290,12 @@ tenants ──┬── users ──┬── parent_child ── children ─�
 | `uq_child_tenant_pinfl` | Bir xil PINFIL bilan ikkinchi bola (qisman: `pinfl IS NOT NULL`) |
 | `uq_attendance_child_date` | Bir kunga ikkita davomat yozuvi |
 | `uq_health_check_child_date` | Bir kunga ikkita ko'rik yozuvi — ustunlar shu cheklov ustida yangilanadi |
+
+`health_checks.temperature` — `NUMERIC(4,1)`, `float` emas: `float` da `37.0`
+ba'zan `36.99999` bo'lib saqlanadi va chegara tekshiruvi tasodifiy natija
+berardi. `temperature_status` o'sha sondan **yozish paytida** hisoblanib,
+alohida ustunga tushadi — chegara keyin o'zgarsa, eski yozuvlar o'sha kungi
+qarorni saqlab qoladi.
 | `uq_invoice_reminder_invoice_chat` | Eslatma kuzatuvi |
 | `payments.idempotency_key` (unique) | Payme takroriy so'rovi |
 

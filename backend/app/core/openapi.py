@@ -100,7 +100,9 @@ OPENAPI_TAGS = [
     {
         "name": "health",
         "description": (
-            "Ertalabki tibbiy ko'rik: teri va tana harorati. Hamshira faqat "
+            "Ertalabki tibbiy ko'rik: teri holati va tana haroratining aniq "
+            "soni. `temperature_status` yuborilmaydi — u `temperature` dan "
+            "hisoblanadi (37.0 va undan yuqorisi `high`). Hamshira faqat "
             "bugungi kunni belgilaydi; admin istalgan kunni tuzata oladi, "
             "lekin izoh yozish majburiy. Tarbiyachi o'z guruhining yozuvlarini "
             "o'qiy oladi, belgilay olmaydi."

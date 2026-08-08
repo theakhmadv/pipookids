@@ -8,7 +8,11 @@ from app.core.roles import Role
 from app.modules.children.repository import get_child, get_group_for_teacher, list_children
 from app.modules.health.models import HealthCheck
 from app.modules.health.repository import list_health_checks, upsert_health_check
-from app.modules.health.schemas import HealthCheckBulkMarkRequest, HealthCheckMarkRequest
+from app.modules.health.schemas import (
+    HealthCheckBulkMarkRequest,
+    HealthCheckMarkRequest,
+    temperature_status_for,
+)
 
 TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 
@@ -23,10 +27,14 @@ def _fields(payload: HealthCheckMarkRequest | HealthCheckBulkMarkRequest) -> dic
     `exclude_unset` shart: `skin_status=None` yuborilmagan degani, "teri holatini
     o'chir" degani emas. Ikkalasi bir xil ko'rilsa, haroratni belgilash ertalabki
     teri belgisini yo'q qilardi.
+
+    Harorat kelgan bo'lsa, uning holati SHU YERDA hisoblanadi — mijoz uni
+    yubormaydi, ya'ni son bilan holat bir-biriga zid bo'lib qololmaydi.
     """
-    return payload.model_dump(
-        include={"skin_status", "temperature_status", "comment"}, exclude_unset=True
-    )
+    fields = payload.model_dump(include={"skin_status", "temperature", "comment"}, exclude_unset=True)
+    if fields.get("temperature") is not None:
+        fields["temperature_status"] = temperature_status_for(fields["temperature"])
+    return fields
 
 
 def _check_permission(

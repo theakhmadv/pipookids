@@ -32,7 +32,7 @@ bilan ishlaydi. Ota-onalarning puli to'g'ridan-to'g'ri o'sha bog'chaga tushadi.
 | Ota-onalar | Ro'yxat, tahrirlash, farzandlarini ko'rish |
 | To'lovlar | Oylik hisob generatsiyasi, qo'shimcha hisob, naqd/bank qayd etish, tarbiyachi kiritganini tasdiqlash, bekor qilish, chek chiqarish |
 | Davomat | Kunlik belgilash (izoh bilan), oylik jadval |
-| Ko'rik | Ertalabki tibbiy ko'rik: teri va tana harorati, kunlik holat va tuzatish (izoh bilan) |
+| Ko'rik | Ertalabki tibbiy ko'rik: teri va tana harorati (aniq son), kunlik holat va tuzatish (izoh bilan) |
 | Xabarlar | Guruhga, bitta ota-onaga yoki butun bog'chaga Telegram orqali |
 | Tarix | Kim nima o'zgartirgani — o'zgarmas yozuv |
 
@@ -47,9 +47,14 @@ Telefon raqami orqali kiradi — kod Telegram botga keladi.
 ### Hamshira
 
 Bog'chadagi **barcha** bolalar (guruhga biriktirilmaydi) va ertalabki ko'rik:
-har bir bolaning **terisi** (toza / notoza) va **tana harorati** (normal /
-yuqori). Deyarli hammasi sog'lom bo'lgani uchun "Hammasi joyida" tugmasi butun
-ro'yxatni bir bosishda belgilaydi, istisnolari qaytarib belgilanadi.
+har bir bolaning **terisi** (toza / notoza) va **tana harorati** — termometr
+ko'rsatgan aniq son (`36.6`). "Normal / yuqori" holati shu sondan o'zi
+hisoblanadi, chegara **37.0**.
+
+Teri kategoriya bo'lgani uchun "Hamma terisi toza" tugmasi butun ro'yxatni bir
+bosishda belgilaydi. Harorat esa har bolaga qo'lda kiritiladi va ommaviy
+tugmada ataylab yo'q: o'lchanmagan sonni yozib qo'yish tibbiy yozuvni buzardi.
+
 Belgilash **faqat bugungi kun** uchun — o'tgan kunni admin izoh bilan tuzatadi.
 
 Kirish tarbiyachiniki bilan bir xil: telefon raqami va Telegram'dagi kod.
@@ -77,7 +82,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**302 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**312 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -169,7 +174,7 @@ backend/
     create_superadmin.py   super-admin — faqat kerak bo'lganda
     run_migrations.py      konteyner ishga tushganda avtomatik migratsiya
   alembic/versions/      migratsiyalar
-  tests/                 302 ta test
+  tests/                 312 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar

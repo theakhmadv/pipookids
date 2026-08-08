@@ -673,12 +673,21 @@ export function listAttendance(
 export type SkinStatus = "clean" | "issue";
 export type TemperatureStatus = "normal" | "high";
 
+/** Shu qiymatdan boshlab harorat "yuqori". Backenddagi `FEVER_THRESHOLD` bilan
+ * bir xil bo'lishi kerak — bu yerda faqat ekranda rang berish uchun. */
+export const FEVER_THRESHOLD = 37.0;
+export const MIN_TEMPERATURE = 34.0;
+export const MAX_TEMPERATURE = 42.0;
+
 export interface HealthCheckOut {
   id: string;
   child_id: string;
   date: string;
   /** `null` — hali tekshirilmagan (bu "hammasi joyida" dan farq qiladi). */
   skin_status: SkinStatus | null;
+  /** Termometr ko'rsatgan son, masalan "36.6". Eski yozuvlarda `null`. */
+  temperature: string | null;
+  /** `temperature` dan serverda hisoblanadi — bu yerdan yuborilmaydi. */
   temperature_status: TemperatureStatus | null;
   comment: string | null;
   marked_by: string;
@@ -691,7 +700,7 @@ export function markHealthCheck(
     child_id: string;
     date: string;
     skin_status?: SkinStatus;
-    temperature_status?: TemperatureStatus;
+    temperature?: string;
     comment?: string;
   }
 ): Promise<HealthCheckOut> {
@@ -701,17 +710,14 @@ export function markHealthCheck(
   );
 }
 
-// Butun bog'chani bir yo'la belgilash — bittalab yuborilganda telefon 150 ta
-// so'rovni ketma-ket kutardi.
+// Butun ro'yxatning terisini bir yo'la belgilash — bittalab yuborilganda
+// telefon 150 ta so'rovni ketma-ket kutardi.
+//
+// Harorat bu yerda yo'q va bo'lmaydi ham: u o'lchangan son, uni hammaga bir
+// xil qilib qo'yish o'lchanmagan qiymatni yozib qo'yish bo'lardi.
 export function markHealthCheckBulk(
   token: string,
-  payload: {
-    child_ids: string[];
-    date: string;
-    skin_status?: SkinStatus;
-    temperature_status?: TemperatureStatus;
-    comment?: string;
-  }
+  payload: { child_ids: string[]; date: string; skin_status: SkinStatus; comment?: string }
 ): Promise<HealthCheckOut[]> {
   return request<HealthCheckOut[]>(
     "/health-checks/bulk",

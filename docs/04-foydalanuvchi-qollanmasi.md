@@ -284,10 +284,18 @@ Oyni almashtirish uchun yuqoridagi **← Oldingi oy** / **Keyingi oy →**.
 **Ko'rik** → bir kunning ro'yxati: bog'chadagi **barcha faol bolalar**, har
 birida ikkita ustun.
 
-| Ustun | Tanlovlar |
+| Ustun | Nima kiritiladi |
 |---|---|
-| **Teri** | Toza / Notoza |
-| **Tana harorati** | Normal / Yuqori |
+| **Teri** | Tugma: Toza / Notoza |
+| **Tana harorati** | Termometr ko'rsatgan **aniq son**: `36.6` |
+
+Harorat "normal" yoki "yuqori" ekanini tizim **o'zi aniqlaydi** — alohida
+tugma bosish shart emas. Chegara **37.0**: shundan boshlab katak qizarib
+turadi va bola "e'tibor talab qiladi" ga tushadi.
+
+> Vergul ham, nuqta ham bo'ladi (`36,6` va `36.6` bir xil). `34.0` dan past
+> yoki `42.0` dan yuqori son qabul qilinmaydi — bu `36.6` o'rniga `366` terib
+> yuborishdan saqlaydi.
 
 Bu bo'limni **hamshira** to'ldiradi — tarbiyachi bolalarni "keldi / kelmadi"
 deb belgilaganidek, hamshira ertalab har bir bolani ko'rikdan o'tkazadi.
@@ -299,19 +307,22 @@ chunki 150 qatorli ro'yxatni ko'zdan kechirib javob topish kerak bo'lardi:
 
 | Raqam | Nima |
 |---|---|
-| **Ko'rikdan o'tdi** | Ikkala ustuni ham belgilangan bolalar |
-| **Qolgan** | Hali tegilmaganlar |
-| **E'tibor talab qiladi** | Terisi notoza yoki harorati yuqori bo'lganlar |
+| **Ko'rikdan o'tdi** | Terisi belgilangan **va** harorati o'lchangan bolalar |
+| **Qolgan** | Yarim yoki umuman to'ldirilmaganlar |
+| **E'tibor talab qiladi** | Terisi notoza yoki harorati 37.0 dan yuqori bo'lganlar |
 
-> **Belgilanmagan** bola "hammasi joyida" degani **emas**. Shuning uchun ikkala
-> tanlov ham bo'sh qator sifatida ko'rinadi — kim o'tkazib yuborilgani ko'rinib
-> tursin.
+> **Belgilanmagan** bola "hammasi joyida" degani **emas**. Shuning uchun
+> to'ldirilmagan katak bo'sh turadi — kim o'tkazib yuborilgani ko'rinib tursin.
 
 ### Tez to'ldirish
 
-Odatda deyarli hamma sog'lom. Shuning uchun **"Hammasi joyida (N ta)"** tugmasi
-butun ro'yxatni bir bosishda belgilaydi — hamshira keyin faqat istisnolarni
-qaytarib bosadi.
+Odatda deyarli hamma bolaning terisi toza. Shuning uchun **"Hamma terisi toza
+(N ta)"** tugmasi ro'yxatning teri ustunini bir bosishda to'ldiradi — hamshira
+keyin faqat istisnolarni qaytarib bosadi.
+
+> **Harorat bu tugmaga kirmaydi va bu ataylab.** Harorat — termometr bilan
+> o'lchangan son; uni butun ro'yxatga bir xil qilib qo'yish hech qachon
+> o'lchanmagan raqamni yozib qo'yish bo'lardi. Uni har bolaga qo'lda kiritasiz.
 
 Filter va qidiruv shu yerda ham ishlaydi: guruh bo'yicha filtrlab qo'yilsa,
 tugma **faqat ko'rinib turgan bolalarga** tegishli bo'ladi.
