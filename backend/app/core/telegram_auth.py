@@ -29,11 +29,22 @@ def verify_telegram_init_data(init_data: str, *, bot_token: str) -> dict | None:
     if not hmac.compare_digest(computed_hash, received_hash):
         return None
 
-    auth_date = pairs.get("auth_date")
-    if auth_date is None or time.time() - int(auth_date) > MAX_INIT_DATA_AGE_SECONDS:
+    # Imzo to'g'ri bo'lsa ham ma'lumot buzuq bo'lishi mumkin. Bunga faqat
+    # tokenni bilgan tomon yetib kela oladi, ya'ni bu hujum yo'li emas —
+    # lekin ushlanmasa javob 500 bo'lardi va adminga bekorga ogohlantirish
+    # ketardi. Buzuq ma'lumot oddiygina rad etiladi.
+    try:
+        auth_date = int(pairs["auth_date"])
+    except (KeyError, ValueError):
+        return None
+
+    if time.time() - auth_date > MAX_INIT_DATA_AGE_SECONDS:
         return None
 
     if "user" in pairs:
-        pairs["user"] = json.loads(pairs["user"])
+        try:
+            pairs["user"] = json.loads(pairs["user"])
+        except json.JSONDecodeError:
+            return None
 
     return pairs

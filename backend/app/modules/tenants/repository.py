@@ -1,10 +1,18 @@
 import uuid
+from collections.abc import Sequence
 from decimal import Decimal
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
+
+# "Xodim" deganda bog'chada ishlaydigan hamma tushuniladi.
+#
+# Ilgari bu yerda faqat tarbiyachi sanalardi va hamshira roli qo'shilgach,
+# u hech qayerda ko'rinmay qoldi: 5 tarbiyachi va 1 hamshirasi bor bog'cha
+# ro'yxatda ham, o'z kartochkasida ham "5 xodim" deb turardi.
+STAFF_ROLES = (Role.TEACHER.value, Role.NURSE.value)
 from app.modules.attendance.models import Attendance
 from app.modules.audit.models import AuditLog
 from app.modules.children.models import Child, Group, ParentChild
@@ -68,7 +76,7 @@ async def count_children_by_tenant(db: AsyncSession) -> dict[uuid.UUID, int]:
 async def count_staff_by_tenant(db: AsyncSession) -> dict[uuid.UUID, int]:
     result = await db.execute(
         select(User.tenant_id, func.count(User.id))
-        .where(User.role == Role.TEACHER.value)
+        .where(User.role.in_(STAFF_ROLES))
         .group_by(User.tenant_id)
     )
     return {row[0]: row[1] for row in result.all()}
@@ -79,9 +87,9 @@ async def count_children_for_tenant(db: AsyncSession, *, tenant_id: uuid.UUID) -
     return result.scalar_one()
 
 
-async def count_users_for_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, role: str) -> int:
+async def count_users_for_tenant(db: AsyncSession, *, tenant_id: uuid.UUID, roles: Sequence[str]) -> int:
     result = await db.execute(
-        select(func.count(User.id)).where(User.tenant_id == tenant_id, User.role == role)
+        select(func.count(User.id)).where(User.tenant_id == tenant_id, User.role.in_(roles))
     )
     return result.scalar_one()
 
@@ -96,8 +104,8 @@ async def count_all_children(db: AsyncSession) -> int:
     return result.scalar_one()
 
 
-async def count_all_users_by_role(db: AsyncSession, *, role: str) -> int:
-    result = await db.execute(select(func.count(User.id)).where(User.role == role))
+async def count_all_users_by_role(db: AsyncSession, *, roles: Sequence[str]) -> int:
+    result = await db.execute(select(func.count(User.id)).where(User.role.in_(roles)))
     return result.scalar_one()
 
 

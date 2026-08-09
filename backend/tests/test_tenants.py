@@ -195,6 +195,23 @@ async def test_remove_tenant_admin_with_sent_messages_fails_cleanly(db, tenant, 
     assert await get_by_id(db, admin_id) is not None
 
 
+async def test_nurse_counts_as_staff_everywhere(db, tenant, group, child, teacher_user, nurse_user):
+    """Hamshira ham xodim.
+
+    Sanoq faqat tarbiyachini hisoblaganida, hamshira roli qo'shilgach u hech
+    bir ko'rsatkichda ko'rinmay qoldi: 5 tarbiyachi va 1 hamshirasi bor
+    bog'cha uch joyda ham "5 xodim" bo'lib turardi. Uchalasi bir xil qoidaga
+    tayanishi kerak, shuning uchun uchalasi ham shu yerda tekshiriladi.
+    """
+    detail = await get_tenant_detail(db, tenant_id=tenant.id, role="super_admin", user_tenant_id=None)
+    row = next(t for t in await get_all_tenants_summary(db) if t.id == tenant.id)
+    platform = await get_platform_summary(db)
+
+    assert detail.staff_count == 2
+    assert row.staff_count == 2
+    assert platform.total_staff >= 2
+
+
 async def test_platform_summary(db, tenant, group, child, admin_user, teacher_user, parent_user):
     summary = await get_platform_summary(db)
     assert summary.total_tenants >= 1

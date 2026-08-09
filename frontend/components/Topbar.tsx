@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { UserOut } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/roles";
 
@@ -15,17 +15,11 @@ export function Topbar({ user }: { user: UserOut }) {
   const subtitle = user.email ?? user.phone ?? "";
 
   return (
-    <div className="hidden h-[68px] items-center justify-between gap-4 px-6 pt-4 lg:flex">
-      <div className="flex w-full max-w-[400px] items-center rounded-lg border border-[var(--color-panel-border)] py-2 pl-4 pr-2 dark:border-zinc-800">
-        <input
-          type="text"
-          placeholder="Qidirish"
-          disabled
-          className="w-full bg-transparent text-sm text-zinc-950 outline-none placeholder:text-[var(--color-muted)] disabled:cursor-not-allowed dark:text-zinc-50"
-        />
-        <Search className="size-5 shrink-0 text-[var(--color-muted)]" strokeWidth={1.75} />
-      </div>
-
+    // Ilgari bu yerda umumiy qidiruv maydoni turardi, lekin u `disabled` edi va
+    // hech qachon ishlamagan. Ishlaydigandek ko'rinib turgan, bosilganda hech
+    // nima qilmaydigan maydon yo'qligidan yomon: har bir sahifada o'z qidiruvi
+    // bor va odam avval shuni sinab ko'rardi.
+    <div className="hidden h-[68px] items-center justify-end gap-4 px-6 pt-4 lg:flex">
       <div className="flex shrink-0 items-center gap-8 rounded-full border border-[var(--color-panel-border)] bg-[var(--color-panel)] py-2 pl-2 pr-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-zinc-300 text-sm font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">

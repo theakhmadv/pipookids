@@ -23,7 +23,10 @@ from app.modules.invoices.repository import create_invoice
 from app.telegram_bot import (
     BTN_DEBTORS,
     MAX_INVOICE_MESSAGES,
+    handle_attendance_command,
+    handle_contact,
     handle_debtors_command,
+    handle_health_command,
     handle_help_command,
     handle_invoices_command,
     handle_me_command,
@@ -31,7 +34,7 @@ from app.telegram_bot import (
     has_decimal_part,
     parse_amount,
 )
-from tests.conftest import make_user
+from tests.conftest import TODAY, make_user
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -54,12 +57,42 @@ class FakeChat:
 
 
 @dataclass
+class FakeContact:
+    phone_number: str
+    #: Kontakt kimga tegishli. Telegram buni ishonchli to'ldiradi — handler
+    #: uni yuboruvchi bilan solishtiradi.
+    user_id: int
+
+
+@dataclass
+class FakeFrom:
+    id: int
+
+
+@dataclass
+class FakeBot:
+    """`handle_contact` menyu tugmasi va buyruqlar ro'yxatini o'rnatadi.
+    Telegram'ga so'rov ketmaydi — chaqiruvlar shu yerda yig'iladi."""
+
+    menu_buttons: list[dict[str, Any]] = field(default_factory=list)
+    commands: list[dict[str, Any]] = field(default_factory=list)
+
+    async def set_chat_menu_button(self, **kwargs: Any) -> None:
+        self.menu_buttons.append(kwargs)
+
+    async def set_my_commands(self, commands: Any, **kwargs: Any) -> None:
+        self.commands.append({"commands": commands, **kwargs})
+
+
+@dataclass
 class FakeMessage:
     """`Message.answer` ni yozib boradigan minimal o'rnini bosuvchi."""
 
     chat_id: int
     text: str | None = None
     replies: list[dict[str, Any]] = field(default_factory=list)
+    contact: FakeContact | None = None
+    from_user: FakeFrom | None = None
 
     @property
     def chat(self) -> FakeChat:
@@ -122,6 +155,95 @@ async def test_start_greets_already_linked_user_without_asking_again(db, tenant,
     assert "telefon raqamingizni yuboring" not in joined
     assert parent_user.first_name in joined
     assert message.replies[0]["reply_markup"] is bot_module.PARENT_KEYBOARD
+
+
+# --- Kontakt yuborib hisobni bog'lash ---------------------------------------
+#
+# Bu — Telegram tomonidagi autentifikatsiya chegarasi: shu qadamdan keyin
+# o'sha chatga kirish kodlari kela boshlaydi. Ya'ni "kimning raqami" degan
+# savolga noto'g'ri javob berilsa, begona odam birovning hisobiga ulanib
+# olardi.
+
+
+def contact_message(*, chat_id: int, phone: str, owner_id: int, sender_id: int | None = None):
+    return FakeMessage(
+        chat_id=chat_id,
+        contact=FakeContact(phone_number=phone, user_id=owner_id),
+        from_user=FakeFrom(id=sender_id if sender_id is not None else owner_id),
+    )
+
+
+async def test_someone_elses_contact_is_refused(db, tenant, child, parent_user):
+    """Telegramda birovning kontaktini yuborish oson.
+
+    Tekshiruvsiz shu yo'l bilan o'sha odamning hisobiga ulanib, uning kirish
+    kodlarini o'z chatiga oldirib olish mumkin bo'lardi.
+    """
+    parent_user.phone = "998901110022"
+    await db.commit()
+
+    message = contact_message(chat_id=777000111, phone="+998901110022", owner_id=999, sender_id=111)
+
+    await handle_contact(message, FakeBot())
+    await db.refresh(parent_user)
+
+    assert "o'zingizning kontaktingizni" in message.joined()
+    assert parent_user.telegram_chat_id is None
+
+
+async def test_message_without_a_contact_is_refused(db):
+    message = FakeMessage(chat_id=777000112, from_user=FakeFrom(id=111))
+
+    await handle_contact(message, FakeBot())
+
+    assert "o'zingizning kontaktingizni" in message.joined()
+
+
+async def test_unknown_phone_is_not_linked(db):
+    """Bog'chaga kiritilmagan raqam — bog'lanmaydi.
+
+    Aks holda tizimda umuman yo'q odam botga ulanib turardi."""
+    message = contact_message(chat_id=777000113, phone="+998900000000", owner_id=222)
+
+    await handle_contact(message, FakeBot())
+
+    assert "topilmadi" in message.joined()
+
+
+async def test_known_phone_links_the_chat(db, tenant, child, parent_user):
+    parent_user.phone = "998901110033"
+    await db.commit()
+
+    bot = FakeBot()
+    message = contact_message(chat_id=777000114, phone="+998901110033", owner_id=333)
+
+    await handle_contact(message, bot)
+    await db.refresh(parent_user)
+
+    assert parent_user.telegram_chat_id == "777000114"
+    assert "muvaffaqiyatli bog'landi" in message.joined()
+    # Ilova tugmasi va rolga mos buyruqlar darhol o'rnatiladi — foydalanuvchi
+    # keyingi sinxronizatsiyani kutib o'tirmasligi kerak.
+    assert len(bot.menu_buttons) == 1
+    assert bot.commands[0]["commands"] is bot_module.PARENT_COMMANDS
+
+
+async def test_phone_is_matched_after_normalising(db, tenant, nurse_user):
+    """Telegram raqamni `+998 90 …` ko'rinishida yuborishi mumkin, bazada esa
+    u faqat raqamlardan iborat. Ular solishtirilmasdan oldin bir ko'rinishga
+    keltirilmasa, hisob hech qachon topilmasdi."""
+    nurse_user.phone = "998901110044"
+    await db.commit()
+
+    bot = FakeBot()
+    message = contact_message(chat_id=777000115, phone="+998 90 111 00 44", owner_id=444)
+
+    await handle_contact(message, bot)
+    await db.refresh(nurse_user)
+
+    assert nurse_user.telegram_chat_id == "777000115"
+    # Hamshiraga o'z buyruqlari beriladi, ota-onaniki emas.
+    assert bot.commands[0]["commands"] is bot_module.NURSE_COMMANDS
 
 
 # --- /help ------------------------------------------------------------------
@@ -247,6 +369,162 @@ async def test_teacher_without_group_gets_a_clear_answer(db, tenant):
     await handle_debtors_command(message)
 
     assert "guruh biriktirilmagan" in message.joined()
+
+
+# --- /korik: ertalabki ko'rik -----------------------------------------------
+
+
+async def _check(db, child, nurse, **fields):
+    from app.modules.health.repository import upsert_health_check
+
+    await upsert_health_check(db, child_id=child.id, on_date=TODAY, fields=fields, marked_by=nurse.id)
+    await db.commit()
+
+
+async def test_health_command_is_nurse_only(db, tenant, child, teacher_user):
+    """Ko'rik ma'lumoti tarbiyachiga botda berilmaydi.
+
+    U ilovada o'z guruhini ko'radi, lekin botdagi bu buyruq butun bog'cha
+    bo'yicha javob beradi — ya'ni boshqa guruhlarni ham ochib qo'yardi."""
+    message = await linked(db, teacher_user, "666000101")
+
+    await handle_health_command(message)
+
+    assert "hisobingiz uchun mavjud emas" in message.joined()
+
+
+async def test_health_command_lists_who_is_left(db, tenant, child, nurse_user):
+    """Hamshiraga eng kerakli javob — kim qolib ketgani."""
+    message = await linked(db, nurse_user, "666000102")
+
+    await handle_health_command(message)
+
+    joined = message.joined()
+    assert "Hali ko'rilmagan" in joined
+    assert child.first_name in joined
+    assert "0/1" in joined
+
+
+async def test_health_command_reports_the_temperature_itself(db, tenant, child, nurse_user):
+    """"Harorat yuqori" o'rniga aniq son — 37.1 bilan 39.4 orasidagi farq
+    hamshira uchun qaror farqi."""
+    await _check(db, child, nurse_user, skin_status="clean", temperature=Decimal("38.2"), temperature_status="high")
+    message = await linked(db, nurse_user, "666000103")
+
+    await handle_health_command(message)
+
+    joined = message.joined()
+    assert "38.2" in joined
+    assert "E'tibor talab qiladi" in joined
+
+
+async def test_health_command_says_when_everything_is_done(db, tenant, child, nurse_user):
+    await _check(
+        db, child, nurse_user, skin_status="clean", temperature=Decimal("36.6"), temperature_status="normal"
+    )
+    message = await linked(db, nurse_user, "666000104")
+
+    await handle_health_command(message)
+
+    joined = message.joined()
+    assert "1/1" in joined
+    assert "muammo yo'q" in joined
+    assert "Hali ko'rilmagan" not in joined
+
+
+# --- /davomat ---------------------------------------------------------------
+
+
+async def test_attendance_command_shows_the_teachers_own_group(db, tenant, group, child, teacher_user):
+    message = await linked(db, teacher_user, "666000201")
+
+    await handle_attendance_command(message)
+
+    joined = message.joined()
+    assert group.name in joined
+    assert child.first_name in joined
+    # Belgilanmagan bola ko'rinib turishi kerak — aynan u tarbiyachidan
+    # harakat talab qiladi.
+    assert "belgilanmagan" in joined
+
+
+async def test_attendance_command_tells_a_teacher_without_a_group(db, tenant):
+    stray = await make_user(db, tenant_id=tenant.id, role=Role.TEACHER.value, phone="998901000301")
+    message = await linked(db, stray, "666000202")
+
+    await handle_attendance_command(message)
+
+    assert "guruh biriktirilmagan" in message.joined()
+
+
+async def test_attendance_command_is_not_for_the_nurse(db, tenant, child, nurse_user):
+    message = await linked(db, nurse_user, "666000203")
+
+    await handle_attendance_command(message)
+
+    assert "hisobingiz uchun mavjud emas" in message.joined()
+
+
+# --- Kutilmagan xato --------------------------------------------------------
+
+
+async def test_unexpected_error_answers_the_user_and_alerts(monkeypatch):
+    """Ilgari handler qulasa bot butunlay jim qolardi: foydalanuvchi javob
+    olmasdi, admin esa bilmasdi — buzilgan buyruq haftalab shunday
+    turishi mumkin edi."""
+    alerts: list[str] = []
+
+    async def fake_alert(*, source, context, exc):
+        alerts.append(f"{source}: {context}")
+
+    monkeypatch.setattr(bot_module, "alert_error", fake_alert)
+
+    @dataclass
+    class FakeUpdate:
+        message: Any = None
+        callback_query: Any = None
+
+    class FakeErrorEvent:
+        update = FakeUpdate(message=FakeMessage(chat_id=888000111, text="/tolov"))
+        exception = RuntimeError("nimadir buzildi")
+
+    sent: list[tuple[int, str]] = []
+
+    class ErrorBot:
+        async def send_message(self, chat_id, text):
+            sent.append((chat_id, text))
+
+    handled = await bot_module.handle_bot_error(FakeErrorEvent(), ErrorBot())
+
+    assert handled is True
+    assert alerts == ["bot: /tolov"]
+    assert sent and "Kutilmagan xatolik" in sent[0][1]
+
+
+async def test_error_without_a_chat_still_alerts(monkeypatch):
+    """Chat aniqlanmasa ham admin xabardor bo'lishi kerak."""
+    alerts: list[str] = []
+
+    async def fake_alert(*, source, context, exc):
+        alerts.append(context)
+
+    monkeypatch.setattr(bot_module, "alert_error", fake_alert)
+
+    @dataclass
+    class FakeUpdate:
+        message: Any = None
+        callback_query: Any = None
+
+    class FakeErrorEvent:
+        update = FakeUpdate()
+        exception = RuntimeError("chatsiz xato")
+
+    class ErrorBot:
+        async def send_message(self, chat_id, text):  # pragma: no cover — chaqirilmasligi kerak
+            raise AssertionError("chat yo'q, xabar yuborilmasligi kerak")
+
+    assert await bot_module.handle_bot_error(FakeErrorEvent(), ErrorBot()) is True
+    assert alerts == ["noma'lum yangilanish"]
 
 
 # --- Tugma matnlari handlerlar bilan mos kelishi ----------------------------
