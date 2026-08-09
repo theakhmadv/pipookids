@@ -11,10 +11,19 @@ jarayonlar ro'yxatida (`ps aux`) ko'rinib qolardi.
 
 Ishga tushirish:
     docker compose exec backend python -m app.check_nodavlat --date 2026-08-07
+
+`NODAVLAT_PASSWORD` bo'sh bo'lsa parol **stdin** dan o'qiladi. Bu ataylab:
+sozlamani birinchi marta tekshirayotganda parolni diskka yozmasdan sinab
+ko'rish mumkin bo'lsin — ishlashiga ishonch hosil qilgandan keyin `.env` ga
+yoziladi.
+
+    printf '%s\\n' 'parol' | docker compose exec -T backend \\
+        python -m app.check_nodavlat --date 2026-08-07
 """
 
 import argparse
 import asyncio
+import sys
 from collections import Counter
 from datetime import date, datetime
 
@@ -43,6 +52,16 @@ async def main() -> int:
     )
     parser.add_argument("--limit", type=int, default=10, help="Nechta qator ko'rsatilsin")
     args = parser.parse_args()
+
+    if not settings.nodavlat_password:
+        # Parol faylda yo'q — stdin dan kutamiz. Terminal bo'sh turib qolmasligi
+        # uchun nima kutilayotgani aytiladi.
+        if sys.stdin.isatty():
+            print("NODAVLAT_PASSWORD bo'sh. Parolni stdin orqali bering:")
+            print("  printf '%s\\n' 'parol' | docker compose exec -T backend \\")
+            print("      python -m app.check_nodavlat --date YYYY-MM-DD")
+            return 1
+        settings.nodavlat_password = sys.stdin.readline().strip()
 
     if not settings.nodavlat_enabled:
         print("Sozlanmagan: backend/.env da NODAVLAT_USERNAME, NODAVLAT_PASSWORD va")
