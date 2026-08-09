@@ -97,8 +97,10 @@ async def main() -> int:
 
     print(f"Birinchi {min(args.limit, len(visits))} qator:")
     for visit in visits[: args.limit]:
-        mark = "keldi" if visit.status == PRESENT else "yo'q  "
-        time = visit.visit_time or "  —  "
+        # Ustunlar tekis tursin: ro'yxat ko'z bilan o'qiladi va qiyshiq
+        # qatorlarda "kelgan"ni "kelmagan"dan ajratish qiyinlashadi.
+        mark = ("keldi" if visit.status == PRESENT else "yo'q").ljust(5)
+        time = (visit.visit_time or "—").ljust(8)
         print(f"  {mark}  {time}  {_mask(visit.pinfl, show=args.show_pinfl)}  {visit.full_name}")
 
     if without_pinfl:
