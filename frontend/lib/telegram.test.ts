@@ -7,7 +7,12 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isInsideTelegram, setupTelegramViewport, type TelegramWebApp } from "@/lib/telegram";
+import {
+  isInsideTelegram,
+  setupTelegramViewport,
+  wasOpenedInTelegram,
+  type TelegramWebApp,
+} from "@/lib/telegram";
 
 function makeWebApp(extra: Partial<TelegramWebApp> = {}): TelegramWebApp {
   return {
@@ -20,6 +25,36 @@ function makeWebApp(extra: Partial<TelegramWebApp> = {}): TelegramWebApp {
 
 afterEach(() => {
   document.documentElement.classList.remove("tg-fullscreen", "tg-app");
+  sessionStorage.clear();
+});
+
+describe("sahifa yangilanishidan keyin", () => {
+  it("Telegramda ochilgani eslab qolinadi", () => {
+    // Klasslar `<html>` da turadi va yangilashda yo'qoladi. Bu yorliq
+    // bo'lmasa, yangilangan sahifa oyna sozlamasini tiklay olmasdi.
+    expect(wasOpenedInTelegram()).toBe(false);
+    setupTelegramViewport(makeWebApp());
+    expect(wasOpenedInTelegram()).toBe(true);
+  });
+
+  it("allaqachon to'liq ekranda bo'lsa qayta so'ramaydi, klassni tiklaydi", () => {
+    // Yangilashdan keyin Telegram konteyneri to'liq ekranda qolaveradi.
+    // Qayta so'rov hodisa keltirib chiqarmasligi mumkin — klass esa kerak.
+    const webApp = makeWebApp({ isFullscreen: true, requestFullscreen: vi.fn() });
+
+    setupTelegramViewport(webApp);
+
+    expect(document.documentElement.classList.contains("tg-fullscreen")).toBe(true);
+    expect(webApp.requestFullscreen).not.toHaveBeenCalled();
+  });
+
+  it("to'liq ekranda bo'lmasa oddiy yo'ldan boradi", () => {
+    const webApp = makeWebApp({ isFullscreen: false, requestFullscreen: vi.fn() });
+
+    setupTelegramViewport(webApp);
+
+    expect(webApp.requestFullscreen).toHaveBeenCalled();
+  });
 });
 
 describe("isInsideTelegram", () => {
