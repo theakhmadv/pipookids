@@ -10,6 +10,7 @@ from datetime import date
 
 import pytest
 
+from app.core.redis import redis_client
 from app.modules.attendance.repository import upsert_attendance
 from app.modules.children.models import Child
 from app.modules.nodavlat import repository, service
@@ -257,6 +258,54 @@ async def test_second_sync_overwrites_instead_of_duplicating(db, tenant, group):
     assert len(visits) == 1
     assert visits[0].status == PRESENT
     assert visits[0].visit_time == "10:16:13"
+
+
+# --- fon vazifasining holati ------------------------------------------------
+
+
+async def test_second_start_is_refused_while_running(db, tenant):
+    # Tugma ikki marta bosilsa, davlat tizimiga ikkita bir xil yurish
+    # ketmasligi kerak.
+    assert await service.start_sync(tenant_id=tenant.id, on_date=ON_DATE) is True
+    assert await service.start_sync(tenant_id=tenant.id, on_date=ON_DATE) is False
+
+    state, error = await service.get_sync_state(tenant_id=tenant.id, on_date=ON_DATE)
+    assert state == service.SYNC_RUNNING
+    assert error is None
+
+
+async def test_failed_job_leaves_the_reason_and_frees_the_lock(db, tenant, monkeypatch):
+    # Xato fon vazifasida yuz beradi — so'rov allaqachon javob berib bo'lgan.
+    # Sababi saqlanmasa, admin ekranda "nusxa yo'q" ni ko'rib, nima uchun
+    # ekanini hech qayerdan bilmasdi.
+    async def _fail(on_date):
+        raise NodavlatError("Login yoki parol noto'g'ri")
+
+    monkeypatch.setattr(service, "fetch_day", _fail)
+
+    await service.start_sync(tenant_id=tenant.id, on_date=ON_DATE)
+    await service.run_sync_job(tenant.id, ON_DATE)
+
+    state, error = await service.get_sync_state(tenant_id=tenant.id, on_date=ON_DATE)
+    assert state == service.SYNC_ERROR
+    assert "parol" in error
+    # Qulf bo'shatilgan bo'lishi shart, aks holda keyingi urinish 15 daqiqa
+    # kutib qolardi.
+    assert await service.start_sync(tenant_id=tenant.id, on_date=ON_DATE) is True
+
+
+async def test_successful_job_clears_an_earlier_error(db, tenant, monkeypatch):
+    async def _ok(on_date):
+        return []
+
+    monkeypatch.setattr(service, "fetch_day", _ok)
+
+    await redis_client.set(service._error_key(tenant.id, ON_DATE), "eski xato")
+    await service.run_sync_job(tenant.id, ON_DATE)
+
+    state, error = await service.get_sync_state(tenant_id=tenant.id, on_date=ON_DATE)
+    assert state == service.SYNC_IDLE
+    assert error is None
 
 
 async def test_diff_is_scoped_to_tenant(db, tenant, group):

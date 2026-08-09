@@ -59,6 +59,14 @@ _TOKEN_TTL_SECONDS = 20 * 60
 _TIME_RE = re.compile(r"\d{1,2}:\d{2}(:\d{2})?")
 
 _TIMEOUT_SECONDS = 30
+
+# Guruhlar bir vaqtda so'raladi, lekin cheklangan sonda.
+#
+# Ketma-ket yurish 5 guruhli bog'chada ham yarim daqiqadan oshib ketardi —
+# login, guruhlar ro'yxati va har guruhga bittadan so'rov, hammasi navbat
+# bilan. Cheklovsiz parallel esa boshqa chekkasi: 20 guruhli bog'cha begona
+# serverga bir zumda 20 ta so'rov yuborardi.
+_MAX_CONCURRENT_GROUP_REQUESTS = 4
 # Bir kunlik davomatni olish — kechqurun ishlaydigan fon vazifasi, hech kim
 # javobni kutib o'tirmaydi. Shuning uchun urinishlar orasida uzoqroq kutsa
 # ham bo'ladi: bir martalik tarmoq uzilishi butun kunni yo'qotmasin.
@@ -357,9 +365,19 @@ async def fetch_day(on_date: date) -> list[RemoteVisit]:
             logger.warning("Davlat tizimida guruh topilmadi (mtt=%s)", settings.nodavlat_mtt_id)
             return []
 
-        visits: list[RemoteVisit] = []
-        for group in groups:
-            visits.extend(await fetch_group_visits(client, on_date, group))
+        # Birinchi so'rov (guruhlar ro'yxati) tokenni olib bo'lgan va uni
+        # Redis'ga qo'ygan, ya'ni quyidagilar parallel ketsa ham hammasi
+        # bittagina login qiladi.
+        semaphore = asyncio.Semaphore(_MAX_CONCURRENT_GROUP_REQUESTS)
 
-    logger.info("Davlat tizimidan %s ta yozuv olindi (%s)", len(visits), on_date)
+        async def _one(group: RemoteGroup) -> list[RemoteVisit]:
+            async with semaphore:
+                return await fetch_group_visits(client, on_date, group)
+
+        per_group = await asyncio.gather(*(_one(group) for group in groups))
+
+    visits = [visit for group_visits in per_group for visit in group_visits]
+    logger.info(
+        "Davlat tizimidan %s ta yozuv olindi (%s, %s guruh)", len(visits), on_date, len(groups)
+    )
     return visits

@@ -1009,6 +1009,8 @@ export interface AttendanceDiffRow {
   dismissed_at: string | null;
 }
 
+export type SyncState = "idle" | "running" | "error";
+
 export interface AttendanceDiffOut {
   date: string;
   compared: number;
@@ -1017,11 +1019,16 @@ export interface AttendanceDiffOut {
   /** Nusxa qachon olingan. `null` — bu kun umuman sinxronlanmagan; buni
    * "farq yo'q" bilan adashtirmaslik kerak. */
   synced_at: string | null;
+  /** Sinxronlash fonda ketadi, shuning uchun tugaganini shu maydondan
+   * bilamiz — POST javobidan emas. */
+  sync_state: SyncState;
+  sync_error: string | null;
 }
 
-export interface NodavlatSyncResult {
+export interface NodavlatSyncStarted {
   date: string;
-  fetched: number;
+  /** `false` — yurish allaqachon ketyapti. Xato emas: kuzatishga o'tiladi. */
+  started: boolean;
 }
 
 /** Saqlangan nusxa ustida solishtiradi. Davlat tizimiga so'rov YUBORMAYDI —
@@ -1030,8 +1037,14 @@ export function getAttendanceDiff(token: string, date: string): Promise<Attendan
   return request<AttendanceDiffOut>(`/nodavlat/attendance-diff?date=${date}`, authed(token));
 }
 
-/** Davlat tizimidan yangi nusxa oladi. Bu YAGONA joy tashqariga chiqadi,
- * shuning uchun uni faqat foydalanuvchi tugmani bosganda chaqiring. */
-export function syncNodavlat(token: string, date: string): Promise<NodavlatSyncResult> {
-  return request<NodavlatSyncResult>(`/nodavlat/sync?date=${date}`, authed(token, { method: "POST" }));
+/** Davlat tizimidan yangi nusxa olishni BOSHLAYDI va darhol qaytadi.
+ *
+ * Natijani kutmaydi: bir kunni olish begona serverga bir nechta so'rov
+ * degani va u 30 soniyadan uzoq cho'zilishi mumkin — javobni kutgan so'rov
+ * esa brauzerda ham, nginx'da ham vaqt tugashi bilan qulardi. Tugaganini
+ * `getAttendanceDiff` dagi `sync_state` aytadi.
+ *
+ * Bu YAGONA joy tashqariga chiqadi — faqat foydalanuvchi tugmani bosganda. */
+export function syncNodavlat(token: string, date: string): Promise<NodavlatSyncStarted> {
+  return request<NodavlatSyncStarted>(`/nodavlat/sync?date=${date}`, authed(token, { method: "POST" }));
 }

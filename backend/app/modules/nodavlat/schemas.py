@@ -39,6 +39,17 @@ class AttendanceDiffOut(BaseModel):
     # Nusxa qachon olingan. None bo'lsa bu kun umuman sinxronlanmagan va
     # hisobot bo'sh ko'rinadi — buni "farq yo'q" bilan adashtirmaslik kerak.
     synced_at: datetime | None
+    # `idle` | `running` | `error`. Sinxronlash fonda ketgani uchun sahifa
+    # tugatganini shu maydondan biladi va shu yerdan sababini o'qiydi.
+    sync_state: str
+    sync_error: str | None
+
+
+class SyncStartedOut(BaseModel):
+    date: date
+    # `False` — yurish allaqachon ketyapti va ikkinchisi boshlanmadi. Bu xato
+    # emas: sahifa baribir holatni kuzatishga o'tadi.
+    started: bool
 
 
 class SyncResultOut(BaseModel):
