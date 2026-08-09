@@ -120,6 +120,20 @@ PAYME_CHECKOUT_BASE_URL=https://checkout.paycom.uz
 ADMIN_ALERT_CHAT_ID=${ALERT_CHAT}
 RESEND_API_KEY=${RESEND_KEY}
 EMAIL_FROM_ADDRESS=${BRAND} <noreply@${DOMAIN}>
+
+# nodavlat-bogcha.uz — davomatni davlat tizimi bilan solishtirish (faqat o'qish).
+#
+# Bo'sh qoldiriladi va keyin to'ldiriladi: o'rnatish paytida bog'chaning
+# davlat tizimidagi hisobi hali tayyor bo'lmasligi mumkin, integratsiya esa
+# ixtiyoriy — bo'sh bo'lsa tizim shusiz ham to'liq ishlaydi.
+#
+# NODAVLAT_MTT_ID, _REGION_ID va _DISTRICT_ID saytdagi davomat sahifasining
+# manzilidan olinadi: ...?reg=NN&dist=NNNN&mtt=NNNNNNN&...
+NODAVLAT_USERNAME=
+NODAVLAT_PASSWORD=
+NODAVLAT_MTT_ID=
+NODAVLAT_REGION_ID=
+NODAVLAT_DISTRICT_ID=
 EOF
 
 cat > "${OUT_DIR}/root.env" <<EOF

@@ -1,0 +1,293 @@
+"""Davlat tizimi bilan solishtirishning testlari.
+
+Bu yerdagi PINFL va ismlar — o'ylab topilgan. Javob SHAKLI haqiqiy tizimdan
+olingan (`bf1` 1 yoki null bo'lishi, `visit_time` ichidagi `<br>`, chiqarilgan
+bolaning ro'yxatda qolishi), lekin haqiqiy bolalarning ma'lumotini omborga
+yozib qo'yish mumkin emas.
+"""
+
+from datetime import date
+
+import pytest
+
+from app.modules.attendance.repository import upsert_attendance
+from app.modules.children.models import Child
+from app.modules.nodavlat import repository, service
+from app.modules.nodavlat.client import (
+    ABSENT,
+    PRESENT,
+    NodavlatError,
+    RemoteGroup,
+    _parse_visit,
+    _parse_visit_time,
+    _results,
+)
+
+ON_DATE = date(2026, 8, 7)
+GROUP = RemoteGroup(external_id=7647750, name="O'rta guruh", children_count=30)
+
+
+def _row(**overrides) -> dict:
+    """Haqiqiy javobdagi qatorning shakli — kelgan bola."""
+    row = {
+        "id": 1000000001,
+        "name": "TESTOV TEST TESTOVICH",
+        "pinfl": "11111111111111",
+        "bf1": 1,
+        "spoofing": 0,
+        "spoofed": 0,
+        "bf2": None,
+        "visit_time": "07.08.2026<br>10:16:13",
+        "dismissed_at": None,
+    }
+    row.update(overrides)
+    return row
+
+
+# --- javobni o'qish ---------------------------------------------------------
+
+
+def test_visit_time_strips_html_and_date():
+    assert _parse_visit_time("07.08.2026<br>10:16:13") == "10:16:13"
+
+
+def test_visit_time_is_none_when_absent():
+    assert _parse_visit_time(None) is None
+    assert _parse_visit_time("--:--") is None
+
+
+def test_present_when_bf1_is_one():
+    visit = _parse_visit(_row(), external_group_id=GROUP.external_id)
+    assert visit.status == PRESENT
+    assert visit.visit_time == "10:16:13"
+
+
+def test_absent_when_bf1_is_null():
+    # Haqiqiy javobda kelmagan bolada `bf1` 0 emas, NULL bo'ladi va `bf2` 1.
+    visit = _parse_visit(
+        _row(bf1=None, bf2=1, spoofing=None, spoofed=None, visit_time=None),
+        external_group_id=GROUP.external_id,
+    )
+    assert visit.status == ABSENT
+    assert visit.visit_time is None
+
+
+def test_dismissed_date_is_parsed():
+    visit = _parse_visit(
+        _row(bf1=None, bf2=1, dismissed_at="07.08.2026 10:51:08"),
+        external_group_id=GROUP.external_id,
+    )
+    assert visit.dismissed_at == date(2026, 8, 7)
+
+
+def test_row_without_id_is_skipped():
+    assert _parse_visit(_row(id=None), external_group_id=GROUP.external_id) is None
+
+
+def test_results_accepts_both_envelopes():
+    assert _results({"data": {"total": 1, "results": [{"id": 1}]}}) == [{"id": 1}]
+    assert _results({"data": [{"id": 2}]}) == [{"id": 2}]
+
+
+def test_results_rejects_unexpected_shape():
+    with pytest.raises(NodavlatError):
+        _results({"payload": []})
+
+
+# --- solishtirish -----------------------------------------------------------
+
+
+async def _save_remote(db, tenant, **overrides):
+    row = {
+        "external_child_id": 1000000001,
+        "external_group_id": GROUP.external_id,
+        "pinfl": "11111111111111",
+        "full_name": "TESTOV TEST TESTOVICH",
+        "status": PRESENT,
+        "visit_time": "10:16:13",
+        "spoofing": False,
+        "spoofed": False,
+        "dismissed_at": None,
+    }
+    row.update(overrides)
+    await repository.upsert_visits(db, tenant_id=tenant.id, on_date=ON_DATE, rows=[row])
+    await db.commit()
+
+
+async def _make_child(db, tenant, group, *, pinfl: str | None) -> Child:
+    child = Child(
+        tenant_id=tenant.id, group_id=group.id, first_name="Test", last_name="Bola", pinfl=pinfl
+    )
+    db.add(child)
+    await db.commit()
+    return child
+
+
+async def test_matching_statuses_produce_no_rows(db, tenant, group, admin_user):
+    child = await _make_child(db, tenant, group, pinfl="11111111111111")
+    await upsert_attendance(
+        db,
+        child_id=child.id,
+        on_date=ON_DATE,
+        attendance_status="present",
+        comment=None,
+        marked_by=admin_user.id,
+    )
+    await db.commit()
+    await _save_remote(db, tenant)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert diff.rows == []
+    assert diff.compared == 1
+    assert diff.matched == 1
+
+
+async def test_late_counts_as_present(db, tenant, group, admin_user):
+    # Davlat tizimida "kech qoldi" degan holat yo'q — skaner bolani ko'rgan,
+    # ya'ni kelgan. Bu farq sifatida chiqmasligi kerak.
+    child = await _make_child(db, tenant, group, pinfl="11111111111111")
+    await upsert_attendance(
+        db,
+        child_id=child.id,
+        on_date=ON_DATE,
+        attendance_status="late",
+        comment=None,
+        marked_by=admin_user.id,
+    )
+    await db.commit()
+    await _save_remote(db, tenant)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert diff.rows == []
+
+
+async def test_status_mismatch_is_reported(db, tenant, group, admin_user):
+    child = await _make_child(db, tenant, group, pinfl="11111111111111")
+    await upsert_attendance(
+        db,
+        child_id=child.id,
+        on_date=ON_DATE,
+        attendance_status="absent",
+        comment=None,
+        marked_by=admin_user.id,
+    )
+    await db.commit()
+    await _save_remote(db, tenant, status=PRESENT)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert [row.kind for row in diff.rows] == ["status_mismatch"]
+    assert diff.rows[0].local_status == "absent"
+    assert diff.rows[0].remote_status == PRESENT
+    assert diff.matched == 0
+
+
+async def test_not_marked_locally_is_reported(db, tenant, group):
+    await _make_child(db, tenant, group, pinfl="11111111111111")
+    await _save_remote(db, tenant)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert [row.kind for row in diff.rows] == ["not_marked"]
+
+
+async def test_dismissed_child_is_not_a_status_mismatch(db, tenant, group, admin_user):
+    # Chiqarilgan bola davlat tizimida har kuni "kelmagan" bo'lib turadi.
+    # Uni holat farqi deb ko'rsatish har kuni takrorlanadigan soxta farq
+    # berardi — sabab davomatda emas, ro'yxatdan chiqarilganida.
+    child = await _make_child(db, tenant, group, pinfl="11111111111111")
+    await upsert_attendance(
+        db,
+        child_id=child.id,
+        on_date=ON_DATE,
+        attendance_status="present",
+        comment=None,
+        marked_by=admin_user.id,
+    )
+    await db.commit()
+    await _save_remote(db, tenant, status=ABSENT, dismissed_at=ON_DATE)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert [row.kind for row in diff.rows] == ["dismissed"]
+    assert diff.rows[0].dismissed_at == ON_DATE
+
+
+async def test_child_missing_in_state_system(db, tenant, group):
+    await _make_child(db, tenant, group, pinfl="22222222222222")
+    await _save_remote(db, tenant, pinfl="11111111111111")
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    kinds = sorted(row.kind for row in diff.rows)
+    assert kinds == ["missing_remote", "unknown_child"]
+    assert diff.compared == 0
+
+
+async def test_child_without_pinfl_cannot_be_compared(db, tenant, group):
+    await _make_child(db, tenant, group, pinfl=None)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert [row.kind for row in diff.rows] == ["no_pinfl"]
+    assert diff.compared == 0
+
+
+async def test_inactive_child_is_ignored(db, tenant, group):
+    child = await _make_child(db, tenant, group, pinfl="11111111111111")
+    child.is_active = False
+    await db.commit()
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert diff.rows == []
+
+
+async def test_second_sync_overwrites_instead_of_duplicating(db, tenant, group):
+    await _make_child(db, tenant, group, pinfl="11111111111111")
+    await _save_remote(db, tenant, status=ABSENT, visit_time=None)
+    # Ertalab hech kim skanerdan o'tmagan bo'ladi, kechqurun ro'yxat to'la —
+    # ikkinchi yurish birinchisining ustiga tushishi kerak.
+    await _save_remote(db, tenant, status=PRESENT, visit_time="10:16:13")
+
+    visits = await repository.list_visits(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert len(visits) == 1
+    assert visits[0].status == PRESENT
+    assert visits[0].visit_time == "10:16:13"
+
+
+async def test_diff_is_scoped_to_tenant(db, tenant, group):
+    from app.modules.tenants.models import Tenant
+
+    other = Tenant(name="Boshqa bog'cha")
+    db.add(other)
+    await db.commit()
+
+    await _make_child(db, tenant, group, pinfl="11111111111111")
+    # Nusxa BOSHQA bog'chaga yozildi — bu bog'chaning hisobotiga tushmasligi kerak.
+    await repository.upsert_visits(
+        db,
+        tenant_id=other.id,
+        on_date=ON_DATE,
+        rows=[
+            {
+                "external_child_id": 1000000001,
+                "external_group_id": GROUP.external_id,
+                "pinfl": "11111111111111",
+                "full_name": "TESTOV TEST TESTOVICH",
+                "status": PRESENT,
+                "visit_time": "10:16:13",
+                "spoofing": False,
+                "spoofed": False,
+                "dismissed_at": None,
+            }
+        ],
+    )
+    await db.commit()
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert [row.kind for row in diff.rows] == ["missing_remote"]

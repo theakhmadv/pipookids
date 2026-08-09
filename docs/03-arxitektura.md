@@ -27,6 +27,7 @@ Kod bilan tekshirilgan holat. O'zgarish kiritganda bu hujjatni ham yangilang.
                     │
               ┌─────▼──────────────────────┐
               │ Payme · Telegram · Resend  │
+              │ nodavlat-bogcha (o'qish)   │
               └────────────────────────────┘
 ```
 
@@ -80,6 +81,7 @@ models.py       SQLAlchemy jadvallar
 | `reports` | Dashboard va davr bo'yicha hisobotlar (kunlik/haftalik/oylik/yillik) |
 | `tenants` | Bog'chalar — faqat super-admin |
 | `audit` | O'zgarishlar tarixi |
+| `nodavlat` | nodavlat-bogcha.uz dagi davomatni bizniki bilan solishtirish — **faqat o'qish** |
 
 ---
 
@@ -352,6 +354,9 @@ Hammasi `backend/.env` orqali. Standart qiymatlar `app/core/config.py` da.
 | `ADMIN_ALERT_CHAT_ID` | — | Xatolar shu chatga |
 | `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS` | — | **Majburiy** — adminlarning kirish kodi va parol tiklash |
 | `OTP_EXPIRE_MINUTES` | `5` | |
+| `NODAVLAT_USERNAME`, `NODAVLAT_PASSWORD` | — | nodavlat-bogcha.uz hisobi. Ixtiyoriy: bo'sh bo'lsa solishtirish o'chadi |
+| `NODAVLAT_MTT_ID` | — | Bog'chaning davlat tizimidagi raqami. Yuqoridagi ikkitasi bilan birga majburiy |
+| `NODAVLAT_REGION_ID`, `NODAVLAT_DISTRICT_ID` | — | `reg` va `dist` — saytdagi manzildan ko'chiriladi |
 
 ---
 

@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  ScanFace,
   Stethoscope,
   Users,
   X,
@@ -35,6 +36,7 @@ const LINKS = [
   { href: "/attendance", label: "Davomat", icon: ClipboardList, roles: ["tenant_admin", "teacher", "parent"] },
   { href: "/health", label: "Ko'rik", icon: Stethoscope, roles: ["tenant_admin", "nurse", "teacher"] },
   { href: "/messages", label: "Xabarlar", icon: Inbox, roles: ["tenant_admin", "teacher", "parent"] },
+  { href: "/nodavlat", label: "Davlat tizimi", icon: ScanFace, roles: ["tenant_admin"] },
   { href: "/audit-logs", label: "Tarix", icon: History, roles: ["tenant_admin"] },
 ];
 

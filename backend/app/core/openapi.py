@@ -139,6 +139,14 @@ OPENAPI_TAGS = [
         "description": "Kim nimani o'zgartirgani — o'chirib bo'lmaydigan yozuv.",
     },
     {
+        "name": "nodavlat",
+        "description": (
+            "nodavlat-bogcha.uz — davlat tizimidagi davomatni bizniki bilan "
+            "solishtirish. Faqat o'qish: u yerga hech narsa yozilmaydi. "
+            "Bolalar PINFL bo'yicha juftlanadi."
+        ),
+    },
+    {
         "name": "service",
         "description": "Monitoring uchun. Autentifikatsiya talab qilinmaydi.",
     },

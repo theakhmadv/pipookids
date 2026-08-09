@@ -84,6 +84,21 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     email_from_address: str = "PipooKids <onboarding@resend.dev>"  # brend domeniga moslang
 
+    # Davlat tizimi — nodavlat-bogcha.uz. FAQAT O'QISH uchun: u yerdagi kunlik
+    # davomat olinadi va bizniki bilan solishtiriladi. Hech narsa yozilmaydi.
+    #
+    # Bo'sh qoldirilsa integratsiya butunlay o'chadi — bog'chaning davlat
+    # tizimida hisobi bo'lmasligi ham mumkin, va u holda tizim shusiz ham
+    # to'liq ishlayveradi.
+    nodavlat_api_url: str = "https://api.nodavlat-bogcha.uz"
+    nodavlat_username: str = ""
+    nodavlat_password: str = ""
+    # Bog'chaning davlat tizimidagi raqamlari. Ularni saytda davomat sahifasini
+    # ochib, brauzer manzilidan ko'chiriladi: `mtt=`, `reg=`, `dist=`.
+    nodavlat_mtt_id: str = ""
+    nodavlat_region_id: str = ""
+    nodavlat_district_id: str = ""
+
     @field_validator("jwt_secret_key")
     @classmethod
     def validate_jwt_secret_key(cls, value: str) -> str:
@@ -110,6 +125,17 @@ class Settings(BaseSettings):
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("+asyncpg", "")
+
+    @property
+    def nodavlat_enabled(self) -> bool:
+        """Davlat tizimidan davomat olinadimi.
+
+        Uchala qiymat ham kerak: hisobsiz kira olmaymiz, `mtt` siz esa qaysi
+        bog'chaning davomati so'ralayotgani ma'lum bo'lmaydi. Bittasi tushib
+        qolsa integratsiya jim o'chadi — yarim sozlangan holatda so'rov yuborib,
+        har kuni log'ni xato bilan to'ldirgandan ko'ra shu afzal.
+        """
+        return bool(self.nodavlat_username and self.nodavlat_password and self.nodavlat_mtt_id)
 
 
 settings = Settings()
