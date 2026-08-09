@@ -42,12 +42,20 @@ export function SidePanel({
           visible ? "opacity-100" : "opacity-0"
         }`}
       />
+      {/* `pt-safe` — Telegram to'liq ekranida tepadagi band joy uchun. Panel
+          `fixed` konteyner ichida va oynaning eng tepasidan boshlanadi, ya'ni
+          sarlavha bilan yopish tugmasi Telegram tugmalari ostiga tushardi.
+
+          Surish endi panelda emas, faqat ichki qismida: aks holda chekka ham
+          matn bilan birga surilib ketardi va bir oz aylantirgandan keyin
+          mundarija yana o'sha tugmalar ostiga kirardi. Yon foydasi ham bor —
+          sarlavha ko'rinib turadi. */}
       <div
-        className={`relative flex h-full w-full max-w-[600px] flex-col overflow-y-auto bg-white shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
+        className={`relative flex h-full w-full max-w-[600px] flex-col bg-white pt-safe shadow-xl transition-transform duration-[250ms] ease-out dark:bg-zinc-950 ${
           visible ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between border-b border-[var(--color-panel-border)] p-6 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-panel-border)] p-6 dark:border-zinc-800">
           <p className="text-2xl font-medium text-black dark:text-white">{title}</p>
           <button
             onClick={onClose}
@@ -57,7 +65,7 @@ export function SidePanel({
             <X className="size-5" />
           </button>
         </div>
-        <div className="flex flex-1 flex-col gap-6 p-6">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">{children}</div>
       </div>
     </div>
   );
