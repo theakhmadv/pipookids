@@ -34,6 +34,7 @@ bilan ishlaydi. Ota-onalarning puli to'g'ridan-to'g'ri o'sha bog'chaga tushadi.
 | Davomat | Kunlik belgilash (izoh bilan), oylik jadval |
 | Ko'rik | Ertalabki tibbiy ko'rik: teri va tana harorati (aniq son), kunlik holat va tuzatish (izoh bilan) |
 | Xabarlar | Guruhga, bitta ota-onaga yoki butun bog'chaga Telegram orqali |
+| Davlat tizimi | nodavlat-bogcha.uz dagi davomat bilan solishtirish — kim mos kelmagani ro'yxati |
 | Tarix | Kim nima o'zgartirgani — o'zgarmas yozuv |
 
 ### Tarbiyachi

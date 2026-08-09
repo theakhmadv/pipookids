@@ -1,0 +1,46 @@
+import uuid
+from datetime import date, datetime
+
+from pydantic import BaseModel
+
+# Farqning turi. Frontend shu qiymatga qarab matn tanlaydi, shuning uchun ular
+# ko'rinadigan yozuv emas, kalit.
+#
+#   status_mismatch  ikkalasida ham belgilangan, lekin holat boshqa
+#   not_marked       davlat tizimida bor, biz belgilamaganmiz
+#   missing_remote   bizda bor, davlat tizimining ro'yxatida yo'q
+#   unknown_child    davlat tizimida bor, bizda bunday PINFL yo'q
+#   dismissed        bola davlat tizimidan chiqarilgan, bizda hali faol
+#   no_pinfl         bizdagi bolaning PINFL'i yo'q — solishtirib bo'lmaydi
+DiffKind = str
+
+
+class AttendanceDiffRow(BaseModel):
+    kind: DiffKind
+    child_id: uuid.UUID | None
+    pinfl: str | None
+    full_name: str
+    # Bizdagi holat: present / late / absent / excused, yoki belgilanmagan
+    # bo'lsa None.
+    local_status: str | None
+    # Davlat tizimidagi holat: present / absent, yoki u yerda yozuv bo'lmasa None.
+    remote_status: str | None
+    visit_time: str | None
+    dismissed_at: date | None
+
+
+class AttendanceDiffOut(BaseModel):
+    date: date
+    # Solishtirishga kirgan bolalar soni — ya'ni PINFL'i ikkala tizimda ham
+    # topilganlar. Foizni shundan hisoblash kerak, umumiy bolalar sonidan emas.
+    compared: int
+    matched: int
+    rows: list[AttendanceDiffRow]
+    # Nusxa qachon olingan. None bo'lsa bu kun umuman sinxronlanmagan va
+    # hisobot bo'sh ko'rinadi — buni "farq yo'q" bilan adashtirmaslik kerak.
+    synced_at: datetime | None
+
+
+class SyncResultOut(BaseModel):
+    date: date
+    fetched: int

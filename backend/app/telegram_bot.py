@@ -45,6 +45,7 @@ from app.modules.health.repository import list_health_checks
 from app.modules.invoices.notifications import send_invoice_reminders
 from app.modules.invoices.payme_service import build_checkout_url
 from app.modules.invoices.repository import get_invoice_by_id_only, list_invoices
+from app.modules.nodavlat.service import sync_scheduled
 from app.modules.users.repository import (
     get_by_telegram_chat_id,
     list_linked_chat_ids,
@@ -57,6 +58,8 @@ logger = logging.getLogger("pipookids.telegram_bot")
 
 TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 REMINDER_HOUR = 10
+# Davlat tizimidan davomat nusxasi olinadigan soat — kun tugagandan keyin.
+NODAVLAT_SYNC_HOUR = 19
 
 
 def _bugun() -> date:
@@ -886,11 +889,12 @@ async def _sync_chat_menus(bot: Bot) -> None:
 
 
 REMINDER_LAST_RUN_KEY = "bot:reminders:last_run_date"
+NODAVLAT_SYNC_LAST_RUN_KEY = "bot:nodavlat:last_run_date"
 
 
-def _seconds_until_next_reminder_run() -> float:
+def _seconds_until_daily_run(hour: int) -> float:
     now = datetime.now(TASHKENT_TZ)
-    next_run = now.replace(hour=REMINDER_HOUR, minute=0, second=0, microsecond=0)
+    next_run = now.replace(hour=hour, minute=0, second=0, microsecond=0)
     if next_run <= now:
         next_run += timedelta(days=1)
     return (next_run - now).total_seconds()
@@ -924,11 +928,50 @@ async def _run_daily_reminders_loop() -> None:
             logger.exception("O'tkazib yuborilgan kunlik eslatmalarni yuborishda xatolik")
 
     while True:
-        await asyncio.sleep(_seconds_until_next_reminder_run())
+        await asyncio.sleep(_seconds_until_daily_run(REMINDER_HOUR))
         try:
             await _send_reminders_once()
         except Exception:
             logger.exception("Kunlik to'lov eslatmalarini yuborishda xatolik")
+
+
+async def _sync_nodavlat_once() -> None:
+    """Bugungi davomat nusxasini davlat tizimidan oladi — bir kunda bir marta."""
+    today = datetime.now(TASHKENT_TZ).date()
+    if await redis_client.get(NODAVLAT_SYNC_LAST_RUN_KEY) == today.isoformat():
+        return
+
+    await sync_scheduled(today)
+    await redis_client.set(NODAVLAT_SYNC_LAST_RUN_KEY, today.isoformat())
+
+
+async def _run_daily_nodavlat_sync_loop() -> None:
+    """Davlat tizimidagi davomatni har kuni kechqurun ko'chirib oladi.
+
+    Kechqurun, chunki skanerdan o'tish ertalab bo'ladi (davomat 09:30–10:30
+    atrofida yig'iladi), lekin kun davomida o'zgarishi mumkin: moderator
+    shubhali FaceID suratini keyinroq qabul qiladi yoki rad etadi. Ertalab
+    olingan nusxa shu sababli to'liq bo'lmasdi.
+
+    Sinsa, o'sha kun nusxasiz qoladi va admin uni `POST /nodavlat/sync`
+    orqali qo'lda oladi — bu sikl davomatning o'ziga tegmaydi, shuning
+    uchun uzilishi hech narsani to'xtatmaydi.
+    """
+    if not settings.nodavlat_enabled:
+        return
+
+    if datetime.now(TASHKENT_TZ).hour >= NODAVLAT_SYNC_HOUR:
+        try:
+            await _sync_nodavlat_once()
+        except Exception:
+            logger.exception("O'tkazib yuborilgan nodavlat sinxronlashda xatolik")
+
+    while True:
+        await asyncio.sleep(_seconds_until_daily_run(NODAVLAT_SYNC_HOUR))
+        try:
+            await _sync_nodavlat_once()
+        except Exception:
+            logger.exception("Nodavlat davomatini sinxronlashda xatolik")
 
 
 def _update_chat_id(event: ErrorEvent) -> int | None:
@@ -1103,6 +1146,7 @@ async def main() -> None:
     background_tasks = {
         asyncio.create_task(_sync_chat_menus(bot)),
         asyncio.create_task(_run_daily_reminders_loop()),
+        asyncio.create_task(_run_daily_nodavlat_sync_loop()),
     }
 
     try:

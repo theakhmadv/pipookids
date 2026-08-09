@@ -986,3 +986,52 @@ export function getPeriodSummary(
   const suffix = query.toString() ? `?${query}` : "";
   return request<TodaySummaryOut>(`/reports/summary${suffix}`, authed(token));
 }
+
+// --- Davlat tizimi (nodavlat-bogcha.uz) bilan solishtirish -------------------
+
+/** Farqning turi. Matn `DIFF_LABELS` da — bu yerda faqat kalit. */
+export type DiffKind =
+  | "status_mismatch"
+  | "not_marked"
+  | "missing_remote"
+  | "unknown_child"
+  | "dismissed"
+  | "no_pinfl";
+
+export interface AttendanceDiffRow {
+  kind: DiffKind;
+  child_id: string | null;
+  pinfl: string | null;
+  full_name: string;
+  local_status: string | null;
+  remote_status: string | null;
+  visit_time: string | null;
+  dismissed_at: string | null;
+}
+
+export interface AttendanceDiffOut {
+  date: string;
+  compared: number;
+  matched: number;
+  rows: AttendanceDiffRow[];
+  /** Nusxa qachon olingan. `null` — bu kun umuman sinxronlanmagan; buni
+   * "farq yo'q" bilan adashtirmaslik kerak. */
+  synced_at: string | null;
+}
+
+export interface NodavlatSyncResult {
+  date: string;
+  fetched: number;
+}
+
+/** Saqlangan nusxa ustida solishtiradi. Davlat tizimiga so'rov YUBORMAYDI —
+ * o'tgan kunlarni ochish begona serverni bezovta qilmasligi kerak. */
+export function getAttendanceDiff(token: string, date: string): Promise<AttendanceDiffOut> {
+  return request<AttendanceDiffOut>(`/nodavlat/attendance-diff?date=${date}`, authed(token));
+}
+
+/** Davlat tizimidan yangi nusxa oladi. Bu YAGONA joy tashqariga chiqadi,
+ * shuning uchun uni faqat foydalanuvchi tugmani bosganda chaqiring. */
+export function syncNodavlat(token: string, date: string): Promise<NodavlatSyncResult> {
+  return request<NodavlatSyncResult>(`/nodavlat/sync?date=${date}`, authed(token, { method: "POST" }));
+}

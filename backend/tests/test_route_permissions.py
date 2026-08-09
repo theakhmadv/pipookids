@@ -91,6 +91,13 @@ MATRIX: list[tuple[str, str, set[str] | None]] = [
     ("GET", "/reports/platform", SUPER),
     # --- Tarix ---
     ("GET", "/audit-logs", ADMIN),
+    # --- Davlat tizimi bilan solishtirish ---
+    #
+    # Faqat admin. Tarbiyachi o'z guruhining davomatini belgilaydi, lekin
+    # uning davlat tizimidagi yozuv bilan farqi — bog'chaning rasmiy
+    # hisobotiga tegishli masala va uni admin ko'radi.
+    ("GET", "/nodavlat/attendance-diff?date=2026-08-07", ADMIN),
+    ("POST", "/nodavlat/sync?date=2026-08-07", ADMIN),
     # --- Bog'chalar (faqat super-admin) ---
     ("POST", "/tenants", SUPER),
     ("GET", "/tenants", SUPER),
