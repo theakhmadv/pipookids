@@ -13,7 +13,7 @@ from app.core.database import async_session_maker
 from app.core.redis import redis_client
 from app.modules.attendance.repository import list_attendance
 from app.modules.children.models import Child
-from app.modules.children.repository import list_children
+from app.modules.children.repository import list_children, list_groups
 from app.modules.nodavlat import repository
 from app.modules.nodavlat.client import (
     ABSENT,
@@ -61,7 +61,10 @@ def _local_status_map(records) -> dict[uuid.UUID, str]:
 
 
 def _compare_row(
-    child: Child, local_status: str | None, visit: NodavlatVisit | None
+    child: Child,
+    local_status: str | None,
+    visit: NodavlatVisit | None,
+    local_group: str | None,
 ) -> AttendanceDiffRow | None:
     """Bitta bolaning ikki tizimdagi holatini solishtiradi.
 
@@ -79,6 +82,8 @@ def _compare_row(
             full_name=full_name,
             local_status=local_status,
             remote_status=None,
+            local_group=local_group,
+            remote_group=None,
             visit_time=None,
             dismissed_at=None,
         )
@@ -91,6 +96,8 @@ def _compare_row(
             full_name=full_name,
             local_status=local_status,
             remote_status=None,
+            local_group=local_group,
+            remote_group=None,
             visit_time=None,
             dismissed_at=None,
         )
@@ -106,6 +113,8 @@ def _compare_row(
             full_name=full_name,
             local_status=local_status,
             remote_status=visit.status,
+            local_group=local_group,
+            remote_group=visit.external_group_name,
             visit_time=visit.visit_time,
             dismissed_at=visit.dismissed_at,
         )
@@ -118,6 +127,8 @@ def _compare_row(
             full_name=full_name,
             local_status=None,
             remote_status=visit.status,
+            local_group=local_group,
+            remote_group=visit.external_group_name,
             visit_time=visit.visit_time,
             dismissed_at=None,
         )
@@ -132,6 +143,8 @@ def _compare_row(
         full_name=full_name,
         local_status=local_status,
         remote_status=visit.status,
+        local_group=local_group,
+        remote_group=visit.external_group_name,
         visit_time=visit.visit_time,
         dismissed_at=None,
     )
@@ -145,6 +158,7 @@ async def compare_day(db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date) 
     ertami-kech noto'g'ri juftlik berardi. PINFL esa bitta.
     """
     children = await list_children(db, tenant_id=tenant_id, is_active=True)
+    group_names = {group.id: group.name for group in await list_groups(db, tenant_id=tenant_id)}
     records = await list_attendance(
         db, tenant_id=tenant_id, date_from=on_date, date_to=on_date
     )
@@ -164,7 +178,12 @@ async def compare_day(db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date) 
             seen_pinfls.add(child.pinfl)
             compared += 1
 
-        row = _compare_row(child, local_status_by_child.get(child.id), visit)
+        row = _compare_row(
+            child,
+            local_status_by_child.get(child.id),
+            visit,
+            group_names.get(child.group_id) if child.group_id else None,
+        )
         if row is None:
             matched += 1
         else:
@@ -184,6 +203,8 @@ async def compare_day(db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date) 
                 full_name=visit.full_name,
                 local_status=None,
                 remote_status=visit.status,
+                local_group=None,
+                remote_group=visit.external_group_name,
                 visit_time=visit.visit_time,
                 dismissed_at=visit.dismissed_at,
             )

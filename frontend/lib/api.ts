@@ -1005,6 +1005,9 @@ export interface AttendanceDiffRow {
   full_name: string;
   local_status: string | null;
   remote_status: string | null;
+  /** Bolaning guruhi ikki tomonda — ular boshqacha bo'lishi mumkin. */
+  local_group: string | null;
+  remote_group: string | null;
   visit_time: string | null;
   dismissed_at: string | null;
 }

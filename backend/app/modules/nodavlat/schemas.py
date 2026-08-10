@@ -23,8 +23,13 @@ class AttendanceDiffRow(BaseModel):
     # Bizdagi holat: present / late / absent / excused, yoki belgilanmagan
     # bo'lsa None.
     local_status: str | None
-    # Davlat tizimidagi holat: present / absent, yoki u yerda yozuv bo'lmasa None.
+    # Davlat tizimidagi holat, yoki u yerda yozuv bo'lmasa None.
     remote_status: str | None
+    # Bolaning guruhi ikki tomonda. Ular boshqacha bo'lishi mumkin — bola
+    # bir tizimda ko'chirilib, ikkinchisida eski guruhda qolib ketishi
+    # odatiy hol, va farqning sababi ko'pincha aynan shu.
+    local_group: str | None
+    remote_group: str | None
     visit_time: str | None
     dismissed_at: date | None
 

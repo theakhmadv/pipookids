@@ -60,7 +60,7 @@ def test_visit_time_is_none_when_absent():
 
 
 def test_present_when_bf1_is_one():
-    visit = _parse_visit(_row(), external_group_id=GROUP.external_id)
+    visit = _parse_visit(_row(), group=GROUP)
     assert visit.status == PRESENT
     assert visit.visit_time == "10:16:13"
 
@@ -69,7 +69,7 @@ def test_absent_when_bf1_is_null():
     # Haqiqiy javobda kelmagan bolada `bf1` 0 emas, NULL bo'ladi va `bf2` 1.
     visit = _parse_visit(
         _row(bf1=None, bf2=1, spoofing=None, spoofed=None, visit_time=None),
-        external_group_id=GROUP.external_id,
+        group=GROUP,
     )
     assert visit.status == ABSENT
     assert visit.visit_time is None
@@ -78,13 +78,13 @@ def test_absent_when_bf1_is_null():
 def test_dismissed_date_is_parsed():
     visit = _parse_visit(
         _row(bf1=None, bf2=1, dismissed_at="07.08.2026 10:51:08"),
-        external_group_id=GROUP.external_id,
+        group=GROUP,
     )
     assert visit.dismissed_at == date(2026, 8, 7)
 
 
 def test_row_without_id_is_skipped():
-    assert _parse_visit(_row(id=None), external_group_id=GROUP.external_id) is None
+    assert _parse_visit(_row(id=None), group=GROUP) is None
 
 
 def test_results_accepts_both_envelopes():
@@ -104,6 +104,7 @@ async def _save_remote(db, tenant, **overrides):
     row = {
         "external_child_id": 1000000001,
         "external_group_id": GROUP.external_id,
+        "external_group_name": GROUP.name,
         "pinfl": "11111111111111",
         "full_name": "TESTOV TEST TESTOVICH",
         "status": PRESENT,
@@ -266,22 +267,20 @@ def test_review_is_read_from_the_spoofing_flag():
     # "Tekshiruvda" qatorda `bf1` NOL bo'ladi (null emas) va `spoofing` 1.
     visit = _parse_visit(
         _row(bf1=0, spoofing=1, spoofed=0, visit_time="10.08.2026<br>12:21:38"),
-        external_group_id=GROUP.external_id,
+        group=GROUP,
     )
     assert visit.status == REVIEW
     assert visit.visit_time == "12:21:38"
 
 
 def test_rejected_is_read_from_the_spoofed_flag():
-    visit = _parse_visit(
-        _row(bf1=0, spoofing=0, spoofed=1), external_group_id=GROUP.external_id
-    )
+    visit = _parse_visit(_row(bf1=0, spoofing=0, spoofed=1), group=GROUP)
     assert visit.status == REJECTED
 
 
 def test_confirmed_wins_over_the_other_flags():
     # Ikkitasi bir vaqtda qo'yilgan bo'lsa, tasdiqlangani ustun.
-    visit = _parse_visit(_row(bf1=1, spoofing=1), external_group_id=GROUP.external_id)
+    visit = _parse_visit(_row(bf1=1, spoofing=1), group=GROUP)
     assert visit.status == PRESENT
 
 
@@ -460,3 +459,37 @@ async def test_diff_is_scoped_to_tenant(db, tenant, group):
     diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
 
     assert [row.kind for row in diff.rows] == ["missing_remote"]
+
+
+async def test_diff_row_carries_both_group_names(db, tenant, group, admin_user):
+    # Bolaning guruhi ikki tizimda boshqacha bo'lishi mumkin va farqning
+    # sababi ko'pincha aynan shu — ro'yxatda ikkalasi ham ko'rinishi kerak.
+    child = await _make_child(db, tenant, group, pinfl="11111111111111")
+    await upsert_attendance(
+        db,
+        child_id=child.id,
+        on_date=ON_DATE,
+        attendance_status="absent",
+        comment=None,
+        marked_by=admin_user.id,
+    )
+    await db.commit()
+    await _save_remote(db, tenant, status=PRESENT, external_group_name="Katta guruh")
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert [row.kind for row in diff.rows] == ["status_mismatch"]
+    assert diff.rows[0].local_group == group.name
+    assert diff.rows[0].remote_group == "Katta guruh"
+
+
+async def test_group_name_is_none_for_older_snapshots(db, tenant, group):
+    # Ustun paydo bo'lishidan oldin olingan nusxalarda nom yo'q — sahifa
+    # buni bo'sh ko'rsatishi kerak, qulamasligi emas.
+    await _make_child(db, tenant, group, pinfl="11111111111111")
+    await _save_remote(db, tenant, external_group_name=None)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert diff.rows[0].remote_group is None
+    assert diff.rows[0].local_group == group.name

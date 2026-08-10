@@ -110,6 +110,11 @@ class RemoteGroup:
 class RemoteVisit:
     external_child_id: int
     external_group_id: int
+    # Guruh nomi shu yerda saqlanadi, alohida jadvalda emas. Bolaning ismi
+    # ham shunday turibdi va sabab bir xil: bu begona tizimning o'sha kungi
+    # holati, keyin o'zgarishi mumkin va o'zgarishi ham kerak emas —
+    # hisobot o'sha kunda nima bo'lganini ko'rsatishi kerak.
+    external_group_name: str
     pinfl: str | None
     full_name: str
     status: str
@@ -176,7 +181,7 @@ def _parse_date(value: object) -> date | None:
         return None
 
 
-def _parse_visit(row: dict, *, external_group_id: int) -> RemoteVisit | None:
+def _parse_visit(row: dict, *, group: RemoteGroup) -> RemoteVisit | None:
     external_child_id = _as_int(row.get("id"))
     if external_child_id is None:
         logger.warning("Bola id'siz qator o'tkazib yuborildi: %r", row)
@@ -198,7 +203,8 @@ def _parse_visit(row: dict, *, external_group_id: int) -> RemoteVisit | None:
 
     return RemoteVisit(
         external_child_id=external_child_id,
-        external_group_id=external_group_id,
+        external_group_id=group.external_id,
+        external_group_name=group.name,
         pinfl=pinfl,
         full_name=str(row.get("name") or "").strip(),
         status=status,
@@ -368,7 +374,7 @@ async def fetch_group_visits(
 
     visits = []
     for row in rows:
-        visit = _parse_visit(row, external_group_id=group.external_id)
+        visit = _parse_visit(row, group=group)
         if visit is not None:
             visits.append(visit)
     return visits
