@@ -1,16 +1,15 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_tenant_id, require_roles
 from app.core.roles import Role
-from app.modules.nodavlat.client import NodavlatError
-from app.modules.nodavlat.schemas import AttendanceDiffOut, SyncResultOut
-from app.modules.nodavlat.service import compare_day, sync_day
+from app.modules.nodavlat.schemas import AttendanceDiffOut, SyncStartedOut
+from app.modules.nodavlat.service import compare_day, run_sync_job, start_sync
 
 router = APIRouter(prefix="/nodavlat", tags=["nodavlat"])
 
@@ -51,19 +50,30 @@ async def attendance_diff_route(
 
 @router.post(
     "/sync",
-    summary="Davlat tizimidan davomatni yangilash",
-    response_model=SyncResultOut,
+    summary="Davlat tizimidan davomatni yangilashni boshlash",
+    response_model=SyncStartedOut,
+    status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
 )
 async def sync_route(
+    background_tasks: BackgroundTasks,
     on_date: date = Query(alias="date"),
     tenant_id: str | None = Depends(get_current_tenant_id),
-    db: AsyncSession = Depends(get_db),
-) -> SyncResultOut:
+) -> SyncStartedOut:
+    """Ishni boshlaydi va darhol qaytadi — natijani kutmaydi.
+
+    Bir kunni olish uchun davlat tizimiga bir nechta so'rov ketadi va qancha
+    davom etishi bizga bog'liq emas. Brauzer 30 soniyada, nginx 60 da
+    ulanishni uzadi: javobni kutadigan so'rov "vaqt tugadi" bilan qulardi,
+    ish esa orqada muvaffaqiyatli tugagan bo'lardi.
+
+    Natija `GET /nodavlat/attendance-diff` dagi `sync_state` orqali bilinadi.
+    """
     _require_enabled()
-    try:
-        return await sync_day(db, tenant_id=_require_tenant(tenant_id), on_date=on_date)
-    except NodavlatError as exc:
-        # 502 — xato bizda emas, tashqi tizimda. Adminga buni aynan shunday
-        # aytish kerak: aks holda u o'z sozlamasini qidirib vaqt yo'qotadi.
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    tenant = _require_tenant(tenant_id)
+
+    started = await start_sync(tenant_id=tenant, on_date=on_date)
+    if started:
+        background_tasks.add_task(run_sync_job, tenant, on_date)
+
+    return SyncStartedOut(date=on_date, started=started)

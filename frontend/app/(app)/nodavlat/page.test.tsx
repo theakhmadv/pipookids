@@ -38,6 +38,8 @@ function diff(overrides: Partial<AttendanceDiffOut> = {}): AttendanceDiffOut {
     matched: 0,
     rows: [],
     synced_at: "2026-08-10T19:00:00",
+    sync_state: "idle",
+    sync_error: null,
     ...overrides,
   };
 }
@@ -46,7 +48,7 @@ beforeEach(() => {
   getAttendanceDiff.mockReset();
   syncNodavlat.mockReset();
   getAttendanceDiff.mockResolvedValue(diff());
-  syncNodavlat.mockResolvedValue({ date: todayIso(), fetched: 30 });
+  syncNodavlat.mockResolvedValue({ date: todayIso(), started: true });
 });
 
 function pressCompare() {
@@ -77,6 +79,41 @@ describe("davlat tizimiga so'rov qachon ketadi", () => {
     pressCompare();
 
     await waitFor(() => expect(getAttendanceDiff).toHaveBeenCalled());
+  });
+});
+
+describe("fon vazifasini kutish", () => {
+  // Sinxronlash brauzer kutadigan vaqtdan uzoq davom etadi, shuning uchun
+  // so'rov faqat ishni boshlaydi. Agar sahifa `running` holatini kutmasa,
+  // admin har safar bo'sh natija ko'rib, "ishlamadi" deb o'ylardi — aslida
+  // ma'lumot bir necha soniyadan keyin kelardi.
+  it("`running` tugaguncha kutadi va keyin natijani ko'rsatadi", async () => {
+    vi.useFakeTimers();
+    getAttendanceDiff
+      .mockResolvedValueOnce(diff({ sync_state: "running", synced_at: null }))
+      .mockResolvedValueOnce(diff({ sync_state: "running", synced_at: null }))
+      .mockResolvedValue(diff({ sync_state: "idle" }));
+
+    render(<NodavlatPage />);
+    pressCompare();
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+
+    expect(await screen.findByText(/Farq topilmadi/)).toBeInTheDocument();
+    expect(getAttendanceDiff).toHaveBeenCalledTimes(3);
+  });
+
+  it("fondagi xatoni ko'rsatadi", async () => {
+    // Xato fon vazifasida yuz beradi, ya'ni POST javobida emas — sababni
+    // faqat shu maydondan bilib olamiz.
+    getAttendanceDiff.mockResolvedValue(
+      diff({ sync_state: "error", sync_error: "Login yoki parol noto'g'ri", synced_at: null })
+    );
+    render(<NodavlatPage />);
+    pressCompare();
+
+    expect(await screen.findByText(/Login yoki parol noto'g'ri/)).toBeInTheDocument();
   });
 });
 

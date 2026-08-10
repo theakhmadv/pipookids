@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import {
   ApiError,
@@ -11,6 +11,21 @@ import {
   getAttendanceDiff,
   syncNodavlat,
 } from "@/lib/api";
+
+/** Sinxronlash fonda ketadi, shuning uchun sahifa uni kuzatib turadi.
+ *
+ * Oraliq katta emas: bir kunni olish odatda o'nlab soniya davom etadi va
+ * har uch soniyada bir marta so'rash o'z serverimizga sezilarli yuk emas —
+ * davlat tizimiga esa bu so'rovlar umuman bormaydi. */
+const POLL_INTERVAL_MS = 3000;
+/** Kutishning chegarasi. Serverdagi belgi 15 daqiqada o'zi so'nadi, lekin
+ * odam ekranga bunchalik qaramaydi: besh daqiqadan keyin kutishdan ma'no
+ * yo'q va nima bo'lgani baribir sahifani qayta ochganda ko'rinadi. */
+const POLL_TIMEOUT_MS = 5 * 60 * 1000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 const MONTH_LABELS = [
   "yanvar",
@@ -125,38 +140,73 @@ export default function NodavlatPage() {
   // qolib ketmasligi kerak — u boshqa kunga tegishli bo'lardi.
   const [resultDate, setResultDate] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waitingForSync, setWaitingForSync] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Har yangi yurish oldingisini bekor qiladi. Bunisiz sana almashtirilganda
+  // eski kunning kuzatuv sikli fonda aylanaverar va tugagach ekranni boshqa
+  // kunning natijasi bilan almashtirib qo'yardi.
+  const runIdRef = useRef(0);
 
   const isToday = date === todayIso;
 
   const compare = useCallback(
     async (forDate: string, { fetchRemote }: { fetchRemote: boolean }) => {
       if (!token) return;
+      const runId = ++runIdRef.current;
       setBusy(true);
       setError(null);
       try {
-        // Tashqi tizimga faqat shu yerda boriladi. Yangilash sinsa ham
-        // solishtirish davom etadi — saqlangan nusxa ustida.
+        // Tashqi tizimga faqat shu yerda boriladi — va so'rov natijani
+        // kutmaydi, faqat ishni boshlaydi.
+        //
+        // Boshlash sinsa ham to'xtamaymiz: eski nusxa bo'lsa, uni ko'rsatgan
+        // ma'qul. "Yangilab bo'lmadi" — "hech narsa yo'q" degani emas.
+        let startError: string | null = null;
         if (fetchRemote) {
           try {
             await syncNodavlat(token, forDate);
+            setWaitingForSync(true);
           } catch (err) {
-            setError(
-              err instanceof ApiError
-                ? `Davlat tizimidan yangilab bo'lmadi: ${err.message}`
-                : "Davlat tizimiga ulanib bo'lmadi"
-            );
+            startError =
+              err instanceof ApiError ? err.message : "Davlat tizimiga ulanib bo'lmadi";
           }
         }
-        const data = await getAttendanceDiff(token, forDate);
+
+        let data = await getAttendanceDiff(token, forDate);
+        const deadline = Date.now() + POLL_TIMEOUT_MS;
+        while (data.sync_state === "running" && Date.now() < deadline) {
+          await sleep(POLL_INTERVAL_MS);
+          if (runIdRef.current !== runId) return;
+          data = await getAttendanceDiff(token, forDate);
+        }
+
+        if (runIdRef.current !== runId) return;
         setResult(data);
         setResultDate(forDate);
+
+        // Fon vazifasi qulagan bo'lsa, sababi shu yerda keladi. Uni
+        // ko'rsatmasak, ekranda "nusxa yo'q" turardi va nima uchun ekani
+        // hech qayerdan bilinmasdi.
+        if (startError) {
+          setError(`Davlat tizimidan yangilab bo'lmadi: ${startError}`);
+        } else if (data.sync_error) {
+          setError(`Davlat tizimidan yangilab bo'lmadi: ${data.sync_error}`);
+        } else if (data.sync_state === "running") {
+          setError(
+            "Davlat tizimidan olish hali tugamadi. Sahifani birozdan keyin qayta oching."
+          );
+        }
       } catch (err) {
+        if (runIdRef.current !== runId) return;
         setError(err instanceof ApiError ? err.message : "Solishtirishda xatolik yuz berdi");
         setResult(null);
         setResultDate(null);
       } finally {
-        setBusy(false);
+        if (runIdRef.current === runId) {
+          setBusy(false);
+          setWaitingForSync(false);
+        }
       }
     },
     [token]
@@ -164,10 +214,13 @@ export default function NodavlatPage() {
 
   function selectDate(next: string) {
     if (!next) return;
+    runIdRef.current += 1;
     setDate(next);
     setResult(null);
     setResultDate(null);
     setError(null);
+    setBusy(false);
+    setWaitingForSync(false);
   }
 
   if (loading || !user) return null;
@@ -234,13 +287,19 @@ export default function NodavlatPage() {
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-black px-4 py-3 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
         >
           {busy && <RefreshCw className="size-4 animate-spin" strokeWidth={2} />}
-          {busy ? "Solishtirilmoqda..." : "Davomatni solishtirish"}
+          {!busy
+            ? "Davomatni solishtirish"
+            : waitingForSync
+              ? "Davlat tizimidan olinmoqda..."
+              : "Solishtirilmoqda..."}
         </button>
 
         <p className="mt-2 text-center text-xs text-[var(--color-muted)]">
-          {isToday
-            ? "Bugungi kun uchun davlat tizimidan yangi ma'lumot olinadi."
-            : "O'tgan kunlar o'z bazamizdan olinadi — davlat tizimiga so'rov yuborilmaydi."}
+          {waitingForSync
+            ? "Bu bir necha o'n soniya davom etishi mumkin — sahifani yopmang."
+            : isToday
+              ? "Bugungi kun uchun davlat tizimidan yangi ma'lumot olinadi."
+              : "O'tgan kunlar o'z bazamizdan olinadi — davlat tizimiga so'rov yuborilmaydi."}
         </p>
       </div>
 
