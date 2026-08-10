@@ -1,5 +1,5 @@
 /**
- * Bekor qilish menyusi uchun testlar.
+ * Ko'rik sahifasi: bekor qilish menyusi va kelganlar/kelmaganlar yorliqlari.
  *
  * Hamshira ro'yxatni tez to'ldiradi va kelmagan bolaga adashib teri yoki
  * harorat qo'yib yuborishi mumkin. Menyu ko'rinmay qolsa yoki bo'sh qatorda
@@ -53,6 +53,18 @@ function todayIso(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+const ABSENT_CHILD = {
+  id: "c2",
+  first_name: "Kelmagan",
+  last_name: "Bola",
+  middle_name: null,
+  group_id: "g1",
+  pinfl: null,
+  birth_date: null,
+  created_at: "2026-01-01T00:00:00",
+  is_active: true,
+};
 
 const CHILD = {
   id: "c1",
@@ -134,5 +146,68 @@ describe("bekor qilish menyusi", () => {
         date: todayIso(),
       })
     );
+  });
+});
+
+
+describe("kelganlar / kelmaganlar yorliqlari", () => {
+  // Sahifa telefon kartochkalarini ham, jadvalni ham bir vaqtda chizadi
+  // (biri CSS bilan yashiriladi), shuning uchun ism DOM'da ikki marta
+  // uchraydi — `getAllByText` shuning uchun.
+  const shown = (name: string) => screen.queryAllByText(name).length > 0;
+
+  beforeEach(() => {
+    listChildren.mockResolvedValue([CHILD, ABSENT_CHILD]);
+    listPresentChildren.mockResolvedValue({ date: todayIso(), child_ids: ["c1"], marked_total: 2 });
+  });
+
+  it("standart holatda faqat kelganlar ko'rinadi", async () => {
+    render(<HealthPage />);
+
+    await screen.findAllByText("Test Bola");
+    expect(shown("Kelmagan Bola")).toBe(false);
+  });
+
+  it("«Kelmaganlar» yorlig'i kelmaganlarni ko'rsatadi", async () => {
+    render(<HealthPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Kelmaganlar/ }));
+
+    await screen.findAllByText("Kelmagan Bola");
+    expect(shown("Test Bola")).toBe(false);
+  });
+
+  it("«Barchasi» ikkalasini ham ko'rsatadi", async () => {
+    render(<HealthPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Barchasi/ }));
+
+    await screen.findAllByText("Test Bola");
+    expect(shown("Kelmagan Bola")).toBe(true);
+  });
+
+  it("«Hamma terisi toza» faqat kelganlar yorlig'ida turadi", async () => {
+    // Tugma ko'rinib turgan ro'yxat bo'yicha ishlaydi. Kelmaganlar ustida
+    // bosilsa, bog'chada bo'lmagan bolalarga teri belgisini qo'yardi.
+    render(<HealthPage />);
+
+    expect(await screen.findByRole("button", { name: /Hamma terisi toza/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Kelmaganlar/ }));
+    expect(screen.queryByRole("button", { name: /Hamma terisi toza/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Barchasi/ }));
+    expect(screen.queryByRole("button", { name: /Hamma terisi toza/ })).not.toBeInTheDocument();
+  });
+
+  it("davomat belgilanmagan bo'lsa yorliqlar umuman chiqmaydi", async () => {
+    // Bo'linishning ma'nosi yo'q: hamma "kelmagan" bo'lib chiqardi.
+    listPresentChildren.mockResolvedValue({ date: todayIso(), child_ids: [], marked_total: 0 });
+    render(<HealthPage />);
+
+    expect(await screen.findByText(/davomat hali belgilanmagan/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Kelganlar/ })).not.toBeInTheDocument();
+    expect(shown("Test Bola")).toBe(true);
+    expect(shown("Kelmagan Bola")).toBe(true);
   });
 });
