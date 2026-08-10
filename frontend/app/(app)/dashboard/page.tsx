@@ -17,11 +17,9 @@ import { useAuth } from "@/components/AuthProvider";
 import { PERIOD_TITLES, PeriodPicker, usePeriodState } from "@/components/PeriodPicker";
 import {
   ApiError,
-  type AttendanceDiffOut,
   type HealthSummaryOut,
   type PlatformSummaryOut,
   type TodaySummaryOut,
-  getAttendanceDiff,
   getHealthSummary,
   getPeriodSummary,
   getPlatformSummary,
@@ -43,33 +41,6 @@ const MONTH_LABELS = [
   "noyabr",
   "dekabr",
 ];
-
-/** Guruh qatorining foizi — belgilangan bolalardan. */
-function groupRate(g: { present_count: number; absent_count: number }): string {
-  const marked = g.present_count + g.absent_count;
-  return marked > 0 ? `${Math.round((g.present_count / marked) * 100)}%` : "—";
-}
-
-/** Guruhda hali belgilanmagan bolalar. Faqat bir kunlik ko'rinishda ma'noli. */
-function groupUnmarked(g: {
-  present_count: number;
-  absent_count: number;
-  active_children: number;
-}): number {
-  return Math.max(g.active_children - (g.present_count + g.absent_count), 0);
-}
-
-function MiniStat({ label, value, dot }: { label: string; value: number; dot: string }) {
-  return (
-    <div className="rounded-xl border border-[var(--color-panel-border)] p-3 dark:border-zinc-800">
-      <div className="flex items-center gap-1.5">
-        <span className={`size-2 shrink-0 rounded-full ${dot}`} />
-        <p className="text-xs text-[var(--color-muted)]">{label}</p>
-      </div>
-      <p className="mt-1 text-lg font-semibold text-black dark:text-white">{value}</p>
-    </div>
-  );
-}
 
 function formatSum(value: string): string {
   return `${Number(value).toLocaleString("uz-UZ")} so'm`;
@@ -98,7 +69,6 @@ export default function DashboardPage() {
   const [summary, setSummary] = useState<TodaySummaryOut | null>(null);
   const [health, setHealth] = useState<HealthSummaryOut | null>(null);
   const [platformSummary, setPlatformSummary] = useState<PlatformSummaryOut | null>(null);
-  const [nodavlat, setNodavlat] = useState<AttendanceDiffOut | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const periodState = usePeriodState();
@@ -148,29 +118,6 @@ export default function DashboardPage() {
 
   useAutoReload(reloadPlatform);
 
-  // Davlat tizimi bilan solishtirish — faqat admin va faqat BIR KUNLIK
-  // ko'rinishda: solishtirish kun bo'yicha yig'iladi va haftalik yoki oylik
-  // yakuni yo'q.
-  //
-  // So'rov faqat bizning bazamizga boradi. Davlat tizimiga chiqish har
-  // kecha bir marta bo'ladi va bosh sahifani ochish uni qo'zg'atmaydi.
-  const needsNodavlat = isTenantAdmin && period === "day";
-  const reloadNodavlat = useCallback(async () => {
-    if (!token || !needsNodavlat) {
-      setNodavlat(null);
-      return;
-    }
-    try {
-      setNodavlat(await getAttendanceDiff(token, anchor));
-    } catch {
-      // Integratsiya sozlanmagan bo'lishi mumkin — bosh sahifa bu sababli
-      // xato ko'rsatmasligi kerak, bo'lim shunchaki chiqmaydi.
-      setNodavlat(null);
-    }
-  }, [token, needsNodavlat, anchor]);
-
-  useAutoReload(reloadNodavlat);
-
   useEffect(() => {
     if (showTelegramInfo) {
       getTelegramBotUsername()
@@ -214,43 +161,16 @@ export default function DashboardPage() {
   // --- Bog'cha admini ------------------------------------------------------
 
   if (isTenantAdmin) {
-    const adminMarks = (summary?.total_present ?? 0) + (summary?.total_absent ?? 0);
-    const adminRate =
-      adminMarks > 0 ? Math.round(((summary?.total_present ?? 0) / adminMarks) * 100) : null;
-    const adminUnmarked =
-      period === "day" ? Math.max((summary?.total_children ?? 0) - adminMarks, 0) : 0;
-
     return (
       <>
         {errorBanner}
         {periodHeader(PERIOD_TITLES[period])}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <StatCard
             icon={Baby}
-            label={period === "day" ? "Keldi" : "Kelgan kunlar"}
+            label={period === "day" ? "Kelgan bolalar" : "Davomat (kelgan kunlar)"}
             value={String(summary?.total_present ?? 0)}
-            hint={period === "day" ? "Kelgan va kech qolganlar" : undefined}
-          />
-          <StatCard
-            icon={UserX}
-            label={period === "day" ? "Kelmadi" : "Kelmagan kunlar"}
-            value={String(summary?.total_absent ?? 0)}
-            hint={period === "day" ? "Sababli kelmaganlar ham shu yerda" : undefined}
-          />
-          <StatCard
-            icon={Users}
-            label="Davomat foizi"
-            value={adminRate === null ? "—" : `${adminRate}%`}
-            hint={
-              adminRate === null
-                ? "Bu davrda davomat belgilanmagan"
-                : period === "day"
-                  ? adminUnmarked > 0
-                    ? `${adminMarks} ta belgidan — yana ${adminUnmarked} tasi belgilanmagan`
-                    : `${adminMarks} ta belgidan — hammasi belgilangan`
-                  : `${adminMarks} ta belgidan`
-            }
           />
           <StatCard
             icon={Landmark}
@@ -260,61 +180,15 @@ export default function DashboardPage() {
           />
         </div>
 
-        {/* Davlat tizimi — faqat nusxa olingan bo'lsa. Integratsiya
-            sozlanmagan bog'chada bo'lim umuman chiqmaydi va bosh sahifada
-            bo'sh kartochka qolmaydi. */}
-        {nodavlat?.synced_at && (
-          <div className="mt-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-medium text-black dark:text-white">Davlat tizimi</h2>
-              <Link
-                href="/nodavlat"
-                className="text-sm font-medium text-[var(--color-brand)] hover:underline"
-              >
-                Batafsil
-              </Link>
-            </div>
-
-            <p className="mt-1 text-sm text-[var(--color-muted)]">
-              {nodavlat.remote_came === nodavlat.local_present
-                ? `Kelganlar soni ikkala tizimda bir xil — ${nodavlat.local_present} ta.`
-                : `Kelganlar soni ${Math.abs(nodavlat.remote_came - nodavlat.local_present)} taga farq qiladi${
-                    nodavlat.local_present > nodavlat.remote_came
-                      ? " — bizda ko'proq."
-                      : " — davlat tizimida ko'proq."
-                  }`}
-            </p>
-
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <MiniStat label="Bo'lgan" value={nodavlat.remote_present} dot="bg-emerald-500" />
-              <MiniStat label="Tekshiruvda" value={nodavlat.remote_review} dot="bg-violet-500" />
-              <MiniStat
-                label="Qabul qilinmagan"
-                value={nodavlat.remote_rejected}
-                dot="bg-amber-500"
-              />
-              <MiniStat label="Bo'lmagan" value={nodavlat.remote_absent} dot="bg-zinc-400" />
-            </div>
-
-            <p className="mt-3 text-xs text-[var(--color-muted)]">
-              {nodavlat.rows.length === 0
-                ? "Farq topilmadi."
-                : `${nodavlat.rows.length} ta farq — batafsil ro'yxat «Davlat tizimi» bo'limida.`}
-            </p>
-          </div>
-        )}
-
         <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-panel-border)] text-[var(--color-muted)] dark:border-zinc-800">
                   <th className="px-4 py-2 font-normal">Guruh</th>
-                  <th className="px-4 py-2 font-normal">{period === "day" ? "Keldi" : "Kelgan kunlar"}</th>
                   <th className="px-4 py-2 font-normal">
-                    {period === "day" ? "Kelmadi" : "Kelmagan kunlar"}
+                    {period === "day" ? "Kelgan bolalar" : "Davomat (kelgan kunlar)"}
                   </th>
-                  <th className="px-4 py-2 font-normal">Foiz</th>
                   <th className="px-4 py-2 font-normal">Tushgan pul</th>
                 </tr>
               </thead>
@@ -326,21 +200,12 @@ export default function DashboardPage() {
                   >
                     <td className="px-4 py-3 text-black dark:text-zinc-100">{g.group_name}</td>
                     <td className="px-4 py-3 text-black dark:text-zinc-100">{g.present_count}</td>
-                    <td className="px-4 py-3 text-black dark:text-zinc-100">{g.absent_count}</td>
-                    <td className="px-4 py-3 text-black dark:text-zinc-100">
-                      {groupRate(g)}
-                      {period === "day" && groupUnmarked(g) > 0 && (
-                        <span className="ml-1 text-xs text-[var(--color-muted)]">
-                          ({groupUnmarked(g)} belgilanmagan)
-                        </span>
-                      )}
-                    </td>
                     <td className="px-4 py-3 text-black dark:text-zinc-100">{formatSum(g.payment_total)}</td>
                   </tr>
                 ))}
                 {(!summary || summary.groups.length === 0) && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                    <td colSpan={3} className="px-4 py-6 text-center text-[var(--color-muted)]">
                       Bu davrda harakat bo&apos;lmagan
                     </td>
                   </tr>
@@ -358,14 +223,8 @@ export default function DashboardPage() {
   // --- Tarbiyachi ----------------------------------------------------------
 
   if (isTeacher) {
-    // Foiz BELGILANGAN kunlardan hisoblanadi. Belgilanmaganini "kelmadi" deb
-    // sanash tarbiyachi hali ulgurmagani uchun ko'rsatkichni pastga tortardi.
     const marks = (summary?.total_present ?? 0) + (summary?.total_absent ?? 0);
     const rate = marks > 0 ? Math.round(((summary?.total_present ?? 0) / marks) * 100) : null;
-    // Faqat bir kunlik ko'rinishda ma'noli: uzunroq davrda "belgilanmagan"
-    // bola-kunlar soni bo'lardi va uni bu son bermaydi.
-    const unmarkedToday =
-      period === "day" ? Math.max((summary?.total_children ?? 0) - marks, 0) : 0;
 
     return (
       <>
@@ -375,29 +234,19 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             icon={Baby}
-            label={period === "day" ? "Keldi" : "Kelgan kunlar"}
+            label={period === "day" ? "Kelgan bolalar" : "Kelgan kunlar"}
             value={String(summary?.total_present ?? 0)}
-            hint={period === "day" ? "Kelgan va kech qolganlar" : undefined}
           />
           <StatCard
             icon={UserX}
-            label={period === "day" ? "Kelmadi" : "Kelmagan kunlar"}
+            label={period === "day" ? "Kelmagan bolalar" : "Kelmagan kunlar"}
             value={String(summary?.total_absent ?? 0)}
-            hint={period === "day" ? "Sababli kelmaganlar ham shu yerda" : undefined}
           />
           <StatCard
             icon={Users}
             label="Davomat foizi"
             value={rate === null ? "—" : `${rate}%`}
-            hint={
-              rate === null
-                ? "Bu davrda davomat belgilanmagan"
-                : period === "day"
-                  ? unmarkedToday > 0
-                    ? `${marks} ta belgidan — yana ${unmarkedToday} tasi belgilanmagan`
-                    : `${marks} ta belgidan — hammasi belgilangan`
-                  : `${marks} ta belgidan`
-            }
+            hint={rate === null ? "Bu davrda davomat belgilanmagan" : `${marks} ta belgidan`}
           />
           <StatCard
             icon={Landmark}

@@ -12,7 +12,6 @@ from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.redis import redis_client
 from app.modules.attendance.repository import list_attendance
-from app.modules.attendance.statuses import came
 from app.modules.children.models import Child
 from app.modules.children.repository import list_children, list_groups
 from app.modules.nodavlat import repository
@@ -34,9 +33,14 @@ logger = logging.getLogger("pipookids.nodavlat")
 # Ikki tomonning holatlari boshqa-boshqa, lekin savol bitta: bola o'sha kuni
 # bog'chada bo'ldimi.
 #
-# Bizning tomondagi ta'rif `attendance.statuses` da — skaner ham aynan
-# shuni ko'radi: u sababni bilmaydi, faqat bola o'tdimi yoki yo'qmi.
-_local_came = came
+# Bizda "kech qoldi" — bo'lgan: bola binoda, faqat kech kirdi. "Sababli" esa
+# bo'lmagan: sabab bor, lekin bola yo'q. Skaner ham aynan shuni ko'radi — u
+# sababni bilmaydi.
+_LOCAL_IN_BUILDING = frozenset({"present", "late"})
+
+
+def _local_came(status: str | None) -> bool:
+    return status in _LOCAL_IN_BUILDING
 
 
 def _remote_came(status: str) -> bool:
