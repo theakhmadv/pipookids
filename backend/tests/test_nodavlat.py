@@ -260,6 +260,52 @@ async def test_second_sync_overwrites_instead_of_duplicating(db, tenant, group):
     assert visits[0].visit_time == "10:16:13"
 
 
+# --- kunlik yakun ------------------------------------------------------------
+
+
+async def test_daily_totals_are_counted_on_both_sides(db, tenant, group, admin_user):
+    # Sahifaning eng yuqorisidagi ikki son. Ular farqlar ro'yxatidan alohida
+    # sanaladi va ro'yxat bo'sh bo'lganda ham to'g'ri bo'lishi kerak.
+    came = await _make_child(db, tenant, group, pinfl="11111111111111")
+    late = await _make_child(db, tenant, group, pinfl="22222222222222")
+    away = await _make_child(db, tenant, group, pinfl="33333333333333")
+
+    for child, status in ((came, "present"), (late, "late"), (away, "absent")):
+        await upsert_attendance(
+            db,
+            child_id=child.id,
+            on_date=ON_DATE,
+            attendance_status=status,
+            comment=None,
+            marked_by=admin_user.id,
+        )
+    await db.commit()
+
+    await _save_remote(db, tenant, external_child_id=1, pinfl="11111111111111", status=PRESENT)
+    await _save_remote(db, tenant, external_child_id=2, pinfl="22222222222222", status=PRESENT)
+    await _save_remote(db, tenant, external_child_id=3, pinfl="33333333333333", status=ABSENT)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert diff.remote_present == 2
+    assert diff.remote_total == 3
+    # "Kech qoldi" ham kelgan — bola bog'chada.
+    assert diff.local_present == 2
+    assert diff.local_total == 3
+
+
+async def test_local_total_counts_children_not_attendance_rows(db, tenant, group):
+    # Hech kim belgilanmagan kunda ham "nechta boladan" soni to'g'ri
+    # bo'lishi kerak, aks holda yakun 0/0 bo'lib ko'rinardi.
+    await _make_child(db, tenant, group, pinfl="11111111111111")
+    await _make_child(db, tenant, group, pinfl="22222222222222")
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert diff.local_present == 0
+    assert diff.local_total == 2
+
+
 # --- fon vazifasining holati ------------------------------------------------
 
 

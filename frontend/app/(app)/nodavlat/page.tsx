@@ -54,45 +54,61 @@ const REMOTE_STATUS_LABELS: Record<string, string> = {
   absent: "Kelmadi",
 };
 
-/** Har bir farq turi nimani anglatishi va nima qilish kerakligi.
+/** Har bir farq turi: bo'lim nomi, izohi va nima qilish kerakligi.
  *
- * Toifa nomining o'zi hech narsa aytmaydi ("not_marked" — kimga, nima qilish
- * kerak?), shuning uchun har biriga bitta jumlalik izoh biriktirilgan. Admin
- * ro'yxatni ko'rib chiqqanda o'ylab o'tirmasligi kerak.
+ * Nomlar ataylab uzun va o'zini o'zi tushuntiradi. "Bizda yo'q" degan qisqa
+ * sarlavha "qayerda yo'q, nimaga nisbatan?" degan savol qoldirardi — admin
+ * har safar izohni o'qib, boshida ag'darib olishga majbur bo'lardi. To'liq
+ * jumla o'qishga uzunroq, lekin bir marta.
+ *
+ * `action` — sarlavha va izohdan keyingi uchinchi qator: nima qilish kerak.
+ * Ro'yxatning o'zi hech narsani hal qilmaydi, ish undan keyin boshlanadi.
  */
-const DIFF_INFO: Record<DiffKind, { title: string; hint: string; tone: "warn" | "info" }> = {
+const DIFF_INFO: Record<
+  DiffKind,
+  { title: string; hint: string; action: string; dot: string }
+> = {
   status_mismatch: {
-    title: "Holat mos kelmadi",
-    hint: "Ikkala tizimda ham belgilangan, lekin boshqacha. Qaysi biri to'g'ri ekanini aniqlang.",
-    tone: "warn",
+    title: "Ikki tizimda har xil belgilangan",
+    hint: "Ikkala tizimda ham belgilangan, lekin bir xil emas.",
+    action: "Qaysi biri to'g'ri ekanini aniqlang va davomatni tuzating.",
+    dot: "bg-amber-500",
   },
   not_marked: {
-    title: "Biz belgilamaganmiz",
-    hint: "Davlat tizimida yozuv bor, bizda yo'q — tarbiyachi o'sha kuni belgilamagan.",
-    tone: "warn",
-  },
-  missing_remote: {
-    title: "Davlat tizimida yo'q",
-    hint: "Bizda bor, u yerdagi ro'yxatda yo'q. Bola u yerga kiritilmagan bo'lishi mumkin.",
-    tone: "warn",
+    title: "Davlat tizimida belgilangan, bizda yo'q",
+    hint: "Davlat tizimida yozuv bor, bizda o'sha kun umuman belgilanmagan.",
+    action: "Davomat bo'limidan o'sha kunni to'ldiring.",
+    dot: "bg-amber-500",
   },
   unknown_child: {
-    title: "Bizda yo'q",
-    hint: "Davlat tizimida bor, bizda bunday PINFL topilmadi. Bolani qo'shish kerak.",
-    tone: "warn",
+    title: "Davlat tizimida bor, bizda yo'q",
+    hint: "U yerda bola bor, bizda bunday PINFL topilmadi.",
+    action: "Bolani bizga qo'shing — u hozir hisob-kitobga ham tushmayapti.",
+    dot: "bg-sky-500",
+  },
+  missing_remote: {
+    title: "Bizda bor, davlat tizimida yo'q",
+    hint: "Bizda bola bor, u yerdagi ro'yxatda yo'q.",
+    action: "Bolani davlat tizimiga kiriting yoki PINFL to'g'ri yozilganini tekshiring.",
+    dot: "bg-sky-500",
   },
   dismissed: {
-    title: "Chiqarilgan",
-    hint: "Bola davlat tizimidan chiqarilgan, shuning uchun u yerda har doim “kelmadi”. Bizda hali faol.",
-    tone: "info",
+    title: "Bog'chadan chiqarilgan",
+    hint: "Davlat tizimida chiqarilgan, shuning uchun u yerda har doim “kelmadi”. Bizda hali faol.",
+    action: "Haqiqatan ketgan bo'lsa, bizda ham nofaol qiling.",
+    dot: "bg-zinc-400",
   },
   no_pinfl: {
     title: "PINFL kiritilmagan",
-    hint: "PINFL’siz bolani solishtirib bo’lmaydi — uni bolalar bo’limida to’ldiring.",
-    tone: "info",
+    hint: "PINFL'siz bolani umuman solishtirib bo'lmaydi.",
+    action: "Bolalar bo'limida PINFL'ni to'ldiring.",
+    dot: "bg-zinc-400",
   },
 };
 
+// Tartib e'tibor talab qiladigan toifadan boshlanadi: yuqoridagi ikkitasi —
+// davomatning o'zidagi farq, keyingi ikkitasi — ro'yxatlar mos kelmagani,
+// oxirgi ikkitasi esa xato emas, shunchaki bilib qo'yish uchun.
 const KIND_ORDER: DiffKind[] = [
   "status_mismatch",
   "not_marked",
@@ -311,19 +327,48 @@ export default function NodavlatPage() {
 
       {shown && (
         <>
+          {/* Kunning yakuni — sahifaning asosiy javobi.
+              Pastdagi ro'yxat "kim mos kelmadi" ni aytadi, bu ikki karta esa
+              "bugun nechta bola keldi" ni: admin ko'pincha faqat shuni
+              bilmoqchi bo'ladi va buning uchun ro'yxatni sanab chiqishi
+              kerak emas. */}
+          <div className="mb-3 grid grid-cols-2 gap-3">
+            <PresenceCard
+              label="Davlat tizimida"
+              present={shown.remote_present}
+              total={shown.remote_total}
+              dot="bg-sky-500"
+            />
+            <PresenceCard
+              label="Bizda"
+              present={shown.local_present}
+              total={shown.local_total}
+              dot="bg-emerald-500"
+            />
+          </div>
+
           <div className="mb-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-              <span className="text-[var(--color-muted)]">
-                Solishtirildi: <span className="font-medium text-black dark:text-white">{shown.compared}</span>
-              </span>
-              <span className="text-[var(--color-muted)]">
-                Mos keldi: <span className="font-medium text-black dark:text-white">{shown.matched}</span>
-              </span>
-              <span className="text-[var(--color-muted)]">
-                Farq: <span className="font-medium text-black dark:text-white">{shown.rows.length}</span>
-              </span>
-            </div>
-            <p className="mt-2 text-xs text-[var(--color-muted)]">
+            {/* Ikki tomonning "keldi" soni farq qilsa, buni birinchi navbatda
+                aytish kerak — pastdagi bo'limlar shu farqning sababi. */}
+            {shown.remote_present === shown.local_present ? (
+              <p className="text-sm text-black dark:text-white">
+                Kelganlar soni ikkala tizimda bir xil — {shown.local_present} ta.
+              </p>
+            ) : (
+              <p className="text-sm text-black dark:text-white">
+                Kelganlar soni {Math.abs(shown.remote_present - shown.local_present)} taga farq
+                qiladi
+                {shown.local_present > shown.remote_present
+                  ? " — bizda ko'proq."
+                  : " — davlat tizimida ko'proq."}
+              </p>
+            )}
+            <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--color-muted)]">
+              <span>Solishtirildi: {shown.compared} ta bola</span>
+              <span>Mos keldi: {shown.matched}</span>
+              <span>Farq: {shown.rows.length}</span>
+            </p>
+            <p className="mt-1 text-xs text-[var(--color-muted)]">
               {shown.synced_at
                 ? `Davlat tizimidan olingan: ${formatSyncedAt(shown.synced_at)}`
                 : "Bu kun uchun nusxa yo'q — davlat tizimidan hali olinmagan."}
@@ -368,6 +413,31 @@ export default function NodavlatPage() {
   );
 }
 
+function PresenceCard({
+  label,
+  present,
+  total,
+  dot,
+}: {
+  label: string;
+  present: number;
+  total: number;
+  dot: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex items-center gap-1.5">
+        <span className={`size-2 shrink-0 rounded-full ${dot}`} />
+        <p className="text-xs text-[var(--color-muted)]">{label}</p>
+      </div>
+      <p className="mt-2 text-2xl font-semibold text-black dark:text-white">{present}</p>
+      {/* "43 keldi" o'zi hech narsa aytmaydi — 45 tadanmi yoki 200 tadanmi,
+          farqi katta. Shuning uchun umumiy son doim yonida turadi. */}
+      <p className="mt-0.5 text-xs text-[var(--color-muted)]">{total} ta boladan keldi</p>
+    </div>
+  );
+}
+
 function DiffGroup({ kind, rows }: { kind: DiffKind; rows: AttendanceDiffRow[] }) {
   const info = DIFF_INFO[kind];
 
@@ -375,16 +445,14 @@ function DiffGroup({ kind, rows }: { kind: DiffKind; rows: AttendanceDiffRow[] }
     <div>
       <div className="mb-2">
         <div className="flex items-center gap-2">
-          <span
-            className={`size-2 shrink-0 rounded-full ${
-              info.tone === "warn" ? "bg-amber-500" : "bg-zinc-400"
-            }`}
-          />
+          <span className={`size-2 shrink-0 rounded-full ${info.dot}`} />
           <h2 className="font-medium text-black dark:text-white">
-            {info.title} <span className="text-[var(--color-muted)]">({rows.length})</span>
+            {info.title}{" "}
+            <span className="text-[var(--color-muted)]">({rows.length} ta)</span>
           </h2>
         </div>
         <p className="ml-4 text-xs text-[var(--color-muted)]">{info.hint}</p>
+        <p className="ml-4 text-xs text-[var(--color-muted)]">{info.action}</p>
       </div>
 
       <div className="flex flex-col gap-2">

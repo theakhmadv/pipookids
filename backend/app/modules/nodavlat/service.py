@@ -177,9 +177,23 @@ async def compare_day(db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date) 
             )
         )
 
+    # Kunlik yakun farqlar ro'yxatidan alohida sanaladi — u "kim mos
+    # kelmadi" degan savolga emas, "bugun nechta bola keldi" degan savolga
+    # javob beradi va ro'yxat bo'sh bo'lganda ham ko'rinib turishi kerak.
+    remote_present = sum(1 for visit in visits if visit.status == PRESENT)
+    local_present = sum(
+        1
+        for child in children
+        if _LOCAL_TO_REMOTE.get(local_status_by_child.get(child.id) or "") == PRESENT
+    )
+
     state, error = await get_sync_state(tenant_id=tenant_id, on_date=on_date)
     return AttendanceDiffOut(
         date=on_date,
+        remote_present=remote_present,
+        remote_total=len(visits),
+        local_present=local_present,
+        local_total=len(children),
         compared=compared,
         matched=matched,
         rows=rows,
