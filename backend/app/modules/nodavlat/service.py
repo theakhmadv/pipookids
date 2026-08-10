@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from collections import Counter
 from dataclasses import asdict
 from datetime import date
 
@@ -14,25 +15,36 @@ from app.modules.attendance.repository import list_attendance
 from app.modules.children.models import Child
 from app.modules.children.repository import list_children
 from app.modules.nodavlat import repository
-from app.modules.nodavlat.client import ABSENT, PRESENT, NodavlatError, fetch_day
+from app.modules.nodavlat.client import (
+    ABSENT,
+    IN_BUILDING,
+    PRESENT,
+    REJECTED,
+    REVIEW,
+    NodavlatError,
+    fetch_day,
+)
 from app.modules.nodavlat.models import NodavlatVisit
 from app.modules.nodavlat.schemas import AttendanceDiffOut, AttendanceDiffRow, SyncResultOut
 from app.modules.tenants.repository import list_tenants
 
 logger = logging.getLogger("pipookids.nodavlat")
 
-# Bizda to'rt holat bor, davlat tizimida ikkitasi. Solishtirish uchun bizniki
-# ikkitaga keltiriladi.
+# Ikki tomonning holatlari boshqa-boshqa, lekin savol bitta: bola o'sha kuni
+# bog'chada bo'ldimi.
 #
-# "Kech qoldi" — kelgan: bola bog'chada, faqat kech. "Sababli" esa kelmagan:
-# sabab bor, lekin bola yo'q. Skaner ham aynan shuni ko'radi — u sababni
-# bilmaydi, faqat bola o'tdimi yoki yo'qmi.
-_LOCAL_TO_REMOTE = {
-    "present": PRESENT,
-    "late": PRESENT,
-    "absent": ABSENT,
-    "excused": ABSENT,
-}
+# Bizda "kech qoldi" — bo'lgan: bola binoda, faqat kech kirdi. "Sababli" esa
+# bo'lmagan: sabab bor, lekin bola yo'q. Skaner ham aynan shuni ko'radi — u
+# sababni bilmaydi.
+_LOCAL_IN_BUILDING = frozenset({"present", "late"})
+
+
+def _local_came(status: str | None) -> bool:
+    return status in _LOCAL_IN_BUILDING
+
+
+def _remote_came(status: str) -> bool:
+    return status in IN_BUILDING
 
 
 async def sync_day(db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date) -> SyncResultOut:
@@ -110,7 +122,7 @@ def _compare_row(
             dismissed_at=None,
         )
 
-    if _LOCAL_TO_REMOTE.get(local_status) == visit.status:
+    if _local_came(local_status) == _remote_came(visit.status):
         return None
 
     return AttendanceDiffRow(
@@ -180,17 +192,19 @@ async def compare_day(db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date) 
     # Kunlik yakun farqlar ro'yxatidan alohida sanaladi — u "kim mos
     # kelmadi" degan savolga emas, "bugun nechta bola keldi" degan savolga
     # javob beradi va ro'yxat bo'sh bo'lganda ham ko'rinib turishi kerak.
-    remote_present = sum(1 for visit in visits if visit.status == PRESENT)
+    remote_counts = Counter(visit.status for visit in visits)
     local_present = sum(
-        1
-        for child in children
-        if _LOCAL_TO_REMOTE.get(local_status_by_child.get(child.id) or "") == PRESENT
+        1 for child in children if _local_came(local_status_by_child.get(child.id))
     )
 
     state, error = await get_sync_state(tenant_id=tenant_id, on_date=on_date)
     return AttendanceDiffOut(
         date=on_date,
-        remote_present=remote_present,
+        remote_present=remote_counts[PRESENT],
+        remote_review=remote_counts[REVIEW],
+        remote_rejected=remote_counts[REJECTED],
+        remote_absent=remote_counts[ABSENT],
+        remote_came=remote_counts[PRESENT] + remote_counts[REVIEW],
         remote_total=len(visits),
         local_present=local_present,
         local_total=len(children),

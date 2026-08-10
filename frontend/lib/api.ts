@@ -1013,10 +1013,15 @@ export type SyncState = "idle" | "running" | "error";
 
 export interface AttendanceDiffOut {
   date: string;
-  /** Kunning yakuni: nechta bola keldi, nechtadan. Farqlar ro'yxatidan
-   * mustaqil sanaladi — ro'yxat bo'sh bo'lganda ham ko'rsatiladi. */
+  /** Davlat tizimining to'rt holati — o'sha yerdagi hisobot ustunlariday. */
   remote_present: number;
+  remote_review: number;
+  remote_rejected: number;
+  remote_absent: number;
   remote_total: number;
+  /** Bog'chada bo'lgan bolalar: "bo'lgan" + "tekshiruvda". Solishtirish shu
+   * son bo'yicha boradi — "rad etilgan" davlat tizimida hisobga olinmaydi. */
+  remote_came: number;
   local_present: number;
   local_total: number;
   compared: number;

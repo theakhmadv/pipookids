@@ -11,6 +11,7 @@ import {
   getAttendanceDiff,
   syncNodavlat,
 } from "@/lib/api";
+import { useAutoReload } from "@/lib/useAutoReload";
 
 /** Sinxronlash fonda ketadi, shuning uchun sahifa uni kuzatib turadi.
  *
@@ -50,8 +51,10 @@ const LOCAL_STATUS_LABELS: Record<string, string> = {
 };
 
 const REMOTE_STATUS_LABELS: Record<string, string> = {
-  present: "Keldi",
-  absent: "Kelmadi",
+  present: "Bo'lgan",
+  review: "Tekshiruvda",
+  rejected: "Qabul qilinmagan",
+  absent: "Bo'lmagan",
 };
 
 /** Har bir farq turi: bo'lim nomi, izohi va nima qilish kerakligi.
@@ -228,6 +231,16 @@ export default function NodavlatPage() {
     [token]
   );
 
+  // Sana o'zgarganda natija o'zi keladi — tugma bosish shart emas.
+  //
+  // Bu so'rov faqat bizning bazamizga boradi: o'tgan kunlar har kecha
+  // saqlangan nusxadan o'qiladi va davlat tizimiga umuman chiqilmaydi.
+  const reload = useCallback(async () => {
+    await compare(date, { fetchRemote: false });
+  }, [compare, date]);
+
+  useAutoReload(reload);
+
   function selectDate(next: string) {
     if (!next) return;
     runIdRef.current += 1;
@@ -296,26 +309,31 @@ export default function NodavlatPage() {
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => compare(date, { fetchRemote: isToday })}
-          disabled={busy}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-black px-4 py-3 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
-        >
-          {busy && <RefreshCw className="size-4 animate-spin" strokeWidth={2} />}
-          {!busy
-            ? "Davomatni solishtirish"
-            : waitingForSync
-              ? "Davlat tizimidan olinmoqda..."
-              : "Solishtirilmoqda..."}
-        </button>
+        {/* Tugma faqat bugungi kunda. O'tgan kunlar har kecha saqlangan
+            nusxadan o'qiladi va ular uchun davlat tizimiga borishning ma'nosi
+            yo'q: o'sha kun allaqachon yopilgan. */}
+        {isToday && (
+          <button
+            type="button"
+            onClick={() => compare(date, { fetchRemote: true })}
+            disabled={busy}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-black px-4 py-3 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
+          >
+            {busy && <RefreshCw className="size-4 animate-spin" strokeWidth={2} />}
+            {!busy
+              ? "Davomatni solishtirish"
+              : waitingForSync
+                ? "Davlat tizimidan olinmoqda..."
+                : "Solishtirilmoqda..."}
+          </button>
+        )}
 
         <p className="mt-2 text-center text-xs text-[var(--color-muted)]">
           {waitingForSync
             ? "Bu bir necha o'n soniya davom etishi mumkin — sahifani yopmang."
             : isToday
-              ? "Bugungi kun uchun davlat tizimidan yangi ma'lumot olinadi."
-              : "O'tgan kunlar o'z bazamizdan olinadi — davlat tizimiga so'rov yuborilmaydi."}
+              ? "Bugun hali tugamagan — tugma davlat tizimidan eng yangi holatni oladi. Kun oxirida nusxa o'zi saqlanadi."
+              : "Har kecha saqlangan nusxadan — davlat tizimiga so'rov yuborilmaydi."}
         </p>
       </div>
 
@@ -335,7 +353,7 @@ export default function NodavlatPage() {
           <div className="mb-3 grid grid-cols-2 gap-3">
             <PresenceCard
               label="Davlat tizimida"
-              present={shown.remote_present}
+              present={shown.remote_came}
               total={shown.remote_total}
               dot="bg-sky-500"
             />
@@ -347,18 +365,28 @@ export default function NodavlatPage() {
             />
           </div>
 
+          {/* Davlat tizimining o'z taqsimoti. Yuqoridagi "keldi" soni
+              buning ichidan ikkitasini qo'shadi — qolgan ikkitasi nega
+              qo'shilmagani shu yerda ko'rinib turishi kerak. */}
+          <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StateCard label="Bo'lgan" count={shown.remote_present} dot="bg-emerald-500" />
+            <StateCard label="Tekshiruvda" count={shown.remote_review} dot="bg-violet-500" />
+            <StateCard label="Qabul qilinmagan" count={shown.remote_rejected} dot="bg-amber-500" />
+            <StateCard label="Bo'lmagan" count={shown.remote_absent} dot="bg-zinc-400" />
+          </div>
+
           <div className="mb-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
             {/* Ikki tomonning "keldi" soni farq qilsa, buni birinchi navbatda
                 aytish kerak — pastdagi bo'limlar shu farqning sababi. */}
-            {shown.remote_present === shown.local_present ? (
+            {shown.remote_came === shown.local_present ? (
               <p className="text-sm text-black dark:text-white">
                 Kelganlar soni ikkala tizimda bir xil — {shown.local_present} ta.
               </p>
             ) : (
               <p className="text-sm text-black dark:text-white">
-                Kelganlar soni {Math.abs(shown.remote_present - shown.local_present)} taga farq
+                Kelganlar soni {Math.abs(shown.remote_came - shown.local_present)} taga farq
                 qiladi
-                {shown.local_present > shown.remote_present
+                {shown.local_present > shown.remote_came
                   ? " — bizda ko'proq."
                   : " — davlat tizimida ko'proq."}
               </p>
@@ -434,6 +462,18 @@ function PresenceCard({
       {/* "43 keldi" o'zi hech narsa aytmaydi — 45 tadanmi yoki 200 tadanmi,
           farqi katta. Shuning uchun umumiy son doim yonida turadi. */}
       <p className="mt-0.5 text-xs text-[var(--color-muted)]">{total} ta boladan keldi</p>
+    </div>
+  );
+}
+
+function StateCard({ label, count, dot }: { label: string; count: number; dot: string }) {
+  return (
+    <div className="rounded-2xl border border-[var(--color-panel-border)] bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex items-center gap-1.5">
+        <span className={`size-2 shrink-0 rounded-full ${dot}`} />
+        <p className="text-xs text-[var(--color-muted)]">{label}</p>
+      </div>
+      <p className="mt-1 text-lg font-semibold text-black dark:text-white">{count}</p>
     </div>
   );
 }

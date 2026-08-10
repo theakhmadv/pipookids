@@ -17,6 +17,8 @@ from app.modules.nodavlat import repository, service
 from app.modules.nodavlat.client import (
     ABSENT,
     PRESENT,
+    REJECTED,
+    REVIEW,
     NodavlatError,
     RemoteGroup,
     _parse_visit,
@@ -260,6 +262,29 @@ async def test_second_sync_overwrites_instead_of_duplicating(db, tenant, group):
     assert visits[0].visit_time == "10:16:13"
 
 
+def test_review_is_read_from_the_spoofing_flag():
+    # "Tekshiruvda" qatorda `bf1` NOL bo'ladi (null emas) va `spoofing` 1.
+    visit = _parse_visit(
+        _row(bf1=0, spoofing=1, spoofed=0, visit_time="10.08.2026<br>12:21:38"),
+        external_group_id=GROUP.external_id,
+    )
+    assert visit.status == REVIEW
+    assert visit.visit_time == "12:21:38"
+
+
+def test_rejected_is_read_from_the_spoofed_flag():
+    visit = _parse_visit(
+        _row(bf1=0, spoofing=0, spoofed=1), external_group_id=GROUP.external_id
+    )
+    assert visit.status == REJECTED
+
+
+def test_confirmed_wins_over_the_other_flags():
+    # Ikkitasi bir vaqtda qo'yilgan bo'lsa, tasdiqlangani ustun.
+    visit = _parse_visit(_row(bf1=1, spoofing=1), external_group_id=GROUP.external_id)
+    assert visit.status == PRESENT
+
+
 # --- kunlik yakun ------------------------------------------------------------
 
 
@@ -292,6 +317,55 @@ async def test_daily_totals_are_counted_on_both_sides(db, tenant, group, admin_u
     # "Kech qoldi" ham kelgan — bola bog'chada.
     assert diff.local_present == 2
     assert diff.local_total == 3
+
+
+async def test_review_counts_as_present_but_rejected_does_not(db, tenant, group, admin_user):
+    # Tekshiruvdagi bola bog'chada: xodim FaceID ro'yxatini telefonda
+    # bittalab o'tkazadi, davlat esa suratni hali tasdiqlamagan. Rad etilgani
+    # esa rasmiy yozuvda kelmagan bo'lib qoladi.
+    reviewed = await _make_child(db, tenant, group, pinfl="11111111111111")
+    rejected = await _make_child(db, tenant, group, pinfl="22222222222222")
+
+    for child in (reviewed, rejected):
+        await upsert_attendance(
+            db,
+            child_id=child.id,
+            on_date=ON_DATE,
+            attendance_status="present",
+            comment=None,
+            marked_by=admin_user.id,
+        )
+    await db.commit()
+
+    await _save_remote(db, tenant, external_child_id=1, pinfl="11111111111111", status=REVIEW)
+    await _save_remote(db, tenant, external_child_id=2, pinfl="22222222222222", status=REJECTED)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert diff.remote_review == 1
+    assert diff.remote_rejected == 1
+    assert diff.remote_came == 1
+    # Tekshiruvdagi bola farq bermaydi, rad etilgani beradi.
+    assert [row.kind for row in diff.rows] == ["status_mismatch"]
+    assert diff.rows[0].remote_status == REJECTED
+
+
+async def test_breakdown_covers_every_state(db, tenant, group):
+    await _save_remote(db, tenant, external_child_id=1, pinfl="11111111111111", status=PRESENT)
+    await _save_remote(db, tenant, external_child_id=2, pinfl="22222222222222", status=REVIEW)
+    await _save_remote(db, tenant, external_child_id=3, pinfl="33333333333333", status=REJECTED)
+    await _save_remote(db, tenant, external_child_id=4, pinfl="44444444444444", status=ABSENT)
+
+    diff = await service.compare_day(db, tenant_id=tenant.id, on_date=ON_DATE)
+
+    assert (diff.remote_present, diff.remote_review, diff.remote_rejected, diff.remote_absent) == (
+        1,
+        1,
+        1,
+        1,
+    )
+    assert diff.remote_total == 4
+    assert diff.remote_came == 2
 
 
 async def test_local_total_counts_children_not_attendance_rows(db, tenant, group):
