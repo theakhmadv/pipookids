@@ -11,6 +11,7 @@ from app.modules.health.models import HealthCheck
 from app.modules.health.repository import list_health_checks, upsert_health_check
 from app.modules.health.schemas import (
     HealthCheckBulkMarkRequest,
+    HealthCheckClearRequest,
     HealthCheckMarkRequest,
     PresentChildrenOut,
     temperature_status_for,
@@ -114,6 +115,60 @@ async def mark_many(
 
     await db.commit()
     return records
+
+
+async def clear(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    marked_by: uuid.UUID,
+    marked_by_role: str,
+    payload: HealthCheckClearRequest,
+) -> HealthCheck | None:
+    """Kunlik ko'rik yozuvini bo'shatadi — qator o'chirilmaydi.
+
+    Teri va harorat `NULL` ga qaytadi, ya'ni ekranda "tekshirilmagan" bo'lib
+    ko'rinadi va statistikada "o'tdi" deb sanalmaydi — natija o'chirish bilan
+    bir xil.
+
+    Qator esa qoladi, chunki unda kim va qachon tekshirgani hamda adminning
+    izohi turadi. Yozuvni butunlay o'chirish bu izni ham o'chirardi: tibbiy
+    yozuvda "kimdir nimadir qo'ygan, keyin kimdir olib tashlagan" degan
+    savol javobsiz qolmasligi kerak.
+
+    Yozuv umuman bo'lmasa hech narsa qilinmaydi — bo'sh yozuv yaratishning
+    ma'nosi yo'q.
+    """
+    child = await get_child(db, tenant_id=tenant_id, child_id=payload.child_id)
+    if child is None:
+        raise HealthCheckError("Bola topilmadi")
+
+    _check_permission(marked_by_role=marked_by_role, on_date=payload.date, comment=payload.comment)
+
+    existing = await list_health_checks(
+        db,
+        tenant_id=tenant_id,
+        child_ids=[payload.child_id],
+        date_from=payload.date,
+        date_to=payload.date,
+    )
+    if not existing:
+        return None
+
+    record = await upsert_health_check(
+        db,
+        child_id=payload.child_id,
+        on_date=payload.date,
+        fields={
+            "skin_status": None,
+            "temperature": None,
+            "temperature_status": None,
+            "comment": payload.comment,
+        },
+        marked_by=marked_by,
+    )
+    await db.commit()
+    return record
 
 
 async def get_history_for_claims(

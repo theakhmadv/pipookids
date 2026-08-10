@@ -9,12 +9,14 @@ from app.core.deps import get_current_claims, get_current_tenant_id, require_rol
 from app.core.roles import Role
 from app.modules.health.schemas import (
     HealthCheckBulkMarkRequest,
+    HealthCheckClearRequest,
     HealthCheckMarkRequest,
     HealthCheckOut,
     PresentChildrenOut,
 )
 from app.modules.health.service import (
     HealthCheckError,
+    clear,
     get_history_for_claims,
     list_present_children,
     mark,
@@ -131,3 +133,32 @@ async def list_present_children_route(
     qaytadi, davomatning o'zi emas.
     """
     return await list_present_children(db, tenant_id=_require_tenant(tenant_id), on_date=on_date)
+
+
+@router.post(
+    "/clear",
+    summary="Kunlik ko'rik yozuvini bekor qilish",
+    response_model=HealthCheckOut | None,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.NURSE))],
+)
+async def clear_health_check_route(
+    payload: HealthCheckClearRequest,
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> HealthCheckOut | None:
+    """Adashib qo'yilgan teri yoki haroratni olib tashlaydi.
+
+    `DELETE` emas, chunki qator o'chirilmaydi — faqat bo'shatiladi. Qoidalar
+    belgilashnikiga teng: hamshira faqat bugungi kunni, admin istalgan kunni,
+    lekin izoh bilan.
+    """
+    try:
+        return await clear(
+            db,
+            tenant_id=_require_tenant(claims.get("tenant_id")),
+            marked_by=uuid.UUID(claims["sub"]),
+            marked_by_role=claims["role"],
+            payload=payload,
+        )
+    except HealthCheckError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

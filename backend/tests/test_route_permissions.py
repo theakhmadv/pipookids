@@ -72,6 +72,7 @@ MATRIX: list[tuple[str, str, set[str] | None]] = [
     # Hamshiraga davomat bo'limi ochiq emas va shunday qolishi kerak — bu
     # yerda faqat "bugun kim keldi" ro'yxati, ko'rikni qisqartirish uchun.
     ("GET", "/health-checks/present?date=2026-08-07", ADMIN | {NURSE, TEACHER}),
+    ("POST", "/health-checks/clear", ADMIN | {NURSE}),
     # --- To'lovlar ---
     ("POST", "/invoices", ADMIN),
     ("POST", "/invoices/generate", ADMIN),

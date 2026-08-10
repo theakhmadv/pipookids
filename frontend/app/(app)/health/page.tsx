@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { Modal } from "@/components/Modal";
+import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SortableTh, useSort, useSorted } from "@/components/SortableTable";
 import {
   EMPTY_FILTERS,
@@ -21,6 +22,7 @@ import {
   type HealthCheckOut,
   type SkinStatus,
   type TemperatureStatus,
+  clearHealthCheck,
   listChildren,
   listPresentChildren,
   listGroups,
@@ -98,17 +100,22 @@ const EMPTY_CELL: CellState = { skin: null, temperature: null, temperatureStatus
  */
 type MarkPatch = { skin_status: SkinStatus } | { temperature: string };
 
+/** `null` — bekor qilish. Belgilash bilan bir yo'ldan yuradi, chunki
+ * adminda ikkalasi ham izoh talab qiladi. */
+type EditAction = MarkPatch | null;
+
 interface EditTarget {
   childId: string;
   childName: string;
-  patch: MarkPatch;
+  action: EditAction;
   label: string;
 }
 
-function describePatch(patch: MarkPatch): string {
-  return "skin_status" in patch
-    ? `Teri: ${patch.skin_status === "clean" ? "Toza" : "Notoza"}`
-    : `Tana harorati: ${patch.temperature}°`;
+function describeAction(action: EditAction): string {
+  if (action === null) return "Bekor qilish";
+  return "skin_status" in action
+    ? `Teri: ${action.skin_status === "clean" ? "Toza" : "Notoza"}`
+    : `Tana harorati: ${action.temperature}°`;
 }
 
 /** O'zgarishni ekrandagi holatga qo'llaydi — server javobini kutmasdan.
@@ -273,6 +280,19 @@ export default function HealthPage() {
 
   const canMark = isNurse && day === todayIso;
 
+  /** Bekor qilish menyusi faqat bekor qiladigan narsa bo'lganda chiqadi.
+   *
+   * Bo'sh qatorda ham uch nuqta turishi ro'yxatni shovqinga to'ldirardi va
+   * bosilganda hech narsa qilmasdi. */
+  function clearActionsFor(child: ChildOut) {
+    const state = stateFor(child.id);
+    const hasSomething = state.skin !== null || state.temperature !== null;
+    if (!hasSomething || (!isAdmin && !canMark)) return null;
+    return [
+      { label: "Bekor qilish", onClick: () => submitAction(child, null), danger: true },
+    ];
+  }
+
   const flashSaved = useCallback((key: string) => {
     setSavedKeys((prev) => new Set(prev).add(key));
     setTimeout(() => {
@@ -323,20 +343,45 @@ export default function HealthPage() {
     }
   }
 
-  /** Belgilash yo'li: hamshira darhol yozadi, admin esa avval izoh yozadi. */
-  function submitMark(child: ChildOut, patch: MarkPatch) {
+  async function applyClear(child: ChildOut, comment?: string) {
+    if (!token) return;
+    const previous = stateFor(child.id);
+    setLocalState(child.id, EMPTY_CELL);
+
+    setError(null);
+    try {
+      await clearHealthCheck(token, {
+        child_id: child.id,
+        date: day,
+        ...(comment ? { comment } : {}),
+      });
+      flashSaved(child.id);
+    } catch (err) {
+      setLocalState(child.id, previous);
+      setError(err instanceof ApiError ? err.message : "Bekor qilishda xatolik");
+      throw err;
+    }
+  }
+
+  /** Belgilash yo'li: hamshira darhol yozadi, admin esa avval izoh yozadi.
+   *
+   * Bekor qilish ham shu yerdan o'tadi (`action = null`) — adminda u ham
+   * izoh talab qiladi va alohida yo'l qurishning ma'nosi yo'q. */
+  function submitAction(child: ChildOut, action: EditAction) {
     if (isAdmin) {
       setEditTarget({
         childId: child.id,
         childName: `${child.first_name} ${child.last_name}`,
-        patch,
-        label: describePatch(patch),
+        action,
+        label: describeAction(action),
       });
       setEditComment("");
       setEditError(null);
       return;
     }
-    if (canMark) applyMark(child, patch).catch(() => undefined);
+    if (!canMark) return;
+    const run = action === null ? applyClear(child) : applyMark(child, action);
+    run.catch(() => undefined);
   }
 
   // "Hamma terisi toza" — ro'yxatning yarmi bir bosishda.
@@ -387,7 +432,9 @@ export default function HealthPage() {
     setSaving(true);
     setEditError(null);
     try {
-      await applyMark(child, editTarget.patch, editComment.trim());
+      const comment = editComment.trim();
+      if (editTarget.action === null) await applyClear(child, comment);
+      else await applyMark(child, editTarget.action, comment);
       setEditTarget(null);
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : "Saqlashda xatolik");
@@ -565,6 +612,7 @@ export default function HealthPage() {
         <ul className="mt-2 md:hidden">
           {sorted.map((c) => {
             const state = stateFor(c.id);
+            const clearActions = clearActionsFor(c);
             return (
               <li
                 key={c.id}
@@ -572,23 +620,28 @@ export default function HealthPage() {
                   savedKeys.has(c.id) ? "bg-[var(--color-success)]/10" : ""
                 }`}
               >
-                <p className="text-black dark:text-zinc-100">
-                  {c.first_name} {c.last_name}
-                </p>
-                <p className="text-xs text-[var(--color-muted)]">{groupNameFor(c.group_id)}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-black dark:text-zinc-100">
+                      {c.first_name} {c.last_name}
+                    </p>
+                    <p className="text-xs text-[var(--color-muted)]">{groupNameFor(c.group_id)}</p>
+                  </div>
+                  {clearActions && <RowActionsMenu actions={clearActions} />}
+                </div>
                 <div className="mt-2 flex flex-col gap-2">
                   <StatusPicker
                     title="Teri"
                     options={SKIN_OPTIONS}
                     current={state.skin}
                     disabled={!isAdmin && !canMark}
-                    onPick={(value) => submitMark(c, { skin_status: value })}
+                    onPick={(value) => submitAction(c, { skin_status: value })}
                   />
                   <TemperatureInput
                     title="Tana harorati"
                     state={state}
                     disabled={!isAdmin && !canMark}
-                    onCommit={(value) => submitMark(c, { temperature: value })}
+                    onCommit={(value) => submitAction(c, { temperature: value })}
                   />
                 </div>
               </li>
@@ -608,11 +661,13 @@ export default function HealthPage() {
                 <SortableTh label="Guruh" sortKey="group" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Teri" sortKey="skin" sort={sort} onToggle={toggleSort} />
                 <SortableTh label="Tana harorati" sortKey="temperature" sort={sort} onToggle={toggleSort} />
+                <th className="w-12 px-4 py-2" />
               </tr>
             </thead>
             <tbody>
               {sorted.map((c) => {
                 const state = stateFor(c.id);
+                const clearActions = clearActionsFor(c);
                 return (
                   <tr
                     key={c.id}
@@ -629,22 +684,25 @@ export default function HealthPage() {
                         options={SKIN_OPTIONS}
                         current={state.skin}
                         disabled={!isAdmin && !canMark}
-                        onPick={(value) => submitMark(c, { skin_status: value })}
+                        onPick={(value) => submitAction(c, { skin_status: value })}
                       />
                     </td>
                     <td className="px-4 py-3">
                       <TemperatureInput
                         state={state}
                         disabled={!isAdmin && !canMark}
-                        onCommit={(value) => submitMark(c, { temperature: value })}
+                        onCommit={(value) => submitAction(c, { temperature: value })}
                       />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {clearActions && <RowActionsMenu actions={clearActions} />}
                     </td>
                   </tr>
                 );
               })}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-[var(--color-muted)]">
+                  <td colSpan={5} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     Bola topilmadi
                   </td>
                 </tr>

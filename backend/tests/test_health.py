@@ -584,3 +584,102 @@ async def test_unmarked_day_is_told_apart_from_nobody_came(db, tenant, group, ad
     nobody_came = await list_present_children(db, tenant_id=tenant.id, on_date=TODAY)
     assert nobody_came.child_ids == []
     assert nobody_came.marked_total == 1
+
+
+# --- Adashib qo'yilgan yozuvni bekor qilish ---------------------------------
+
+
+async def test_nurse_can_clear_todays_check(db, tenant, child, nurse_user):
+    from app.modules.health.schemas import HealthCheckClearRequest
+    from app.modules.health.service import clear
+
+    await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse_user.id,
+        marked_by_role="nurse",
+        payload=HealthCheckMarkRequest(
+            child_id=child.id, date=TODAY, skin_status="clean", temperature=Decimal("36.6")
+        ),
+    )
+
+    record = await clear(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse_user.id,
+        marked_by_role="nurse",
+        payload=HealthCheckClearRequest(child_id=child.id, date=TODAY),
+    )
+
+    # Bo'shatilgan yozuv "tekshirilmagan" bilan bir xil ko'rinadi.
+    assert record.skin_status is None
+    assert record.temperature is None
+    assert record.temperature_status is None
+
+
+async def test_clearing_keeps_the_row_so_the_trace_survives(db, tenant, child, nurse_user):
+    from app.modules.health.repository import list_health_checks
+    from app.modules.health.schemas import HealthCheckClearRequest
+    from app.modules.health.service import clear
+
+    await mark(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse_user.id,
+        marked_by_role="nurse",
+        payload=HealthCheckMarkRequest(child_id=child.id, date=TODAY, skin_status="issue"),
+    )
+    await clear(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse_user.id,
+        marked_by_role="nurse",
+        payload=HealthCheckClearRequest(child_id=child.id, date=TODAY),
+    )
+
+    rows = await list_health_checks(db, tenant_id=tenant.id, child_ids=[child.id])
+    assert len(rows) == 1
+
+
+async def test_nurse_cannot_clear_a_past_day(db, tenant, child, nurse_user):
+    from app.modules.health.schemas import HealthCheckClearRequest
+    from app.modules.health.service import clear
+
+    # Bekor qilish ham belgilash bilan bir xil qoidada: o'tgan kun admin ishi.
+    with pytest.raises(HealthCheckError):
+        await clear(
+            db,
+            tenant_id=tenant.id,
+            marked_by=nurse_user.id,
+            marked_by_role="nurse",
+            payload=HealthCheckClearRequest(child_id=child.id, date=TODAY - timedelta(days=1)),
+        )
+
+
+async def test_admin_must_explain_a_clear(db, tenant, child, admin_user):
+    from app.modules.health.schemas import HealthCheckClearRequest
+    from app.modules.health.service import clear
+
+    with pytest.raises(HealthCheckError):
+        await clear(
+            db,
+            tenant_id=tenant.id,
+            marked_by=admin_user.id,
+            marked_by_role="tenant_admin",
+            payload=HealthCheckClearRequest(child_id=child.id, date=TODAY),
+        )
+
+
+async def test_clearing_nothing_is_not_an_error(db, tenant, child, nurse_user):
+    from app.modules.health.schemas import HealthCheckClearRequest
+    from app.modules.health.service import clear
+
+    # Yozuv yo'q bo'lsa bo'sh qator yaratilmaydi.
+    result = await clear(
+        db,
+        tenant_id=tenant.id,
+        marked_by=nurse_user.id,
+        marked_by_role="nurse",
+        payload=HealthCheckClearRequest(child_id=child.id, date=TODAY),
+    )
+    assert result is None
