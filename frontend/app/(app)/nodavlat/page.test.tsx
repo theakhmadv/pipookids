@@ -7,7 +7,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttendanceDiffOut } from "@/lib/api";
 import NodavlatPage from "./page";
 
@@ -41,6 +41,10 @@ function diff(overrides: Partial<AttendanceDiffOut> = {}): AttendanceDiffOut {
     sync_state: "idle",
     sync_error: null,
     remote_present: 1,
+    remote_review: 0,
+    remote_rejected: 0,
+    remote_absent: 0,
+    remote_came: 1,
     remote_total: 1,
     local_present: 1,
     local_total: 1,
@@ -55,23 +59,56 @@ beforeEach(() => {
   syncNodavlat.mockResolvedValue({ date: todayIso(), started: true });
 });
 
-function pressCompare() {
-  fireEvent.click(screen.getByRole("button", { name: "Davomatni solishtirish" }));
+// Soatni qaytarish testning oxirida emas, shu yerda: soat sinib qolgan test
+// uni qaytarmasdan chiqib ketsa, undan keyingi hamma test `findBy*` da
+// osilib qolardi — va sabab butunlay boshqa faylda ko'rinardi.
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** Sahifa ochilishi bilan bazadan avtomatik yuklaydi, ya'ni tugma bir lahza
+ * "Solishtirilmoqda..." bo'lib turadi. Bosishdan oldin shuni kutamiz. */
+async function pressCompare() {
+  fireEvent.click(await screen.findByRole("button", { name: "Davomatni solishtirish" }));
 }
 
 describe("davlat tizimiga so'rov qachon ketadi", () => {
-  it("bugungi kun tanlansa yangi nusxa olinadi", async () => {
+  it("sahifa ochilganda bazadan o'zi yuklaydi, tashqariga chiqmaydi", async () => {
+    // Tugma bosish shart emas: kunlik nusxa har kecha saqlanadi.
     render(<NodavlatPage />);
-    pressCompare();
 
-    await waitFor(() => expect(getAttendanceDiff).toHaveBeenCalled());
-    expect(syncNodavlat).toHaveBeenCalledWith("test-token", todayIso());
+    await waitFor(() => expect(getAttendanceDiff).toHaveBeenCalledWith("test-token", todayIso()));
+    expect(syncNodavlat).not.toHaveBeenCalled();
   });
 
-  it("o'tgan kunda davlat tizimiga umuman borilmaydi", async () => {
+  it("bugungi kunda tugma yangi nusxa oladi", async () => {
     render(<NodavlatPage />);
+    await pressCompare();
+
+    await waitFor(() => expect(syncNodavlat).toHaveBeenCalledWith("test-token", todayIso()));
+  });
+
+  it("o'tgan kunda tugma umuman ko'rsatilmaydi", async () => {
+    // O'sha kun allaqachon yopilgan — davlat tizimiga borishning ma'nosi yo'q.
+    render(<NodavlatPage />);
+    await screen.findByRole("button", { name: "Davomatni solishtirish" });
+
     fireEvent.click(screen.getByLabelText("Oldingi kun"));
-    pressCompare();
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Davomatni solishtirish" })
+      ).not.toBeInTheDocument()
+    );
+    expect(syncNodavlat).not.toHaveBeenCalled();
+  });
+
+  it("o'tgan kunga o'tilganda ma'lumot o'zi keladi", async () => {
+    render(<NodavlatPage />);
+    await screen.findByRole("button", { name: "Davomatni solishtirish" });
+    getAttendanceDiff.mockClear();
+
+    fireEvent.click(screen.getByLabelText("Oldingi kun"));
 
     await waitFor(() => expect(getAttendanceDiff).toHaveBeenCalled());
     expect(syncNodavlat).not.toHaveBeenCalled();
@@ -80,7 +117,7 @@ describe("davlat tizimiga so'rov qachon ketadi", () => {
   it("yangilash sinsa ham saqlangan nusxa ko'rsatiladi", async () => {
     syncNodavlat.mockRejectedValue(new Error("tarmoq uzildi"));
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     await waitFor(() => expect(getAttendanceDiff).toHaveBeenCalled());
   });
@@ -92,6 +129,8 @@ describe("fon vazifasini kutish", () => {
   // admin har safar bo'sh natija ko'rib, "ishlamadi" deb o'ylardi — aslida
   // ma'lumot bir necha soniyadan keyin kelardi.
   it("`running` tugaguncha kutadi va keyin natijani ko'rsatadi", async () => {
+    // Tugma bosilmaydi: sahifa ochilishidagi avtomatik yuklash ham xuddi shu
+    // siklga tushadi — kechasi sinxronlash ketayotgan payt shunday bo'ladi.
     vi.useFakeTimers();
     getAttendanceDiff
       .mockResolvedValueOnce(diff({ sync_state: "running", synced_at: null }))
@@ -99,8 +138,6 @@ describe("fon vazifasini kutish", () => {
       .mockResolvedValue(diff({ sync_state: "idle" }));
 
     render(<NodavlatPage />);
-    pressCompare();
-
     await vi.advanceTimersByTimeAsync(10_000);
     vi.useRealTimers();
 
@@ -115,7 +152,7 @@ describe("fon vazifasini kutish", () => {
       diff({ sync_state: "error", sync_error: "Login yoki parol noto'g'ri", synced_at: null })
     );
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     expect(await screen.findByText(/Login yoki parol noto'g'ri/)).toBeInTheDocument();
   });
@@ -124,22 +161,33 @@ describe("fon vazifasini kutish", () => {
 describe("kunning yakuni", () => {
   it("ikki tomonning kelganlar sonini ko'rsatadi", async () => {
     getAttendanceDiff.mockResolvedValue(
-      diff({ remote_present: 43, remote_total: 114, local_present: 45, local_total: 116 })
+      diff({
+        remote_present: 40,
+        remote_review: 3,
+        remote_came: 43,
+        remote_total: 114,
+        local_present: 45,
+        local_total: 116,
+      })
     );
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     expect(await screen.findByText("Davlat tizimida")).toBeInTheDocument();
     expect(screen.getByText("Bizda")).toBeInTheDocument();
+    // Kartada "bo'lgan" emas, "bog'chada bo'lgan" soni turadi: 40 + 3.
     expect(screen.getByText("43")).toBeInTheDocument();
     expect(screen.getByText("45")).toBeInTheDocument();
     expect(screen.getByText(/114 ta boladan/)).toBeInTheDocument();
+    // To'rt holatning taqsimoti ham ko'rinadi.
+    expect(screen.getByText("Tekshiruvda")).toBeInTheDocument();
+    expect(screen.getByText("Qabul qilinmagan")).toBeInTheDocument();
   });
 
   it("sonlar farq qilsa buni birinchi navbatda aytadi", async () => {
-    getAttendanceDiff.mockResolvedValue(diff({ remote_present: 43, local_present: 45 }));
+    getAttendanceDiff.mockResolvedValue(diff({ remote_came: 43, local_present: 45 }));
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     expect(await screen.findByText(/2 taga farq qiladi/)).toBeInTheDocument();
     expect(screen.getByText(/bizda ko'proq/)).toBeInTheDocument();
@@ -148,9 +196,9 @@ describe("kunning yakuni", () => {
   it("sonlar teng bo'lsa buni ham aytadi", async () => {
     // "Farq yo'q" ni jimlik bilan ifodalash mumkin emas — admin sonlarni
     // o'zi solishtirib o'tirmasligi kerak.
-    getAttendanceDiff.mockResolvedValue(diff({ remote_present: 43, local_present: 43 }));
+    getAttendanceDiff.mockResolvedValue(diff({ remote_came: 43, local_present: 43 }));
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     expect(await screen.findByText(/ikkala tizimda bir xil/)).toBeInTheDocument();
   });
@@ -162,7 +210,7 @@ describe("natijani ko'rsatish", () => {
     // deb o'qib ketardi.
     getAttendanceDiff.mockResolvedValue(diff({ synced_at: null, compared: 0 }));
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     expect(await screen.findByText(/sinxronlanmagan/)).toBeInTheDocument();
     expect(screen.queryByText(/Farq topilmadi/)).not.toBeInTheDocument();
@@ -184,7 +232,7 @@ describe("natijani ko'rsatish", () => {
 
   it("farq bo'lmasa buni aytadi", async () => {
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     expect(await screen.findByText(/Farq topilmadi/)).toBeInTheDocument();
   });
@@ -218,7 +266,7 @@ describe("natijani ko'rsatish", () => {
       })
     );
     render(<NodavlatPage />);
-    pressCompare();
+    await pressCompare();
 
     expect(await screen.findByText(/Ikki tizimda har xil belgilangan/)).toBeInTheDocument();
     expect(screen.getByText(/PINFL kiritilmagan/)).toBeInTheDocument();
@@ -226,14 +274,17 @@ describe("natijani ko'rsatish", () => {
     expect(screen.getByText(/Skaner: 10:16:13/)).toBeInTheDocument();
   });
 
-  it("sana o'zgarganda oldingi natija ekranda qolmaydi", async () => {
+  it("sana o'zgarganda oldingi kunning natijasi ekranda qolmaydi", async () => {
     // Aks holda admin bir kunning farqlarini boshqa kunga tegishli deb o'qirdi.
     render(<NodavlatPage />);
-    pressCompare();
     expect(await screen.findByText(/Farq topilmadi/)).toBeInTheDocument();
 
+    getAttendanceDiff.mockResolvedValue(
+      diff({ compared: 0, matched: 0, synced_at: null, remote_total: 0 })
+    );
     fireEvent.click(screen.getByLabelText("Oldingi kun"));
 
+    expect(await screen.findByText(/sinxronlanmagan/)).toBeInTheDocument();
     expect(screen.queryByText(/Farq topilmadi/)).not.toBeInTheDocument();
   });
 });

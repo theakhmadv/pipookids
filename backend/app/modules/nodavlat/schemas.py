@@ -38,8 +38,16 @@ class AttendanceDiffOut(BaseModel):
     # Ular farqlar ro'yxatidan mustaqil hisoblanadi va shunday bo'lishi ham
     # kerak: ikki son bir xil bo'lsa, pastda nima yozilganidan qat'i nazar
     # kunlik yakun to'g'ri kelgan. Farq qilsa — sababi ro'yxatda.
-    remote_present: int
+    # Davlat tizimining to'rt holati — o'sha yerdagi hisobot ustunlariday.
+    remote_present: int   # bo'lgan
+    remote_review: int    # tekshiruvda
+    remote_rejected: int  # qabul qilinmagan
+    remote_absent: int    # bo'lmagan
     remote_total: int
+    # Bog'chada bo'lgan bolalar: "bo'lgan" + "tekshiruvda". Solishtirish ham,
+    # yuqoridagi son ham shu — "rad etilgan" bu yerga kirmaydi, chunki davlat
+    # tizimi o'sha tashrifni hisobga olmaydi.
+    remote_came: int
     local_present: int
     local_total: int
 

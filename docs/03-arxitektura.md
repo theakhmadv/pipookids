@@ -81,7 +81,7 @@ models.py       SQLAlchemy jadvallar
 | `reports` | Dashboard va davr bo'yicha hisobotlar (kunlik/haftalik/oylik/yillik) |
 | `tenants` | Bog'chalar — faqat super-admin |
 | `audit` | O'zgarishlar tarixi |
-| `nodavlat` | nodavlat-bogcha.uz dagi davomatni bizniki bilan solishtirish — **faqat o'qish** |
+| `nodavlat` | nodavlat-bogcha.uz dagi davomatni bizniki bilan solishtirish — **faqat o'qish**. Nusxa har kecha 23:59 da olinadi |
 
 ---
 

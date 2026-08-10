@@ -30,8 +30,29 @@ from app.core.redis import redis_client
 
 logger = logging.getLogger("pipookids.nodavlat")
 
+# Davlat tizimi bolani to'rt holatdan birida ko'rsatadi. Ular hisobotdagi
+# ustunlarga to'g'ri keladi va bir-birini inkor etadi:
+#
+#   present   "бўлган"            — skanerdan o'tgan, qabul qilingan
+#   review    "текширувда"        — o'tgan, lekin surati tekshirilmoqda
+#   rejected  "қабул қилинмаган"  — surati rad etilgan
+#   absent    "йўқ"               — umuman o'tmagan
 PRESENT = "present"
+REVIEW = "review"
+REJECTED = "rejected"
 ABSENT = "absent"
+
+# Bolaning bog'chada bo'lganini bildiradigan holatlar.
+#
+# "Tekshiruvda" ham shu yerda: xodim FaceID ro'yxatini telefonda bittalab
+# o'tkazadi, ya'ni bola binoda — davlat tizimi shunchaki suratni hali
+# tasdiqlamagan. Uni "kelmagan" deb sanash har kuni soxta farq berardi.
+#
+# "Rad etilgan" esa bu yerda EMAS: davlat tizimi o'sha tashrifni hisobga
+# olmaydi va rasmiy yozuvda bola kelmagan bo'lib qoladi. Solishtirishning
+# maqsadi ham aynan shu — ularning yozuvi bilan bizniki qayerda ajralishini
+# ko'rsatish.
+IN_BUILDING = frozenset({PRESENT, REVIEW})
 
 # Hisobotning o'zini aniqlaydigan qiymatlar. Ular bog'chaga emas, "nodavlat
 # MTT davomati" hisobotiga tegishli va hamma bog'cha uchun bir xil, shuning
@@ -163,11 +184,17 @@ def _parse_visit(row: dict, *, external_group_id: int) -> RemoteVisit | None:
 
     pinfl = str(row.get("pinfl") or "").strip() or None
 
-    # `bf1` ("bo'lgan") 1 yoki null bo'ladi — 0 emas. Saytning o'zi ham
-    # shunday ko'rsatadi: qiymat 1 bo'lsa "бор", qolgan hamma holatda "йўқ".
-    # Ya'ni noaniqlik ataylab "kelmagan" tomonga hal qilinadi — kelmagan
-    # bolani kelgan deb ko'rsatgandan ko'ra shu xavfsiz.
-    status = PRESENT if _is_flag(row.get("bf1")) else ABSENT
+    # Tartib muhim: bayroqlar bir-birini inkor etadi, lekin `bf1` tasdiqlangan
+    # holat va u boshqalaridan ustun. Hech biri qo'yilmagan bo'lsa — bola
+    # umuman o'tmagan.
+    if _is_flag(row.get("bf1")):
+        status = PRESENT
+    elif _is_flag(row.get("spoofing")):
+        status = REVIEW
+    elif _is_flag(row.get("spoofed")):
+        status = REJECTED
+    else:
+        status = ABSENT
 
     return RemoteVisit(
         external_child_id=external_child_id,

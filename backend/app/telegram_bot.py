@@ -58,8 +58,15 @@ logger = logging.getLogger("pipookids.telegram_bot")
 
 TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 REMINDER_HOUR = 10
-# Davlat tizimidan davomat nusxasi olinadigan soat — kun tugagandan keyin.
-NODAVLAT_SYNC_HOUR = 19
+# Davlat tizimidan davomat nusxasi olinadigan vaqt — kun tugashiga bir
+# daqiqa qolganda.
+#
+# Kun ichida emas, chunki nusxa o'sha kunning YAKUNIY holati bo'lishi kerak:
+# bola kunning istalgan paytida skanerdan o'tishi mumkin va moderator
+# shubhali suratni keyinroq qabul qiladi yoki rad etadi. Kechroq ham emas —
+# yarim tundan keyin so'ralgan sana allaqachon "kecha" bo'lib qoladi.
+NODAVLAT_SYNC_HOUR = 23
+NODAVLAT_SYNC_MINUTE = 59
 
 
 def _bugun() -> date:
@@ -892,9 +899,9 @@ REMINDER_LAST_RUN_KEY = "bot:reminders:last_run_date"
 NODAVLAT_SYNC_LAST_RUN_KEY = "bot:nodavlat:last_run_date"
 
 
-def _seconds_until_daily_run(hour: int) -> float:
+def _seconds_until_daily_run(hour: int, minute: int = 0) -> float:
     now = datetime.now(TASHKENT_TZ)
-    next_run = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if next_run <= now:
         next_run += timedelta(days=1)
     return (next_run - now).total_seconds()
@@ -946,28 +953,30 @@ async def _sync_nodavlat_once() -> None:
 
 
 async def _run_daily_nodavlat_sync_loop() -> None:
-    """Davlat tizimidagi davomatni har kuni kechqurun ko'chirib oladi.
+    """Davlat tizimidagi davomatni har kuni kun oxirida ko'chirib oladi.
 
-    Kechqurun, chunki skanerdan o'tish ertalab bo'ladi (davomat 09:30–10:30
-    atrofida yig'iladi), lekin kun davomida o'zgarishi mumkin: moderator
-    shubhali FaceID suratini keyinroq qabul qiladi yoki rad etadi. Ertalab
-    olingan nusxa shu sababli to'liq bo'lmasdi.
+    Kunning yakuniy holati saqlanadi: bola kunning istalgan paytida
+    skanerdan o'tishi mumkin, moderator esa shubhali suratni keyinroq qabul
+    qiladi yoki rad etadi. Shu sababli ertalab yoki kunduzi olingan nusxa
+    to'liq bo'lmasdi.
 
-    Sinsa, o'sha kun nusxasiz qoladi va admin uni `POST /nodavlat/sync`
-    orqali qo'lda oladi — bu sikl davomatning o'ziga tegmaydi, shuning
-    uchun uzilishi hech narsani to'xtatmaydi.
+    Sinsa, o'sha kun nusxasiz qoladi va uni `POST /nodavlat/sync` orqali
+    yoki `app.backfill_nodavlat` skripti bilan qaytadan olsa bo'ladi — bu
+    sikl davomatning o'ziga tegmaydi, shuning uchun uzilishi hech narsani
+    to'xtatmaydi.
     """
     if not settings.nodavlat_enabled:
         return
 
-    if datetime.now(TASHKENT_TZ).hour >= NODAVLAT_SYNC_HOUR:
+    now = datetime.now(TASHKENT_TZ)
+    if (now.hour, now.minute) >= (NODAVLAT_SYNC_HOUR, NODAVLAT_SYNC_MINUTE):
         try:
             await _sync_nodavlat_once()
         except Exception:
             logger.exception("O'tkazib yuborilgan nodavlat sinxronlashda xatolik")
 
     while True:
-        await asyncio.sleep(_seconds_until_daily_run(NODAVLAT_SYNC_HOUR))
+        await asyncio.sleep(_seconds_until_daily_run(NODAVLAT_SYNC_HOUR, NODAVLAT_SYNC_MINUTE))
         try:
             await _sync_nodavlat_once()
         except Exception:
