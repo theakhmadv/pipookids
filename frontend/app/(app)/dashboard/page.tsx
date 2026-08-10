@@ -17,9 +17,11 @@ import { useAuth } from "@/components/AuthProvider";
 import { PERIOD_TITLES, PeriodPicker, usePeriodState } from "@/components/PeriodPicker";
 import {
   ApiError,
+  type AttendanceDiffOut,
   type HealthSummaryOut,
   type PlatformSummaryOut,
   type TodaySummaryOut,
+  getAttendanceDiff,
   getHealthSummary,
   getPeriodSummary,
   getPlatformSummary,
@@ -41,6 +43,19 @@ const MONTH_LABELS = [
   "noyabr",
   "dekabr",
 ];
+
+/** Davlat tizimidagi bitta holatning soni. */
+function MiniStat({ label, value, dot }: { label: string; value: number; dot: string }) {
+  return (
+    <div className="rounded-xl border border-[var(--color-panel-border)] p-3 dark:border-zinc-800">
+      <div className="flex items-center gap-1.5">
+        <span className={`size-2 shrink-0 rounded-full ${dot}`} />
+        <p className="text-xs text-[var(--color-muted)]">{label}</p>
+      </div>
+      <p className="mt-1 text-lg font-semibold text-black dark:text-white">{value}</p>
+    </div>
+  );
+}
 
 function formatSum(value: string): string {
   return `${Number(value).toLocaleString("uz-UZ")} so'm`;
@@ -69,6 +84,7 @@ export default function DashboardPage() {
   const [summary, setSummary] = useState<TodaySummaryOut | null>(null);
   const [health, setHealth] = useState<HealthSummaryOut | null>(null);
   const [platformSummary, setPlatformSummary] = useState<PlatformSummaryOut | null>(null);
+  const [nodavlat, setNodavlat] = useState<AttendanceDiffOut | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const periodState = usePeriodState();
@@ -117,6 +133,30 @@ export default function DashboardPage() {
   }, [token, isSuperAdmin]);
 
   useAutoReload(reloadPlatform);
+
+  // Davlat tizimi bilan solishtirish — faqat admin va faqat BIR KUNLIK
+  // ko'rinishda: solishtirish kun bo'yicha yig'iladi va haftalik yoki oylik
+  // yakuni yo'q.
+  //
+  // So'rov faqat bizning bazamizga boradi. Davlat tizimiga chiqish har kecha
+  // bir marta bo'ladi va bosh sahifani ochish uni qo'zg'atmaydi.
+  const needsNodavlat = isTenantAdmin && period === "day";
+  const reloadNodavlat = useCallback(async () => {
+    if (!token || !needsNodavlat) {
+      setNodavlat(null);
+      return;
+    }
+    try {
+      setNodavlat(await getAttendanceDiff(token, anchor));
+    } catch {
+      // Integratsiya sozlanmagan bog'chada bu so'rov xato beradi. Bosh sahifa
+      // shu sababli qizil xat ko'rsatmasligi kerak — bo'lim shunchaki
+      // chiqmaydi.
+      setNodavlat(null);
+    }
+  }, [token, needsNodavlat, anchor]);
+
+  useAutoReload(reloadNodavlat);
 
   useEffect(() => {
     if (showTelegramInfo) {
@@ -179,6 +219,56 @@ export default function DashboardPage() {
             value={formatSum(summary?.total_payment ?? "0")}
           />
         </div>
+
+        {/* Davlat tizimi — faqat nusxa olingan bo'lsa.
+            Integratsiya sozlanmagan bog'chada bo'lim umuman chiqmaydi va
+            bosh sahifada javobsiz bo'sh kartochka qolmaydi. */}
+        {nodavlat?.synced_at && (
+          <div className="mt-4 rounded-2xl border border-[var(--color-panel-border)] bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-base font-medium text-black dark:text-white">Davlat tizimi</h2>
+              <Link
+                href="/nodavlat"
+                className="text-sm font-medium text-[var(--color-brand)] hover:underline"
+              >
+                Batafsil
+              </Link>
+            </div>
+
+            {/* Bosh sahifada kerak bo'ladigan yagona javob: kunlik yakun
+                ikkala tizimda bir xilmi. Kim mos kelmagani — «Davlat tizimi»
+                bo'limida. */}
+            <p className="mt-1 text-sm text-black dark:text-zinc-100">
+              {nodavlat.remote_came === nodavlat.local_present
+                ? `Kelganlar soni ikkala tizimda bir xil — ${nodavlat.local_present} ta.`
+                : `Kelganlar soni ${Math.abs(nodavlat.remote_came - nodavlat.local_present)} taga farq qiladi${
+                    nodavlat.local_present > nodavlat.remote_came
+                      ? " — bizda ko'proq."
+                      : " — davlat tizimida ko'proq."
+                  }`}
+            </p>
+            <p className="mt-1 text-xs text-[var(--color-muted)]">
+              Davlat tizimida {nodavlat.remote_came} ta &middot; bizda {nodavlat.local_present} ta
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <MiniStat label="Bo'lgan" value={nodavlat.remote_present} dot="bg-emerald-500" />
+              <MiniStat label="Tekshiruvda" value={nodavlat.remote_review} dot="bg-violet-500" />
+              <MiniStat
+                label="Qabul qilinmagan"
+                value={nodavlat.remote_rejected}
+                dot="bg-amber-500"
+              />
+              <MiniStat label="Bo'lmagan" value={nodavlat.remote_absent} dot="bg-zinc-400" />
+            </div>
+
+            <p className="mt-3 text-xs text-[var(--color-muted)]">
+              {nodavlat.rows.length === 0
+                ? "Farq topilmadi."
+                : `${nodavlat.rows.length} ta farq — batafsil ro'yxat «Davlat tizimi» bo'limida.`}
+            </p>
+          </div>
+        )}
 
         <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
           <div className="overflow-x-auto">
