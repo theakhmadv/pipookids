@@ -228,15 +228,23 @@ export default function AttendancePage() {
   // ko'rinadi (eski davomati saqlanadi), lekin uni "kelmadi" deb sanash
   // ko'rsatkichni har oy sekin-asta pastga tortardi.
   const dayStats = useMemo(() => {
-    const buckets = new Map<string, { key: string; name: string; present: number; total: number }>();
+    const buckets = new Map<
+      string,
+      { key: string; name: string; present: number; absent: number; unmarked: number; total: number }
+    >();
     for (const c of children) {
       if (!c.is_active) continue;
       const key = c.group_id ?? "";
       const name = c.group_id ? (groups.find((g) => g.id === c.group_id)?.name ?? "Guruh") : "Guruhsiz";
-      const bucket = buckets.get(key) ?? { key, name, present: 0, total: 0 };
+      const bucket =
+        buckets.get(key) ?? { key, name, present: 0, absent: 0, unmarked: 0, total: 0 };
       bucket.total += 1;
       const status = statusFor(c.id, activeStatsDate);
-      if (status === "present" || status === "late" || status === "excused") bucket.present += 1;
+      // "Sababli" — kelmagan: sabab bor, lekin bola bog'chada yo'q. Ilgari u
+      // kelganlar qatorida turib, foizni ko'tarib yuborardi.
+      if (status === "present" || status === "late") bucket.present += 1;
+      else if (status === "absent" || status === "excused") bucket.absent += 1;
+      else bucket.unmarked += 1;
       buckets.set(key, bucket);
     }
     return [...buckets.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -448,22 +456,35 @@ export default function AttendancePage() {
           </div>
           <div className="mt-4 flex flex-col gap-4">
             {dayStats.map((g) => {
-              const rate = g.total > 0 ? Math.round((g.present / g.total) * 100) : 0;
+              // Foiz BELGILANGAN bolalardan hisoblanadi, guruhdagi hammadan
+              // emas: belgilanmagan bolani "kelmadi" deb sanash tarbiyachi
+              // hali ulgurmagani uchun ko'rsatkichni pastga tortardi.
+              const marked = g.present + g.absent;
+              const rate = marked > 0 ? Math.round((g.present / marked) * 100) : null;
               return (
                 <div key={g.key}>
-                  <div className="flex items-center justify-between text-sm">
+                  <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-medium text-black dark:text-zinc-100">{g.name}</span>
                     <span className="text-[var(--color-muted)]">
-                      {g.present}/{g.total} keldi &middot;{" "}
-                      <span className="font-medium text-black dark:text-zinc-200">{rate}%</span>
+                      {g.present}/{marked} keldi &middot;{" "}
+                      <span className="font-medium text-black dark:text-zinc-200">
+                        {rate === null ? "—" : `${rate}%`}
+                      </span>
                     </span>
                   </div>
                   <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-panel)] dark:bg-zinc-800">
                     <div
                       className="h-full rounded-full bg-[var(--color-success)] transition-all"
-                      style={{ width: `${rate}%` }}
+                      style={{ width: `${rate ?? 0}%` }}
                     />
                   </div>
+                  {/* To'liq bo'lmagan rasm to'liq bo'lib o'qilmasligi kerak:
+                      23 boladan 10 tasi belgilangan kun "100%" bo'lib
+                      ko'rinardi va qolgan 13 tasi hech qayerda aytilmasdi. */}
+                  <p className="mt-1 text-xs text-[var(--color-muted)]">
+                    {g.total} ta boladan
+                    {g.unmarked > 0 ? ` ${g.unmarked} tasi hali belgilanmagan` : " hammasi belgilangan"}
+                  </p>
                 </div>
               );
             })}

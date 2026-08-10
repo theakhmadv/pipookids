@@ -70,13 +70,18 @@ async def attendance_absent_by_group(
     tenant_id: uuid.UUID,
     date_from: date,
     date_to: date,
+    absent_statuses: frozenset[str] | set[str],
     group_id: uuid.UUID | None = None,
 ) -> list[tuple[uuid.UUID | None, int]]:
-    """"Kelmadi" belgilari soni.
+    """"Kelmadi" belgilari soni — "sababli" ham shu yerda.
 
     Kelganlar bilan birga u davomat foizini beradi. Foizni faqat kelganlardan
     hisoblab bo'lmaydi: maxrajda nechta belgi qo'yilgani turishi kerak, aks
-    holda belgilanmagan kunlar ko'rsatkichni jimgina pastga tortardi."""
+    holda belgilanmagan kunlar ko'rsatkichni jimgina pastga tortardi.
+
+    Holatlar ro'yxati tashqaridan beriladi — u "kelgan" ro'yxati bilan bitta
+    joyda, birga aniqlangan (`attendance.statuses`), va ikkisi ajralib
+    qolsa foizning maxraji buzilardi."""
     query = (
         select(Group.id, func.count(Attendance.id))
         .select_from(Attendance)
@@ -86,7 +91,7 @@ async def attendance_absent_by_group(
             Child.tenant_id == tenant_id,
             Attendance.date >= date_from,
             Attendance.date <= date_to,
-            Attendance.status == "absent",
+            Attendance.status.in_(absent_statuses),
         )
     )
     if group_id is not None:
