@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -73,4 +73,4 @@ class NodavlatVisit(Base):
     # kuni soxta farq bo'lib chiqardi.
     dismissed_at: Mapped[date | None] = mapped_column(Date, nullable=True)
 
-    fetched_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
