@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { CountTabs } from "@/components/CountTabs";
 import { Modal } from "@/components/Modal";
 import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { SortableTh, useSort, useSorted } from "@/components/SortableTable";
@@ -98,6 +99,8 @@ const EMPTY_CELL: CellState = { skin: null, temperature: null, temperatureStatus
  * Ikkalasini birga yuborish mumkin edi, lekin hamshira ularni alohida
  * kiritadi va yuborilmagan ustunga tegilmasligi shu yerdan ko'rinib tursin.
  */
+type PresenceTab = "present" | "absent" | "all";
+
 type MarkPatch = { skin_status: SkinStatus } | { temperature: string };
 
 /** `null` — bekor qilish. Belgilash bilan bir yo'ldan yuradi, chunki
@@ -152,9 +155,11 @@ export default function HealthPage() {
   // tarbiyachi davomatni qo'yishga ulgurmasligi mumkin va o'shanda hamshira
   // bo'sh ro'yxat oldida qolib, ishlay olmasdi.
   const [attendanceMarked, setAttendanceMarked] = useState(false);
-  // Kerak bo'lsa hammasini ko'rish — masalan bola kechikib kelgan, davomatda
-  // hali "yo'q" turibdi, hamshira esa uni ko'rikdan o'tkazishi kerak.
-  const [showAll, setShowAll] = useState(false);
+  // Bolalar sahifasidagi "Faol / Nofaol / Barchasi" kabi. Standarti
+  // "Kelganlar" — hamshiraning ishi shular bilan. Qolgan ikkitasi kerak
+  // bo'lganda: bola kechikib kelib, davomatda hali "yo'q" turgan bo'lishi
+  // mumkin.
+  const [presenceTab, setPresenceTab] = useState<PresenceTab>("present");
 
   const todayIso = useMemo(() => toISODate(new Date()), []);
   const [day, setDay] = useState(todayIso);
@@ -222,17 +227,24 @@ export default function HealthPage() {
     return groups.find((g) => g.id === groupId)?.name ?? "Guruhsiz";
   }
 
-  // Ro'yxat kelganlar bilan cheklanadi — lekin faqat davomat belgilangan
-  // bo'lsa. Bunisiz "hali belgilanmagan" va "hech kim kelmagan" bir xil
-  // ko'rinardi va birinchisida ekran bo'sh qolardi.
-  const limitToPresent = attendanceMarked && !showAll && presentIds !== null;
+  // Davomat umuman belgilanmagan bo'lsa bo'linishning ma'nosi yo'q: hamma
+  // "kelmagan" bo'lib chiqardi va hamshira bo'sh ro'yxat oldida qolardi.
+  // O'shanda yorliqlar ko'rsatilmaydi va hammasi ochiq turadi.
+  const canSplitByPresence = attendanceMarked && presentIds !== null;
+  const activeTab: PresenceTab = canSplitByPresence ? presenceTab : "all";
 
-  const visibleChildren = useMemo(
-    () => (limitToPresent ? children.filter((c) => presentIds!.has(c.id)) : children),
-    [children, limitToPresent, presentIds]
-  );
+  const presenceCounts = useMemo(() => {
+    if (presentIds === null) return { present: 0, absent: 0, all: children.length };
+    let present = 0;
+    for (const c of children) if (presentIds.has(c.id)) present += 1;
+    return { present, absent: children.length - present, all: children.length };
+  }, [children, presentIds]);
 
-  const hiddenCount = children.length - visibleChildren.length;
+  const visibleChildren = useMemo(() => {
+    if (activeTab === "all" || presentIds === null) return children;
+    const wantPresent = activeTab === "present";
+    return children.filter((c) => presentIds.has(c.id) === wantPresent);
+  }, [children, presentIds, activeTab]);
 
   const filtered = useMemo(
     () =>
@@ -544,39 +556,9 @@ export default function HealthPage() {
         {hint}
       </p>
 
-      {/* Ro'yxat nega qisqarganini aytish shart: bola yo'qolib qolgandek
-          ko'rinsa, hamshira uni qidirib vaqt yo'qotardi. */}
-      {limitToPresent && hiddenCount > 0 && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900">
-          <span>
-            Faqat bugun kelgan bolalar ko&apos;rsatilmoqda. Kelmagan {hiddenCount} ta bola
-            ro&apos;yxatda yo&apos;q.
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowAll(true)}
-            className="shrink-0 font-medium text-[var(--color-brand)] hover:underline"
-          >
-            Hammasini ko&apos;rsatish
-          </button>
-        </div>
-      )}
-
-      {showAll && attendanceMarked && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900">
-          <span>Barcha bolalar ko&apos;rsatilmoqda — kelmaganlari ham.</span>
-          <button
-            type="button"
-            onClick={() => setShowAll(false)}
-            className="shrink-0 font-medium text-[var(--color-brand)] hover:underline"
-          >
-            Faqat kelganlar
-          </button>
-        </div>
-      )}
-
-      {/* Davomat hali qo'yilmagan ertalab ro'yxat cheklanmaydi — aks holda
-          hamshira bo'sh ekran oldida qolardi. */}
+      {/* Davomat hali qo'yilmagan ertalab bo'linish ko'rsatilmaydi — aks
+          holda hamma "kelmagan" bo'lib chiqib, hamshira bo'sh ro'yxat
+          oldida qolardi. */}
       {!attendanceMarked && presentIds !== null && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">
           Bu kunga davomat hali belgilanmagan, shuning uchun barcha bolalar
@@ -584,10 +566,44 @@ export default function HealthPage() {
         </p>
       )}
 
+      {canSplitByPresence && (
+        <div className="mb-4">
+          <CountTabs
+            tabs={[
+              {
+                key: "present",
+                label: "Kelganlar",
+                count: presenceCounts.present,
+                badgeClassName: "bg-[var(--color-success)]",
+              },
+              {
+                key: "absent",
+                label: "Kelmaganlar",
+                count: presenceCounts.absent,
+                badgeClassName: "bg-[var(--color-danger)]",
+              },
+              {
+                key: "all",
+                label: "Barchasi",
+                count: presenceCounts.all,
+                badgeClassName: "bg-[var(--color-muted)]",
+              },
+            ]}
+            active={activeTab}
+            onChange={setPresenceTab}
+          />
+        </div>
+      )}
+
       {/* Faqat hamshiraga va faqat bugunga.
           Admin uchun ataylab yo'q: adminning har bir o'zgartirishi izoh talab
-          qiladi (backenddagi qoida), ommaviy tugma esa uni chetlab o'tardi. */}
-      {canMark && filtered.length > 0 && (
+          qiladi (backenddagi qoida), ommaviy tugma esa uni chetlab o'tardi.
+
+          "Kelmaganlar" va "Barchasi" yorliqlarida ham yo'q: tugma ko'rinib
+          turgan ro'yxat bo'yicha ishlaydi va o'sha yerda bosilsa, bog'chaga
+          kelmagan bolalarga teri belgisini qo'yib yuborardi — aynan shuning
+          uchun bekor qilish kerak bo'lgan xato. */}
+      {canMark && filtered.length > 0 && (activeTab === "present" || !canSplitByPresence) && (
         <button
           type="button"
           onClick={markAllSkinClean}
