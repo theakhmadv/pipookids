@@ -69,6 +69,9 @@ MATRIX: list[tuple[str, str, set[str] | None]] = [
     ("POST", "/health-checks", ADMIN | {NURSE}),
     ("POST", "/health-checks/bulk", ADMIN | {NURSE}),
     ("GET", "/health-checks", ADMIN | {NURSE, TEACHER}),
+    # Hamshiraga davomat bo'limi ochiq emas va shunday qolishi kerak — bu
+    # yerda faqat "bugun kim keldi" ro'yxati, ko'rikni qisqartirish uchun.
+    ("GET", "/health-checks/present?date=2026-08-07", ADMIN | {NURSE, TEACHER}),
     # --- To'lovlar ---
     ("POST", "/invoices", ADMIN),
     ("POST", "/invoices/generate", ADMIN),

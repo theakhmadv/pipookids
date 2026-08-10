@@ -75,7 +75,7 @@ models.py       SQLAlchemy jadvallar
 | `users` | Kirish (parol / OTP / Telegram), rollar, xodim va ota-ona yaratish, sessiyalarni bekor qilish |
 | `children` | Bolalar, guruhlar, ota-ona bog'lanishi |
 | `attendance` | Kunlik davomat |
-| `health` | Ertalabki tibbiy ko'rik — teri holati va tana haroratining soni |
+| `health` | Ertalabki tibbiy ko'rik — teri holati va tana haroratining soni; ro'yxat o'sha kuni kelganlar bilan cheklanadi |
 | `invoices` | Hisoblar, to'lovlar, Payme integratsiyasi, Telegram xabarnomalari |
 | `messages` | Guruh / shaxsiy / umumiy e'lonlar |
 | `reports` | Dashboard va davr bo'yicha hisobotlar (kunlik/haftalik/oylik/yillik) |

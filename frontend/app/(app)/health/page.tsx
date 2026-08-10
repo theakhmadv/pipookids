@@ -22,6 +22,7 @@ import {
   type SkinStatus,
   type TemperatureStatus,
   listChildren,
+  listPresentChildren,
   listGroups,
   listHealthChecks,
   markHealthCheck,
@@ -136,6 +137,18 @@ export default function HealthPage() {
   const { sort, toggle: toggleSort } = useSort<SortKey>();
   const [bulkSaving, setBulkSaving] = useState(false);
 
+  // O'sha kuni kelgan bolalar. Ko'rik kelmagan bolaga o'tkazilmaydi, ya'ni
+  // ro'yxatda ular turishi faqat ishni og'irlashtiradi: 114 tadan 43 tasi
+  // kelgan kunda hamshira 71 ta keraksiz qatorni aylanib chiqardi.
+  const [presentIds, setPresentIds] = useState<Set<string> | null>(null);
+  // Davomat umuman belgilanmagan bo'lsa filtr QO'LLANMAYDI. Ertalab
+  // tarbiyachi davomatni qo'yishga ulgurmasligi mumkin va o'shanda hamshira
+  // bo'sh ro'yxat oldida qolib, ishlay olmasdi.
+  const [attendanceMarked, setAttendanceMarked] = useState(false);
+  // Kerak bo'lsa hammasini ko'rish — masalan bola kechikib kelgan, davomatda
+  // hali "yo'q" turibdi, hamshira esa uni ko'rikdan o'tkazishi kerak.
+  const [showAll, setShowAll] = useState(false);
+
   const todayIso = useMemo(() => toISODate(new Date()), []);
   const [day, setDay] = useState(todayIso);
 
@@ -159,16 +172,19 @@ export default function HealthPage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const [groupsData, childrenData, healthData] = await Promise.all([
+      const [groupsData, childrenData, healthData, presentData] = await Promise.all([
         listGroups(token),
         // Faqat faol bolalar: bog'chadan ketgan bola ertalabki ko'rikka
         // kelmaydi va ro'yxatda turib "tekshirilmagan" bo'lib sanalardi.
         listChildren(token, { isActive: true, limit: 500 }),
         listHealthChecks(token, { dateFrom: day, dateTo: day }),
+        listPresentChildren(token, day),
       ]);
       setGroups(groupsData);
       setChildren(childrenData);
       setRecords(healthData);
+      setPresentIds(new Set(presentData.child_ids));
+      setAttendanceMarked(presentData.marked_total > 0);
       // Serverdan kelgani endi haqiqat — mahalliy qatlam keraksiz.
       setLocalMarks({});
     } catch (err) {
@@ -199,9 +215,21 @@ export default function HealthPage() {
     return groups.find((g) => g.id === groupId)?.name ?? "Guruhsiz";
   }
 
+  // Ro'yxat kelganlar bilan cheklanadi — lekin faqat davomat belgilangan
+  // bo'lsa. Bunisiz "hali belgilanmagan" va "hech kim kelmagan" bir xil
+  // ko'rinardi va birinchisida ekran bo'sh qolardi.
+  const limitToPresent = attendanceMarked && !showAll && presentIds !== null;
+
+  const visibleChildren = useMemo(
+    () => (limitToPresent ? children.filter((c) => presentIds!.has(c.id)) : children),
+    [children, limitToPresent, presentIds]
+  );
+
+  const hiddenCount = children.length - visibleChildren.length;
+
   const filtered = useMemo(
     () =>
-      children.filter((c) =>
+      visibleChildren.filter((c) =>
         matchesFilters(filters, {
           firstName: c.first_name,
           middleName: c.middle_name,
@@ -213,7 +241,7 @@ export default function HealthPage() {
         })
       ),
     // groupNameFor `groups` ga tayanadi, shuning uchun u ham bog'liqlikda turadi.
-    [children, filters, groups] // eslint-disable-line react-hooks/exhaustive-deps
+    [visibleChildren, filters, groups] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const sorted = useSorted(filtered, sort, (c, key) => {
@@ -230,15 +258,18 @@ export default function HealthPage() {
   const stats = useMemo(() => {
     let done = 0;
     let attention = 0;
-    for (const c of children) {
+    // Ro'yxatda ko'rinayotganlar bo'yicha sanaladi: "43 tadan 40 tasi o'tdi"
+    // hamshiraga ish qolganini aytadi, 114 ta esa hech qachon tugamaydigan
+    // son bo'lib ko'rinardi — kelmagan bolani ko'rikdan o'tkazib bo'lmaydi.
+    for (const c of visibleChildren) {
       const state = stateFor(c.id);
       // "O'tdi" — terisi ham belgilangan, harorati ham o'lchangan. Yarmi
       // to'ldirilgani tugallanmagan ish.
       if (state.skin && state.temperature) done += 1;
       if (state.skin === "issue" || state.temperatureStatus === "high") attention += 1;
     }
-    return { done, attention, total: children.length };
-  }, [children, stateFor]);
+    return { done, attention, total: visibleChildren.length };
+  }, [visibleChildren, stateFor]);
 
   const canMark = isNurse && day === todayIso;
 
@@ -465,6 +496,46 @@ export default function HealthPage() {
       <p className="mb-4 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900">
         {hint}
       </p>
+
+      {/* Ro'yxat nega qisqarganini aytish shart: bola yo'qolib qolgandek
+          ko'rinsa, hamshira uni qidirib vaqt yo'qotardi. */}
+      {limitToPresent && hiddenCount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900">
+          <span>
+            Faqat bugun kelgan bolalar ko&apos;rsatilmoqda. Kelmagan {hiddenCount} ta bola
+            ro&apos;yxatda yo&apos;q.
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowAll(true)}
+            className="shrink-0 font-medium text-[var(--color-brand)] hover:underline"
+          >
+            Hammasini ko&apos;rsatish
+          </button>
+        </div>
+      )}
+
+      {showAll && attendanceMarked && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-panel)] px-3 py-2 text-xs text-[var(--color-muted)] dark:bg-zinc-900">
+          <span>Barcha bolalar ko&apos;rsatilmoqda — kelmaganlari ham.</span>
+          <button
+            type="button"
+            onClick={() => setShowAll(false)}
+            className="shrink-0 font-medium text-[var(--color-brand)] hover:underline"
+          >
+            Faqat kelganlar
+          </button>
+        </div>
+      )}
+
+      {/* Davomat hali qo'yilmagan ertalab ro'yxat cheklanmaydi — aks holda
+          hamshira bo'sh ekran oldida qolardi. */}
+      {!attendanceMarked && presentIds !== null && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+          Bu kunga davomat hali belgilanmagan, shuning uchun barcha bolalar
+          ko&apos;rsatilmoqda.
+        </p>
+      )}
 
       {/* Faqat hamshiraga va faqat bugunga.
           Admin uchun ataylab yo'q: adminning har bir o'zgartirishi izoh talab

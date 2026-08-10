@@ -1054,3 +1054,19 @@ export function getAttendanceDiff(token: string, date: string): Promise<Attendan
 export function syncNodavlat(token: string, date: string): Promise<NodavlatSyncStarted> {
   return request<NodavlatSyncStarted>(`/nodavlat/sync?date=${date}`, authed(token, { method: "POST" }));
 }
+
+export interface PresentChildrenOut {
+  date: string;
+  child_ids: string[];
+  /** O'sha kuni umuman nechta bolaga davomat qo'yilgani. `0` — davomat hali
+   * belgilanmagan, bu "hech kim kelmadi" dan boshqa narsa. */
+  marked_total: number;
+}
+
+/** O'sha kuni kelgan bolalar — ertalabki ko'rik ro'yxatini qisqartirish uchun.
+ *
+ * `/attendance` emas: u hamshiraga yopiq va shunday qolishi kerak. Bu yerda
+ * faqat bola identifikatorlari qaytadi, davomatning o'zi emas. */
+export function listPresentChildren(token: string, date: string): Promise<PresentChildrenOut> {
+  return request<PresentChildrenOut>(`/health-checks/present?date=${date}`, authed(token));
+}

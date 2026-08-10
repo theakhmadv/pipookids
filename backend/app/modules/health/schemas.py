@@ -87,3 +87,16 @@ class HealthCheckOut(BaseModel):
     marked_by: uuid.UUID
 
     model_config = {"from_attributes": True}
+
+
+class PresentChildrenOut(BaseModel):
+    date: date
+    # O'sha kuni kelgan deb belgilangan bolalar. "Kech qoldi" ham shu yerda:
+    # bola bog'chada, demak ertalabki ko'rikdan o'tishi kerak.
+    child_ids: list[uuid.UUID]
+    # O'sha kuni umuman nechta bolaga davomat qo'yilgani — holatidan qat'i
+    # nazar. Nol bo'lsa davomat hali BELGILANMAGAN, va bu "hech kim kelmadi"
+    # dan butunlay boshqa narsa. Ikkalasini ajratmasak, tarbiyachi davomatni
+    # qo'yishga ulgurmagan ertalab hamshira bo'sh ro'yxatni ko'rib, ishlay
+    # olmay qolardi.
+    marked_total: int
