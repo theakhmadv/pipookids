@@ -1,18 +1,25 @@
 import uuid
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_claims, require_roles
+from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
 from app.modules.health.schemas import (
     HealthCheckBulkMarkRequest,
     HealthCheckMarkRequest,
     HealthCheckOut,
+    PresentChildrenOut,
 )
-from app.modules.health.service import HealthCheckError, get_history_for_claims, mark, mark_many
+from app.modules.health.service import (
+    HealthCheckError,
+    get_history_for_claims,
+    list_present_children,
+    mark,
+    mark_many,
+)
 
 # `/health` band — u monitoring uchun ishlatiladigan ochiq endpoint.
 router = APIRouter(prefix="/health-checks", tags=["health"])
@@ -104,3 +111,23 @@ async def list_health_checks_route(
         )
     except HealthCheckError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.get(
+    "/present",
+    summary="O'sha kuni kelgan bolalar",
+    response_model=PresentChildrenOut,
+    dependencies=[Depends(require_roles(Role.TENANT_ADMIN, Role.NURSE, Role.TEACHER))],
+)
+async def list_present_children_route(
+    on_date: date = Query(alias="date"),
+    tenant_id: str | None = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> PresentChildrenOut:
+    """Ko'rik ro'yxatini kelganlar bilan cheklash uchun.
+
+    Ataylab `/attendance` da emas: u hamshiraga yopiq va shunday qolishi
+    kerak — davomat uning ishi emas. Bu yerda esa faqat bola identifikatorlari
+    qaytadi, davomatning o'zi emas.
+    """
+    return await list_present_children(db, tenant_id=_require_tenant(tenant_id), on_date=on_date)

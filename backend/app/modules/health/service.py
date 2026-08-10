@@ -5,12 +5,14 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
+from app.modules.attendance.repository import list_attendance
 from app.modules.children.repository import get_child, get_group_for_teacher, list_children
 from app.modules.health.models import HealthCheck
 from app.modules.health.repository import list_health_checks, upsert_health_check
 from app.modules.health.schemas import (
     HealthCheckBulkMarkRequest,
     HealthCheckMarkRequest,
+    PresentChildrenOut,
     temperature_status_for,
 )
 
@@ -153,4 +155,27 @@ async def get_history_for_claims(
 
     return await list_health_checks(
         db, tenant_id=tenant_id, child_ids=child_ids, date_from=date_from, date_to=date_to
+    )
+
+
+# Ertalabki ko'rik bog'chaga KELGAN bolaga o'tkaziladi. "Kech qoldi" ham
+# kelgan: bola binoda, faqat kech kirdi. "Sababli" esa kelmagan — sabab bor,
+# lekin ko'rikdan o'tkazadigan bola yo'q.
+_PRESENT_STATUSES = frozenset({"present", "late"})
+
+
+async def list_present_children(
+    db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date
+) -> PresentChildrenOut:
+    """O'sha kuni kelgan bolalar — ertalabki ko'rik ro'yxatini qisqartirish uchun.
+
+    Bu hamshiraga davomat bo'limini ochmaydi: u faqat "bugun kim binoda"
+    degan javobni oladi, holatlarni ham, kimning belgilaganini ham ko'rmaydi.
+    Uning ishi uchun shuncha yetarli, ortiqchasi esa keraksiz.
+    """
+    records = await list_attendance(db, tenant_id=tenant_id, date_from=on_date, date_to=on_date)
+    return PresentChildrenOut(
+        date=on_date,
+        child_ids=[r.child_id for r in records if r.status in _PRESENT_STATUSES],
+        marked_total=len(records),
     )

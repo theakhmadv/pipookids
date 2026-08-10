@@ -521,3 +521,66 @@ async def test_a_taken_phone_is_rejected(db, tenant, admin_user, nurse_user):
             payload=NurseCreateRequest(first_name="Ikkinchi", last_name="Hamshira", phone=nurse_user.phone),
             actor_user_id=admin_user.id,
         )
+
+
+# --- Ko'rik ro'yxatini kelganlar bilan cheklash ------------------------------
+
+
+async def test_present_list_includes_late_but_not_absent(db, tenant, group, admin_user):
+    from app.modules.attendance.repository import upsert_attendance
+    from app.modules.children.models import Child
+    from app.modules.health.service import list_present_children
+
+    came = Child(tenant_id=tenant.id, group_id=group.id, first_name="Keldi", last_name="Bola")
+    late = Child(tenant_id=tenant.id, group_id=group.id, first_name="Kech", last_name="Bola")
+    away = Child(tenant_id=tenant.id, group_id=group.id, first_name="Yo'q", last_name="Bola")
+    excused = Child(tenant_id=tenant.id, group_id=group.id, first_name="Sababli", last_name="Bola")
+    db.add_all([came, late, away, excused])
+    await db.commit()
+
+    for child, status in ((came, "present"), (late, "late"), (away, "absent"), (excused, "excused")):
+        await upsert_attendance(
+            db,
+            child_id=child.id,
+            on_date=TODAY,
+            attendance_status=status,
+            comment=None,
+            marked_by=admin_user.id,
+        )
+    await db.commit()
+
+    result = await list_present_children(db, tenant_id=tenant.id, on_date=TODAY)
+
+    # "Kech qoldi" — bola binoda, ko'rikdan o'tishi kerak. "Sababli" esa yo'q.
+    assert set(result.child_ids) == {came.id, late.id}
+    assert result.marked_total == 4
+
+
+async def test_unmarked_day_is_told_apart_from_nobody_came(db, tenant, group, admin_user):
+    # Bu ikkisi bir xil ko'rinsa, tarbiyachi davomatni qo'yishga ulgurmagan
+    # ertalab hamshira bo'sh ro'yxat oldida qolardi.
+    from app.modules.attendance.repository import upsert_attendance
+    from app.modules.children.models import Child
+    from app.modules.health.service import list_present_children
+
+    child = Child(tenant_id=tenant.id, group_id=group.id, first_name="Test", last_name="Bola")
+    db.add(child)
+    await db.commit()
+
+    unmarked = await list_present_children(db, tenant_id=tenant.id, on_date=TODAY)
+    assert unmarked.child_ids == []
+    assert unmarked.marked_total == 0
+
+    await upsert_attendance(
+        db,
+        child_id=child.id,
+        on_date=TODAY,
+        attendance_status="absent",
+        comment=None,
+        marked_by=admin_user.id,
+    )
+    await db.commit()
+
+    nobody_came = await list_present_children(db, tenant_id=tenant.id, on_date=TODAY)
+    assert nobody_came.child_ids == []
+    assert nobody_came.marked_total == 1
