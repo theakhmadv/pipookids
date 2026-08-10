@@ -71,6 +71,11 @@ EXCLUDES=(
   # "✅ server tiklandi" xabarini yuborardi.
   --exclude='.monitor_state'
   --exclude='.monitor_disk_state'
+  # Uchinchisi keyinroq qo'shilgan va bu ro'yxatga tushmay qolgan edi. U
+  # to'lov eslatmasi qaysi OYDA yuborilganini saqlaydi, ya'ni o'chgani
+  # bilinmaydi ham: keyingi tekshiruv oyni "hali yuborilmagan" deb ko'rib,
+  # xuddi shu xabarni ikkinchi marta yuboradi.
+  --exclude='.monitor_billing_state'
   # Lokal muharrir sozlamalari serverda hech narsaga kerak emas.
   --exclude='.claude/'
 )
