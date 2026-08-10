@@ -31,6 +31,18 @@ class AttendanceDiffRow(BaseModel):
 
 class AttendanceDiffOut(BaseModel):
     date: date
+
+    # Sahifaning eng yuqorisidagi ikki son: "bugun davlat tizimida shuncha
+    # bola keldi, bizda shuncha".
+    #
+    # Ular farqlar ro'yxatidan mustaqil hisoblanadi va shunday bo'lishi ham
+    # kerak: ikki son bir xil bo'lsa, pastda nima yozilganidan qat'i nazar
+    # kunlik yakun to'g'ri kelgan. Farq qilsa — sababi ro'yxatda.
+    remote_present: int
+    remote_total: int
+    local_present: int
+    local_total: int
+
     # Solishtirishga kirgan bolalar soni — ya'ni PINFL'i ikkala tizimda ham
     # topilganlar. Foizni shundan hisoblash kerak, umumiy bolalar sonidan emas.
     compared: int

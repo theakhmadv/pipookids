@@ -1013,6 +1013,12 @@ export type SyncState = "idle" | "running" | "error";
 
 export interface AttendanceDiffOut {
   date: string;
+  /** Kunning yakuni: nechta bola keldi, nechtadan. Farqlar ro'yxatidan
+   * mustaqil sanaladi — ro'yxat bo'sh bo'lganda ham ko'rsatiladi. */
+  remote_present: number;
+  remote_total: number;
+  local_present: number;
+  local_total: number;
   compared: number;
   matched: number;
   rows: AttendanceDiffRow[];

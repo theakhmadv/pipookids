@@ -40,6 +40,10 @@ function diff(overrides: Partial<AttendanceDiffOut> = {}): AttendanceDiffOut {
     synced_at: "2026-08-10T19:00:00",
     sync_state: "idle",
     sync_error: null,
+    remote_present: 1,
+    remote_total: 1,
+    local_present: 1,
+    local_total: 1,
     ...overrides,
   };
 }
@@ -117,6 +121,41 @@ describe("fon vazifasini kutish", () => {
   });
 });
 
+describe("kunning yakuni", () => {
+  it("ikki tomonning kelganlar sonini ko'rsatadi", async () => {
+    getAttendanceDiff.mockResolvedValue(
+      diff({ remote_present: 43, remote_total: 114, local_present: 45, local_total: 116 })
+    );
+    render(<NodavlatPage />);
+    pressCompare();
+
+    expect(await screen.findByText("Davlat tizimida")).toBeInTheDocument();
+    expect(screen.getByText("Bizda")).toBeInTheDocument();
+    expect(screen.getByText("43")).toBeInTheDocument();
+    expect(screen.getByText("45")).toBeInTheDocument();
+    expect(screen.getByText(/114 ta boladan/)).toBeInTheDocument();
+  });
+
+  it("sonlar farq qilsa buni birinchi navbatda aytadi", async () => {
+    getAttendanceDiff.mockResolvedValue(diff({ remote_present: 43, local_present: 45 }));
+    render(<NodavlatPage />);
+    pressCompare();
+
+    expect(await screen.findByText(/2 taga farq qiladi/)).toBeInTheDocument();
+    expect(screen.getByText(/bizda ko'proq/)).toBeInTheDocument();
+  });
+
+  it("sonlar teng bo'lsa buni ham aytadi", async () => {
+    // "Farq yo'q" ni jimlik bilan ifodalash mumkin emas — admin sonlarni
+    // o'zi solishtirib o'tirmasligi kerak.
+    getAttendanceDiff.mockResolvedValue(diff({ remote_present: 43, local_present: 43 }));
+    render(<NodavlatPage />);
+    pressCompare();
+
+    expect(await screen.findByText(/ikkala tizimda bir xil/)).toBeInTheDocument();
+  });
+});
+
 describe("natijani ko'rsatish", () => {
   it("nusxa yo'q kunni 'farq yo'q' deb ko'rsatmaydi", async () => {
     // Bu ikkisi adashtirilsa, admin sinxronlanmagan kunni "hammasi joyida"
@@ -181,7 +220,7 @@ describe("natijani ko'rsatish", () => {
     render(<NodavlatPage />);
     pressCompare();
 
-    expect(await screen.findByText(/Holat mos kelmadi/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ikki tizimda har xil belgilangan/)).toBeInTheDocument();
     expect(screen.getByText(/PINFL kiritilmagan/)).toBeInTheDocument();
     expect(screen.getByText("Bola Birinchi")).toBeInTheDocument();
     expect(screen.getByText(/Skaner: 10:16:13/)).toBeInTheDocument();
