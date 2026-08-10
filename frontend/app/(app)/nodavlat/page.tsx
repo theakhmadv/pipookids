@@ -72,38 +72,38 @@ const DIFF_INFO: Record<
   { title: string; hint: string; action: string; dot: string }
 > = {
   status_mismatch: {
-    title: "Bittasida keldi, ikkinchisida kelmadi",
-    hint: "Ikkala tizimda ham belgilangan, lekin javoblari qarama-qarshi.",
+    title: "Ikki tizimda har xil belgilangan",
+    hint: "Ikkala tizimda ham belgilangan, lekin bir xil emas.",
     action: "Qaysi biri to'g'ri ekanini aniqlang va davomatni tuzating.",
     dot: "bg-amber-500",
   },
   not_marked: {
-    title: "Davlat tizimida bor, bizda davomat qo'yilmagan",
-    hint: "U yerda yozuv bor, bizda o'sha kun bu bolaga hech narsa belgilanmagan.",
+    title: "Davlat tizimida belgilangan, bizda yo'q",
+    hint: "Davlat tizimida yozuv bor, bizda o'sha kun umuman belgilanmagan.",
     action: "Davomat bo'limidan o'sha kunni to'ldiring.",
     dot: "bg-amber-500",
   },
   unknown_child: {
-    title: "Davlat tizimida bor, bizning ro'yxatda yo'q",
-    hint: "U yerda bola bor, bizda bunday PINFL umuman topilmadi.",
+    title: "Davlat tizimida bor, bizda yo'q",
+    hint: "U yerda bola bor, bizda bunday PINFL topilmadi.",
     action: "Bolani bizga qo'shing — u hozir hisob-kitobga ham tushmayapti.",
     dot: "bg-sky-500",
   },
   missing_remote: {
-    title: "Bizda bor, davlat tizimining ro'yxatida yo'q",
-    hint: "Bizda bola faol, u yerdagi kunlik ro'yxatda umuman yo'q.",
+    title: "Bizda bor, davlat tizimida yo'q",
+    hint: "Bizda bola bor, u yerdagi ro'yxatda yo'q.",
     action: "Bolani davlat tizimiga kiriting yoki PINFL to'g'ri yozilganini tekshiring.",
     dot: "bg-sky-500",
   },
   dismissed: {
-    title: "Davlat tizimidan chiqarilgan, bizda hali faol",
+    title: "Bog'chadan chiqarilgan",
     hint: "Davlat tizimida chiqarilgan, shuning uchun u yerda har doim “kelmadi”. Bizda hali faol.",
     action: "Haqiqatan ketgan bo'lsa, bizda ham nofaol qiling.",
     dot: "bg-zinc-400",
   },
   no_pinfl: {
-    title: "PINFL kiritilmagan — solishtirib bo'lmaydi",
-    hint: "Ikki tizim PINFL orqali ulanadi, u bo'lmasa bola juftlanmaydi.",
+    title: "PINFL kiritilmagan",
+    hint: "PINFL'siz bolani umuman solishtirib bo'lmaydi.",
     action: "Bolalar bo'limida PINFL'ni to'ldiring.",
     dot: "bg-zinc-400",
   },
@@ -488,12 +488,7 @@ function DiffGroup({ kind, rows }: { kind: DiffKind; rows: AttendanceDiffRow[] }
           <span className={`size-2 shrink-0 rounded-full ${info.dot}`} />
           <h2 className="font-medium text-black dark:text-white">
             {info.title}{" "}
-            {/* Son sarlavhadan keyin, lekin nimani sanayotgani bilinib
-                tursin: "(1 ta)" o'zi bola haqidami yoki kun haqidami degan
-                savol qoldirardi. */}
-            <span className="text-[var(--color-muted)]">
-              — {rows.length} ta bola
-            </span>
+            <span className="text-[var(--color-muted)]">({rows.length} ta)</span>
           </h2>
         </div>
         <p className="ml-4 text-xs text-[var(--color-muted)]">{info.hint}</p>

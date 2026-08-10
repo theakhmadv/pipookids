@@ -3,19 +3,13 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from app.modules.attendance.statuses import ALL_STATUSES
-
 AttendanceStatus = str
-
-# Shakl ro'yxatdan quriladi — yangi holat qo'shilib, bu yerda unutilsa,
-# u umuman belgilanmasdi.
-_STATUS_PATTERN = f"^({'|'.join(ALL_STATUSES)})$"
 
 
 class AttendanceMarkRequest(BaseModel):
     child_id: uuid.UUID
     date: date
-    status: AttendanceStatus = Field(pattern=_STATUS_PATTERN)
+    status: AttendanceStatus = Field(pattern="^(present|absent|late|excused)$")
     comment: str | None = Field(default=None, max_length=1000)
 
 
@@ -31,7 +25,7 @@ class AttendanceMarkRequest(BaseModel):
 class AttendanceBulkMarkRequest(BaseModel):
     child_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
     date: date
-    status: AttendanceStatus = Field(pattern=_STATUS_PATTERN)
+    status: AttendanceStatus = Field(pattern="^(present|absent|late|excused)$")
     comment: str | None = Field(default=None, max_length=1000)
 
 

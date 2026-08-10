@@ -922,9 +922,6 @@ export interface TodayGroupSummary {
   absent_count: number;
   payment_total: string;
   payment_count: number;
-  /** Guruhdagi faol bolalar soni. Foizning maxraji EMAS — u qo'yilgan
-   * belgilar soni. Bu son "nechtasi umuman belgilanmagan" uchun. */
-  active_children: number;
 }
 
 export type ReportPeriod = "day" | "week" | "month" | "year";
@@ -938,8 +935,6 @@ export interface TodaySummaryOut {
   total_present: number;
   total_absent: number;
   total_payment: string;
-  /** Ko'rilayotgan doiradagi faol bolalar soni (tarbiyachida — o'z guruhi). */
-  total_children: number;
 }
 
 export interface HealthGroupSummary {
