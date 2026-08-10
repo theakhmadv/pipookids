@@ -1070,3 +1070,17 @@ export interface PresentChildrenOut {
 export function listPresentChildren(token: string, date: string): Promise<PresentChildrenOut> {
   return request<PresentChildrenOut>(`/health-checks/present?date=${date}`, authed(token));
 }
+
+/** Adashib qo'yilgan ko'rik yozuvini bekor qiladi.
+ *
+ * Alohida amal, chunki `markHealthCheck` yuborilmagan ustunga tegmaydi —
+ * `null` yuborib tozalab bo'lmasdi. */
+export function clearHealthCheck(
+  token: string,
+  payload: { child_id: string; date: string; comment?: string }
+): Promise<HealthCheckOut | null> {
+  return request<HealthCheckOut | null>(
+    "/health-checks/clear",
+    authed(token, { method: "POST", body: JSON.stringify(payload) })
+  );
+}

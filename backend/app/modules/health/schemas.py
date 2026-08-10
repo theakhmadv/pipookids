@@ -74,6 +74,20 @@ class HealthCheckBulkMarkRequest(_MarkFields):
     skin_status: SkinStatus
 
 
+class HealthCheckClearRequest(BaseModel):
+    """Bir bolaning bir kunlik ko'rigini bekor qilish.
+
+    Hamshira ro'yxatni tez to'ldiradi va adashib kelmagan bolaga teri yoki
+    harorat qo'yib yuborishi mumkin. Bu yozuvni to'g'rilashning iloji yo'q
+    edi: `mark` yuborilmagan ustunga tegmaydi, ya'ni `null` yuborib
+    tozalab bo'lmasdi — aynan shuning uchun alohida amal kerak.
+    """
+
+    child_id: uuid.UUID
+    date: date
+    comment: str | None = Field(default=None, max_length=1000)
+
+
 class HealthCheckOut(BaseModel):
     id: uuid.UUID
     child_id: uuid.UUID
