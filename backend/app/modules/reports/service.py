@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.attendance.statuses import CAME, DID_NOT_COME
 from app.modules.reports.repository import (
     active_children_by_group,
     attendance_absent_by_group,
@@ -24,8 +25,6 @@ from app.modules.reports.schemas import (
 )
 
 TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
-
-PRESENT_STATUSES = {"present", "late", "excused"}
 
 
 class ReportError(Exception):
@@ -55,9 +54,9 @@ async def get_attendance_report(
         bucket = groups.setdefault(
             group_id, {"group_name": group_name or "Guruhsiz", "present_count": 0, "absent_count": 0}
         )
-        if status in PRESENT_STATUSES:
+        if status in CAME:
             bucket["present_count"] += count
-        elif status == "absent":
+        elif status in DID_NOT_COME:
             bucket["absent_count"] += count
 
     breakdowns = []
@@ -134,15 +133,21 @@ async def get_period_summary(
         tenant_id=tenant_id,
         date_from=date_from,
         date_to=date_to,
-        present_statuses=PRESENT_STATUSES,
+        present_statuses=CAME,
         group_id=group_id,
     )
     absent_rows = await attendance_absent_by_group(
-        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
+        db,
+        tenant_id=tenant_id,
+        date_from=date_from,
+        date_to=date_to,
+        absent_statuses=DID_NOT_COME,
+        group_id=group_id,
     )
     payment_rows = await payments_by_group(
         db, tenant_id=tenant_id, ms_from=ms_from, ms_to=ms_to, group_id=group_id
     )
+    children_rows = await active_children_by_group(db, tenant_id=tenant_id, group_id=group_id)
 
     groups: dict[uuid.UUID | None, dict] = {}
 
@@ -155,6 +160,7 @@ async def get_period_summary(
                 "absent_count": 0,
                 "payment_total": Decimal("0"),
                 "payment_count": 0,
+                "active_children": 0,
             },
         )
 
@@ -165,6 +171,9 @@ async def get_period_summary(
         # Nomi yo'q: "kelmadi" so'rovi faqat sanaydi. Guruh boshqa so'rovlardan
         # allaqachon tanilgan bo'lsa nomi o'sha yerdan qoladi.
         _bucket(row_group_id, None)["absent_count"] += count
+
+    for row_group_id, group_name, count in children_rows:
+        _bucket(row_group_id, group_name)["active_children"] += count
 
     for row_group_id, group_name, total, count in payment_rows:
         bucket = _bucket(row_group_id, group_name)
@@ -179,6 +188,7 @@ async def get_period_summary(
             absent_count=data["absent_count"],
             payment_total=data["payment_total"],
             payment_count=data["payment_count"],
+            active_children=data["active_children"],
         )
         for row_group_id, data in groups.items()
     ]
@@ -193,6 +203,7 @@ async def get_period_summary(
         total_present=sum(g.present_count for g in items),
         total_absent=sum(g.absent_count for g in items),
         total_payment=sum((g.payment_total for g in items), Decimal("0")),
+        total_children=sum(g.active_children for g in items),
     )
 
 

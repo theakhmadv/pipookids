@@ -272,7 +272,7 @@ describe("natijani ko'rsatish", () => {
     render(<NodavlatPage />);
     await pressCompare();
 
-    expect(await screen.findByText(/Ikki tizimda har xil belgilangan/)).toBeInTheDocument();
+    expect(await screen.findByText(/Bittasida keldi, ikkinchisida kelmadi/)).toBeInTheDocument();
     expect(screen.getByText(/PINFL kiritilmagan/)).toBeInTheDocument();
     expect(screen.getByText("Bola Birinchi")).toBeInTheDocument();
     expect(screen.getByText(/Skaner: 10:16:13/)).toBeInTheDocument();

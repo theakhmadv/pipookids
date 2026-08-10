@@ -26,6 +26,13 @@ class TodayGroupSummary(BaseModel):
     absent_count: int
     payment_total: Decimal
     payment_count: int
+    # Guruhdagi hozirgi faol bolalar soni.
+    #
+    # Foizning maxraji emas — u qo'yilgan belgilar soni. Bu son boshqa
+    # savolga javob beradi: "nechtasi umuman belgilanmagan". Busiz 23 bolali
+    # guruhda 10 tasi belgilangan kun "100% keldi" bo'lib ko'rinardi va
+    # qolgan 13 tasi jimgina yo'qolardi.
+    active_children: int
 
 
 class HealthGroupSummary(BaseModel):
@@ -67,3 +74,10 @@ class TodaySummaryOut(BaseModel):
     total_present: int
     total_absent: int
     total_payment: Decimal
+    # Ko'rilayotgan doiradagi faol bolalar soni (tarbiyachida — o'z guruhi).
+    #
+    # Bir kunlik hisobotda "belgilanmagan" shundan chiqadi:
+    # `total_children - (total_present + total_absent)`. Uzunroq davrda u
+    # maxraj bo'la olmaydi — dam olish kunlari va bayramlar hisobga
+    # olinmaydi — shuning uchun faqat kontekst uchun beriladi.
+    total_children: int
