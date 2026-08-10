@@ -27,6 +27,7 @@ async def upsert_visits(db: AsyncSession, *, tenant_id: uuid.UUID, on_date: date
             constraint="uq_nodavlat_visit_child_date",
             set_={
                 "external_group_id": stmt.excluded.external_group_id,
+                "external_group_name": stmt.excluded.external_group_name,
                 "pinfl": stmt.excluded.pinfl,
                 "full_name": stmt.excluded.full_name,
                 "status": stmt.excluded.status,

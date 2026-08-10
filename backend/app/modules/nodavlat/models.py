@@ -45,6 +45,10 @@ class NodavlatVisit(Base):
     # (o'n xonali), shuning uchun BigInteger.
     external_child_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     external_group_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # Guruh nomi — hisobotda "davlat tizimida qaysi guruhda" degan savolga
+    # javob. NULL bo'lishi mumkin: bu ustun paydo bo'lishidan oldin yozilgan
+    # nusxalarda u yo'q va ularni qaytadan olishning ma'nosi yo'q.
+    external_group_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Ikki tizimni ulaydigan yagona kalit. NULL bo'lishi mumkin: davlat
     # tizimida PINFL'siz bola uchrasa, uni solishtirib bo'lmaydi, lekin

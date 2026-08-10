@@ -523,6 +523,19 @@ function DiffGroup({ kind, rows }: { kind: DiffKind; rows: AttendanceDiffRow[] }
               </span>
               {row.pinfl && <span className="text-xs">PINFL: {row.pinfl}</span>}
             </div>
+
+            {/* Guruhlar alohida qatorda: ular ko'pincha farqning sababi
+                bo'ladi — bola bir tizimda ko'chirilib, ikkinchisida eski
+                guruhda qolib ketadi. Bo'sh tomonini ko'rsatishning ma'nosi
+                yo'q, shuning uchun har biri o'zi bo'lganda chiqadi. */}
+            {(row.local_group || row.remote_group) && (
+              <div className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--color-muted)]">
+                {row.local_group && <span>Bizdagi guruhi: {row.local_group}</span>}
+                {row.remote_group && (
+                  <span>Davlat tizimidagi guruhi: {row.remote_group}</span>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>

@@ -249,6 +249,8 @@ describe("natijani ko'rsatish", () => {
             full_name: "Bola Birinchi",
             local_status: "absent",
             remote_status: "present",
+            local_group: "Tayyorlov guruh",
+            remote_group: "Katta guruh",
             visit_time: "10:16:13",
             dismissed_at: null,
           },
@@ -259,6 +261,8 @@ describe("natijani ko'rsatish", () => {
             full_name: "Bola Ikkinchi",
             local_status: "present",
             remote_status: null,
+            local_group: null,
+            remote_group: null,
             visit_time: null,
             dismissed_at: null,
           },
@@ -272,6 +276,9 @@ describe("natijani ko'rsatish", () => {
     expect(screen.getByText(/PINFL kiritilmagan/)).toBeInTheDocument();
     expect(screen.getByText("Bola Birinchi")).toBeInTheDocument();
     expect(screen.getByText(/Skaner: 10:16:13/)).toBeInTheDocument();
+    // Guruhlar farqning eng ko'p uchraydigan sababi — ikkalasi ham ko'rinadi.
+    expect(screen.getByText(/Bizdagi guruhi: Tayyorlov guruh/)).toBeInTheDocument();
+    expect(screen.getByText(/Davlat tizimidagi guruhi: Katta guruh/)).toBeInTheDocument();
   });
 
   it("sana o'zgarganda oldingi kunning natijasi ekranda qolmaydi", async () => {
