@@ -6,7 +6,7 @@ boshqa guruhning ma'lumotini jimgina ochib qo'yardi — shuning uchun alohida
 tekshiriladi.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -14,7 +14,12 @@ import pytest
 from app.modules.attendance.repository import upsert_attendance
 from app.modules.children.repository import create_child, create_group
 from app.modules.health.repository import upsert_health_check
-from app.modules.reports.service import get_health_summary, get_period_summary
+from app.modules.reports.service import (
+    TASHKENT_TZ,
+    get_attendance_report,
+    get_health_summary,
+    get_period_summary,
+)
 from tests.conftest import TODAY, make_user
 
 
@@ -63,17 +68,11 @@ async def test_teacher_summary_covers_only_their_group(db, tenant, group, child,
     assert everything.total_present == 2
 
 
-async def test_attendance_rate_has_a_denominator(db, tenant, group, child, admin_user):
-    """Kelmaganlar ham sanaladi.
-
-    Foizni faqat kelganlardan hisoblab bo'lmaydi: maxrajda nechta belgi
-    qo'yilgani turishi kerak, aks holda belgilanmagan kunlar ko'rsatkichni
-    jimgina pastga tortardi.
-    """
-    second = await create_child(
+async def _extra_child(db, tenant, group, first_name="Ikkinchi"):
+    child = await create_child(
         db,
         tenant_id=tenant.id,
-        first_name="Ikkinchi",
+        first_name=first_name,
         last_name="Bola",
         middle_name=None,
         birth_date=None,
@@ -82,6 +81,36 @@ async def test_attendance_rate_has_a_denominator(db, tenant, group, child, admin
         group_id=group.id,
     )
     await db.commit()
+    return child
+
+
+async def test_a_child_nobody_marked_is_absent_for_the_day(db, tenant, group, child, admin_user):
+    """The day's absentees are the roster minus the arrivals.
+
+    The attendance screen opens with the whole group reading "Kelmadi" and a tap
+    moves one child over to "Keldi", leaving no row behind for the rest. So
+    counting the rows that say "absent" counted something else — how many times
+    somebody switched a child back — and the dashboard sat at zero absentees
+    next to fifteen arrivals.
+    """
+    await _extra_child(db, tenant, group)
+
+    before = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
+    assert (before.total_present, before.total_absent) == (0, 2)
+
+    await upsert_attendance(
+        db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
+    )
+    await db.commit()
+
+    # Har bir belgilangan bola "kelmaganlar" dan bittaga kamaytiradi.
+    after = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
+    assert (after.total_present, after.total_absent) == (1, 1)
+
+
+async def test_a_child_marked_absent_is_counted_once(db, tenant, group, child, admin_user):
+    """"Kelmadi" belgisi qo'yilgan bola ham o'sha bitta kelmagan bola."""
+    second = await _extra_child(db, tenant, group)
 
     await upsert_attendance(
         db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
@@ -93,6 +122,85 @@ async def test_attendance_rate_has_a_denominator(db, tenant, group, child, admin
 
     summary = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
     assert (summary.total_present, summary.total_absent) == (1, 1)
+
+
+async def test_a_teacher_sees_only_their_own_group_as_absent(db, tenant, group, child):
+    """Ro'yxat ham `group_id` bilan cheklanadi — aks holda tarbiyachi o'z
+    guruhining kelmaganlari qatoriga begona guruhni ham qo'shib olardi."""
+    await _second_group_with_child(db, tenant)
+
+    scoped = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY, group_id=group.id)
+    everything = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
+
+    assert scoped.total_absent == 1
+    assert everything.total_absent == 2
+
+
+async def test_a_longer_period_counts_only_the_days_attendance_was_taken(
+    db, tenant, group, child, admin_user
+):
+    """Hafta va oyda kelmaganlar bola-kunlar bilan sanaladi.
+
+    Kalendar qaysi kun ish kuni bo'lganini ayta olmaydi — dam olish kunlari
+    bog'chalarda har xil, bayramlar suriladi, va davr bugundan nariga o'tsa
+    hali bo'lmagan kunlarni ham qamrab oladi. Ma'lumot aytadigan yagona narsa:
+    o'sha kuni kimdir davomat belgilagan. Shu kunlar hisobga olinadi.
+    """
+    await _extra_child(db, tenant, group)
+    await upsert_attendance(
+        db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
+    )
+    await db.commit()
+
+    weekly = await get_period_summary(db, tenant_id=tenant.id, period="week", anchor=TODAY)
+    # Haftaning qolgan kunlarida hech kim hech narsa belgilamagan — ular
+    # hisobga olinmaydi, aks holda bitta bola bir haftada 12 ta kelmagan kun
+    # to'plab olardi.
+    assert (weekly.total_present, weekly.total_absent) == (1, 1)
+
+
+async def test_a_child_is_not_absent_before_they_were_enrolled(db, tenant, group, child, admin_user):
+    """Bugun qo'shilgan bola kechagi kunga kelmagan bo'lib yozilmaydi.
+
+    Aks holda yangi bola o'zi bilan birga butun oylik "kelmagan kunlar" ni
+    olib kirardi va guruhning foizi bola qabul qilingani uchun tushib ketardi.
+    """
+    yesterday = TODAY - timedelta(days=1)
+    if yesterday.month != TODAY.month:
+        pytest.skip("Oy boshi — kechagi kun boshqa oyga tushadi")
+
+    # Fixture'dagi bola ancha oldin qabul qilingan, ikkinchisi esa bugun.
+    child.created_at = datetime.now(TASHKENT_TZ) - timedelta(days=10)
+    await db.commit()
+    await _extra_child(db, tenant, group)
+
+    await upsert_attendance(
+        db, child_id=child.id, on_date=yesterday, attendance_status="absent", comment=None, marked_by=admin_user.id
+    )
+    await upsert_attendance(
+        db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
+    )
+    await db.commit()
+
+    monthly = await get_period_summary(db, tenant_id=tenant.id, period="month", anchor=TODAY)
+    # Kecha ro'yxatda bitta bola bor edi va u kelmadi; bugun ikkitasi, biri
+    # keldi. Ikkinchi bolaning kechagi kuni sanalmaydi — u hali yo'q edi.
+    assert (monthly.total_present, monthly.total_absent) == (1, 2)
+
+
+async def test_the_monthly_report_counts_the_days_too(db, tenant, group, child, admin_user):
+    """Oylik hisobotdagi foiz ham xuddi shu maxrajdan chiqadi."""
+    await _extra_child(db, tenant, group)
+    await upsert_attendance(
+        db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
+    )
+    await db.commit()
+
+    report = await get_attendance_report(db, tenant_id=tenant.id, period=TODAY.strftime("%Y-%m"))
+    [test_group] = [g for g in report.groups if g.group_name == "Test guruh"]
+
+    assert (test_group.present_count, test_group.absent_count) == (1, 1)
+    assert (test_group.total_days, test_group.present_rate) == (2, 50.0)
 
 
 # --- Ertalabki ko'rik --------------------------------------------------------
