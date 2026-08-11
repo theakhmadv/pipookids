@@ -382,8 +382,9 @@ export interface GroupOut {
   id: string;
   name: string;
   age_range: string | null;
-  teacher_id: string | null;
-  teacher_name: string | null;
+  /** Bitta guruhda bir nechta tarbiyachi bo'lishi mumkin: ikki smena, yordamchi. */
+  teacher_ids: string[];
+  teacher_names: string[];
   children_count: number;
 }
 
@@ -401,7 +402,7 @@ export function createGroup(token: string, name: string, ageRange?: string): Pro
 export function updateGroup(
   token: string,
   groupId: string,
-  body: { name?: string; age_range?: string | null; teacher_id?: string | null }
+  body: { name?: string; age_range?: string | null; teacher_ids?: string[] }
 ): Promise<GroupOut> {
   return request<GroupOut>(
     `/groups/${groupId}`,

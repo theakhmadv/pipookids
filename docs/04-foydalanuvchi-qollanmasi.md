@@ -57,8 +57,13 @@ Guruhlar  →  Bolalar  →  Tarbiyachilar  →  Ota-onalar  →  To'lovlar
 |---|---|
 | Nomi | Kichik guruh, Katta guruh, "Quyoshcha" |
 | Yosh oralig'i | 3-4 yosh |
+| Tarbiyachilar | Bir nechtasini belgilash mumkin — ikki smena, yordamchi |
 
 Barcha guruhlarni oldin yarating — bolani kiritganda guruh tanlash kerak bo'ladi.
+
+Bir tarbiyachi bir vaqtda bitta guruhda bo'ladi: boshqa guruhga belgilansa,
+eskisidan o'zi yechiladi. Guruhda esa nechta bo'lsa ham bo'laveradi va
+har biri o'sha guruhning davomatini, xabarlarini va hisobotini ko'radi.
 
 ---
 

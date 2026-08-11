@@ -80,7 +80,9 @@ const CHILD = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  listGroups.mockResolvedValue([{ id: "g1", name: "Kichik guruh", age_range: null, teacher_id: null }]);
+  listGroups.mockResolvedValue([
+    { id: "g1", name: "Kichik guruh", age_range: null, teacher_ids: [], teacher_names: [] },
+  ]);
   listChildren.mockResolvedValue([CHILD]);
   listHealthChecks.mockResolvedValue([]);
   // Davomat belgilangan va bola kelgan — ro'yxat cheklovi yo'lda turmasin.

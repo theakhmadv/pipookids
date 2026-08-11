@@ -27,7 +27,7 @@ from app.modules.children.repository import (
     has_father_link,
     link_parent,
     list_children_for_parent,
-    set_group_teacher,
+    set_teacher_group,
 )
 from app.modules.users.models import User
 from app.modules.users.repository import (
@@ -161,7 +161,7 @@ async def create_teacher(
     teacher = await _create_staff(db, tenant_id=tenant_id, role=Role.TEACHER.value, payload=payload)
 
     if group is not None:
-        await set_group_teacher(db, group=group, teacher_id=teacher.id)
+        await set_teacher_group(db, teacher=teacher, group_id=group.id)
 
     await create_audit_log(
         db,
@@ -653,14 +653,13 @@ async def update_user_detail(
     await update_user(db, user=user, **updates)
 
     if group_id_set and user.role == Role.TEACHER.value:
-        current_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user.id)
-        if current_group is not None and (new_group_id is None or current_group.id != new_group_id):
-            await set_group_teacher(db, group=current_group, teacher_id=None)
         if new_group_id is not None:
             new_group = await get_group(db, tenant_id=tenant_id, group_id=new_group_id)
             if new_group is None:
                 raise UserCreateError("Guruh topilmadi")
-            await set_group_teacher(db, group=new_group, teacher_id=user.id)
+        # Guruhda nechta tarbiyachi turgani ahamiyatsiz — hech kimni siqib
+        # chiqarmaydi. Yangisi yoniga qo'shiladi, eski guruhi esa o'zi bo'shaydi.
+        await set_teacher_group(db, teacher=user, group_id=new_group_id)
 
     await create_audit_log(
         db,
@@ -682,11 +681,7 @@ async def remove_user(
     if user is None or user.tenant_id != tenant_id:
         raise UserDetailError("Foydalanuvchi topilmadi")
 
-    if user.role == Role.TEACHER.value:
-        group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=user.id)
-        if group is not None:
-            await set_group_teacher(db, group=group, teacher_id=None)
-    elif user.role == Role.PARENT.value:
+    if user.role == Role.PARENT.value:
         await delete_parent_links_for_parent(db, parent_id=user.id)
 
     user_name = {"first_name": user.first_name, "last_name": user.last_name, "role": user.role}

@@ -4,6 +4,8 @@ Guruh — davomat, tarbiyachi ko'rinishi va hisobotlarning tayanchi, shuning uch
 uni o'chirish va tarbiyachi biriktirish alohida tekshiriladi.
 """
 
+import uuid
+
 import pytest
 
 from app.modules.children.models import Child
@@ -33,7 +35,8 @@ async def test_group_list_counts_children_and_names_the_teacher(db, tenant, grou
 
     found = next(g for g in groups if g.id == group.id)
     assert found.children_count == 1
-    assert found.teacher_name == f"{teacher_user.first_name} {teacher_user.last_name}"
+    assert found.teacher_names == [f"{teacher_user.first_name} {teacher_user.last_name}"]
+    assert found.teacher_ids == [teacher_user.id]
 
 
 async def test_deactivated_children_are_not_counted(db, tenant, group, child):
@@ -51,7 +54,7 @@ async def test_group_without_a_teacher_has_no_name(db, tenant):
     groups = await get_groups(db, tenant_id=tenant.id)
 
     found = next(g for g in groups if g.id == created.id)
-    assert found.teacher_name is None
+    assert found.teacher_names == []
     assert found.children_count == 0
 
 
@@ -71,6 +74,54 @@ async def test_name_and_age_range_can_be_changed(db, tenant, group, admin_user):
     assert updated.age_range == "5-6"
 
 
+async def _teacher(db, tenant, first_name="Ikkinchi"):
+    return await make_user(
+        db,
+        tenant_id=tenant.id,
+        role="teacher",
+        first_name=first_name,
+        last_name="Tarbiyachi",
+        phone=f"99890{uuid.uuid4().int % 10**7:07d}",
+    )
+
+
+async def test_a_group_can_hold_several_teachers(db, tenant, group, teacher_user, admin_user):
+    """Ikki smena, yordamchi, o'rinbosar — guruhga bir nechta tarbiyachi tushadi.
+
+    Ilgari guruhda bitta joy bor edi va ikkinchisini biriktirish birinchisini
+    jimgina siqib chiqarardi.
+    """
+    second = await _teacher(db, tenant)
+
+    updated = await update_group_detail(
+        db,
+        tenant_id=tenant.id,
+        group_id=group.id,
+        payload=GroupUpdate(teacher_ids=[teacher_user.id, second.id]),
+        actor_user_id=admin_user.id,
+    )
+
+    assert set(updated.teacher_ids) == {teacher_user.id, second.id}
+
+    # Ikkalasi ham o'sha guruhni "meniki" deb ko'radi — davomat, xabar va
+    # hisobotlardagi cheklov shu javobga tayanadi.
+    for teacher in (teacher_user, second):
+        own = await get_group_for_teacher(db, tenant_id=tenant.id, teacher_id=teacher.id)
+        assert own.id == group.id
+
+
+async def test_only_a_teacher_gets_a_group_of_their_own(db, tenant, group, nurse_user):
+    """Ustunga boshqa roldagi odam tushib qolsa ham, guruh unga ochilmaydi.
+
+    Hamshira butun bog'chani ko'radi va unga guruh biriktirilmaydi — lekin
+    buni ustunning o'zi bilmaydi, shuning uchun o'qishda rol tekshiriladi.
+    """
+    nurse_user.group_id = group.id
+    await db.commit()
+
+    assert await get_group_for_teacher(db, tenant_id=tenant.id, teacher_id=nurse_user.id) is None
+
+
 async def test_assigning_a_teacher_frees_their_previous_group(db, tenant, group, teacher_user, admin_user):
     """Tarbiyachi bir vaqtda bitta guruhda bo'ladi — ikkinchisiga biriktirilsa,
     eskisidan yechilishi kerak, aks holda qaysi guruh uniki ekani noaniq qoladi."""
@@ -80,28 +131,43 @@ async def test_assigning_a_teacher_frees_their_previous_group(db, tenant, group,
         db,
         tenant_id=tenant.id,
         group_id=other.id,
-        payload=GroupUpdate(teacher_id=teacher_user.id),
+        payload=GroupUpdate(teacher_ids=[teacher_user.id]),
         actor_user_id=admin_user.id,
     )
 
-    await db.refresh(group)
-    assert group.teacher_id is None
-    assert other.teacher_id == teacher_user.id
+    groups = {g.id: g for g in await get_groups(db, tenant_id=tenant.id)}
+    assert groups[group.id].teacher_ids == []
+    assert groups[other.id].teacher_ids == [teacher_user.id]
 
     current = await get_group_for_teacher(db, tenant_id=tenant.id, teacher_id=teacher_user.id)
     assert current.id == other.id
 
 
-async def test_teacher_can_be_removed_from_a_group(db, tenant, group, teacher_user, admin_user):
+async def test_a_teacher_left_out_of_the_list_is_removed(db, tenant, group, teacher_user, admin_user):
+    """Ro'yxat aynan shu holatga keltiriladi: bo'sh yuborilsa hammasi yechiladi."""
     updated = await update_group_detail(
         db,
         tenant_id=tenant.id,
         group_id=group.id,
-        payload=GroupUpdate(teacher_id=None),
+        payload=GroupUpdate(teacher_ids=[]),
         actor_user_id=admin_user.id,
     )
 
-    assert updated.teacher_id is None
+    assert updated.teacher_ids == []
+    assert await get_group_for_teacher(db, tenant_id=tenant.id, teacher_id=teacher_user.id) is None
+
+
+async def test_teachers_are_left_alone_when_the_name_changes(db, tenant, group, teacher_user, admin_user):
+    """Ro'yxat yuborilmasa tegilmaydi — nomni tahrirlash tarbiyachini yechmasin."""
+    updated = await update_group_detail(
+        db,
+        tenant_id=tenant.id,
+        group_id=group.id,
+        payload=GroupUpdate(name="Chinnigul"),
+        actor_user_id=admin_user.id,
+    )
+
+    assert updated.teacher_ids == [teacher_user.id]
 
 
 async def test_a_parent_cannot_be_assigned_as_teacher(db, tenant, group, parent_user, admin_user):
@@ -110,7 +176,7 @@ async def test_a_parent_cannot_be_assigned_as_teacher(db, tenant, group, parent_
             db,
             tenant_id=tenant.id,
             group_id=group.id,
-            payload=GroupUpdate(teacher_id=parent_user.id),
+            payload=GroupUpdate(teacher_ids=[parent_user.id]),
             actor_user_id=admin_user.id,
         )
 
@@ -128,9 +194,21 @@ async def test_a_teacher_from_another_kindergarten_is_rejected(db, tenant, group
             db,
             tenant_id=tenant.id,
             group_id=group.id,
-            payload=GroupUpdate(teacher_id=stranger.id),
+            payload=GroupUpdate(teacher_ids=[stranger.id]),
             actor_user_id=admin_user.id,
         )
+
+
+async def test_a_group_with_teachers_can_still_be_deleted(db, tenant, group, teacher_user, admin_user):
+    """Tarbiyachi guruhga ishora qilib turadi — o'chirishdan oldin bo'shatiladi.
+
+    Aks holda tashqi kalit o'chirishni to'sardi va admin sababini bilmasdi:
+    guruhda bola yo'q, lekin o'chmaydi.
+    """
+    await remove_group(db, tenant_id=tenant.id, group_id=group.id, actor_user_id=admin_user.id)
+
+    assert all(g.id != group.id for g in await get_groups(db, tenant_id=tenant.id))
+    assert await get_group_for_teacher(db, tenant_id=tenant.id, teacher_id=teacher_user.id) is None
 
 
 async def test_another_kindergartens_group_cannot_be_edited(db, tenant, admin_user):

@@ -23,7 +23,13 @@ import { useAutoReload } from "@/lib/useAutoReload";
 
 type SortKey = "name" | "age" | "children" | "teacher";
 
-const EMPTY_FORM = { name: "", age_range: "", teacher_id: "" };
+type GroupForm = { name: string; age_range: string; teacher_ids: string[] };
+
+const EMPTY_FORM: GroupForm = { name: "", age_range: "", teacher_ids: [] };
+
+function teacherLabel(t: UserOut): string {
+  return [t.first_name, t.last_name].filter(Boolean).join(" ");
+}
 
 export default function GroupsPage() {
   const { user, token, loading } = useAuth();
@@ -68,7 +74,7 @@ export default function GroupsPage() {
     if (key === "name") return g.name;
     if (key === "age") return g.age_range;
     if (key === "children") return g.children_count;
-    return g.teacher_name;
+    return g.teacher_names.join(", ") || null;
   });
 
   const detail = useMemo(() => groups.find((g) => g.id === detailId) ?? null, [groups, detailId]);
@@ -84,10 +90,10 @@ export default function GroupsPage() {
     setCreating(true);
     try {
       const created = await createGroup(token, createForm.name, createForm.age_range || undefined);
-      // Tarbiyachi yaratishda alohida so'rov bilan biriktiriladi — POST /groups
-      // faqat nom va yosh oralig'ini qabul qiladi.
-      if (createForm.teacher_id) {
-        await updateGroup(token, created.id, { teacher_id: createForm.teacher_id });
+      // Tarbiyachilar alohida so'rov bilan biriktiriladi — POST /groups faqat
+      // nom va yosh oralig'ini qabul qiladi.
+      if (createForm.teacher_ids.length > 0) {
+        await updateGroup(token, created.id, { teacher_ids: createForm.teacher_ids });
       }
       setCreateForm(EMPTY_FORM);
       setShowCreate(false);
@@ -105,7 +111,7 @@ export default function GroupsPage() {
     setEditForm({
       name: detail.name,
       age_range: detail.age_range ?? "",
-      teacher_id: detail.teacher_id ?? "",
+      teacher_ids: detail.teacher_ids,
     });
     setEditMode(true);
   }
@@ -119,7 +125,7 @@ export default function GroupsPage() {
       await updateGroup(token, detailId, {
         name: editForm.name,
         age_range: editForm.age_range || null,
-        teacher_id: editForm.teacher_id || null,
+        teacher_ids: editForm.teacher_ids,
       });
       setEditMode(false);
       setNotice("Guruh yangilandi");
@@ -223,7 +229,7 @@ export default function GroupsPage() {
                   </td>
                   <td className="px-4 py-3 text-black dark:text-zinc-100">{g.children_count}</td>
                   <td className="hidden px-4 py-3 text-black sm:table-cell dark:text-zinc-100">
-                    {g.teacher_name ?? "—"}
+                    {g.teacher_names.join(", ") || "—"}
                   </td>
                   <td className="px-4 py-3">
                     <RowActionsMenu
@@ -236,7 +242,7 @@ export default function GroupsPage() {
                             setEditForm({
                               name: g.name,
                               age_range: g.age_range ?? "",
-                              teacher_id: g.teacher_id ?? "",
+                              teacher_ids: g.teacher_ids,
                             });
                             setEditMode(true);
                           },
@@ -278,20 +284,11 @@ export default function GroupsPage() {
               className={inputClass}
             />
           </Field>
-          <Field label="Tarbiyachi">
-            <select
-              value={createForm.teacher_id}
-              onChange={(e) => setCreateForm({ ...createForm, teacher_id: e.target.value })}
-              className={inputClass}
-            >
-              <option value="">Tarbiyachi tayinlanmagan</option>
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {[t.first_name, t.last_name].filter(Boolean).join(" ")}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <TeacherPicker
+            teachers={teachers}
+            selected={createForm.teacher_ids}
+            onChange={(teacher_ids) => setCreateForm({ ...createForm, teacher_ids })}
+          />
           <div className="mt-2 flex gap-2">
             <button
               disabled={creating}
@@ -335,23 +332,11 @@ export default function GroupsPage() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Tarbiyachi">
-              <select
-                value={editForm.teacher_id}
-                onChange={(e) => setEditForm({ ...editForm, teacher_id: e.target.value })}
-                className={inputClass}
-              >
-                <option value="">Tarbiyachi tayinlanmagan</option>
-                {teachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {[t.first_name, t.last_name].filter(Boolean).join(" ")}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <p className="text-xs text-[var(--color-muted)]">
-              Tarbiyachi boshqa guruhda bo&apos;lsa, u avtomatik ravishda shu guruhga o&apos;tkaziladi.
-            </p>
+            <TeacherPicker
+              teachers={teachers}
+              selected={editForm.teacher_ids}
+              onChange={(teacher_ids) => setEditForm({ ...editForm, teacher_ids })}
+            />
             <div className="mt-2 flex gap-2">
               <button
                 disabled={saving}
@@ -374,7 +359,10 @@ export default function GroupsPage() {
               <DetailRow label="Guruh nomi" value={detail.name} />
               <DetailRow label="Yosh oralig'i" value={detail.age_range ?? "—"} />
               <DetailRow label="Bolalar soni" value={String(detail.children_count)} />
-              <DetailRow label="Tarbiyachi" value={detail.teacher_name ?? "—"} />
+              <DetailRow
+                label={detail.teacher_names.length > 1 ? "Tarbiyachilar" : "Tarbiyachi"}
+                value={detail.teacher_names.join(", ") || "—"}
+              />
             </div>
 
             <div className="mt-6 border-t border-[var(--color-panel-border)] pt-4 dark:border-zinc-800">
@@ -429,6 +417,62 @@ export default function GroupsPage() {
 
 const inputClass =
   "rounded-lg border border-[var(--color-panel-border)] px-4 py-2 text-sm outline-none focus:border-[var(--color-brand)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50";
+
+/** Guruhning tarbiyachilari — belgilab tanlanadi.
+ *
+ * Ilgari bu bitta tanlov ro'yxati edi va guruhga bitta tarbiyachi sig'ardi:
+ * ikkinchisini tanlash birinchisini jimgina almashtirardi. Bog'chada esa bir
+ * guruhda ikki smena, yordamchi va o'rinbosar bo'ladi.
+ *
+ * `Field` ishlatilmaydi: u bolalarini `<label>` ichiga o'raydi, bu yerdagi har
+ * bir katakchaning esa o'z yorlig'i bor va ichma-ich `<label>` noto'g'ri.
+ */
+function TeacherPicker({
+  teachers,
+  selected,
+  onChange,
+}: {
+  teachers: UserOut[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm text-black dark:text-zinc-200">Tarbiyachilar</span>
+      {teachers.length === 0 ? (
+        <p className="text-sm text-[var(--color-muted)]">
+          Hozircha tarbiyachi yo&apos;q — avval «Xodimlar» bo&apos;limidan qo&apos;shing.
+        </p>
+      ) : (
+        <div className="flex max-h-56 flex-col overflow-y-auto rounded-lg border border-[var(--color-panel-border)] p-1 dark:border-zinc-700">
+          {teachers.map((t) => {
+            const checked = selected.includes(t.id);
+            return (
+              <label
+                key={t.id}
+                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-black hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-900"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() =>
+                    onChange(checked ? selected.filter((id) => id !== t.id) : [...selected, t.id])
+                  }
+                  className="size-4 accent-[var(--color-brand)]"
+                />
+                <span>{teacherLabel(t)}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-xs text-[var(--color-muted)]">
+        Bir guruhga bir nechta tarbiyachi biriktirsa bo&apos;ladi. Boshqa guruhda turgani shu
+        guruhga o&apos;tkaziladi.
+      </p>
+    </div>
+  );
+}
 
 function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (

@@ -125,7 +125,7 @@ export default function StaffPage() {
   }, [staff, tab, filters]);
 
   function groupNameFor(userId: string): string {
-    return groups.find((g) => g.teacher_id === userId)?.name ?? "—";
+    return groups.find((g) => g.teacher_ids.includes(userId))?.name ?? "—";
   }
 
   const sorted = useSorted(filtered, sort, (t, key) => {

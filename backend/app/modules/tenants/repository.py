@@ -135,8 +135,11 @@ async def delete_tenant_cascade(db: AsyncSession, *, tenant_id: uuid.UUID) -> No
     await db.execute(delete(ParentChild).where(ParentChild.child_id.in_(child_ids)))
     await db.execute(delete(Child).where(Child.tenant_id == tenant_id))
     await db.execute(delete(AuditLog).where(AuditLog.tenant_id == tenant_id))
-    await db.execute(delete(Group).where(Group.tenant_id == tenant_id))
+    # Tarbiyachi guruhga ishora qiladi (`users.group_id`), shuning uchun
+    # foydalanuvchilar guruhlardan OLDIN o'chadi. Ilgari bog'lanish teskari
+    # tomonda edi va tartib ham teskari edi.
     await db.execute(delete(User).where(User.tenant_id == tenant_id))
+    await db.execute(delete(Group).where(Group.tenant_id == tenant_id))
     await db.flush()
 
 

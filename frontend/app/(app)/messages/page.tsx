@@ -41,7 +41,7 @@ export default function MessagesPage() {
   const [sending, setSending] = useState(false);
 
   const ownGroup = useMemo(
-    () => (isTeacher && user ? groups.find((g) => g.teacher_id === user.id) : undefined),
+    () => (isTeacher && user ? groups.find((g) => g.teacher_ids.includes(user.id)) : undefined),
     [isTeacher, user, groups]
   );
 
