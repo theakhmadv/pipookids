@@ -63,17 +63,11 @@ async def test_teacher_summary_covers_only_their_group(db, tenant, group, child,
     assert everything.total_present == 2
 
 
-async def test_attendance_rate_has_a_denominator(db, tenant, group, child, admin_user):
-    """Kelmaganlar ham sanaladi.
-
-    Foizni faqat kelganlardan hisoblab bo'lmaydi: maxrajda nechta belgi
-    qo'yilgani turishi kerak, aks holda belgilanmagan kunlar ko'rsatkichni
-    jimgina pastga tortardi.
-    """
-    second = await create_child(
+async def _extra_child(db, tenant, group, first_name="Ikkinchi"):
+    child = await create_child(
         db,
         tenant_id=tenant.id,
-        first_name="Ikkinchi",
+        first_name=first_name,
         last_name="Bola",
         middle_name=None,
         birth_date=None,
@@ -82,6 +76,36 @@ async def test_attendance_rate_has_a_denominator(db, tenant, group, child, admin
         group_id=group.id,
     )
     await db.commit()
+    return child
+
+
+async def test_a_child_nobody_marked_is_absent_for_the_day(db, tenant, group, child, admin_user):
+    """The day's absentees are the roster minus the arrivals.
+
+    The attendance screen opens with the whole group reading "Kelmadi" and a tap
+    moves one child over to "Keldi", leaving no row behind for the rest. So
+    counting the rows that say "absent" counted something else — how many times
+    somebody switched a child back — and the dashboard sat at zero absentees
+    next to fifteen arrivals.
+    """
+    await _extra_child(db, tenant, group)
+
+    before = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
+    assert (before.total_present, before.total_absent) == (0, 2)
+
+    await upsert_attendance(
+        db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
+    )
+    await db.commit()
+
+    # Har bir belgilangan bola "kelmaganlar" dan bittaga kamaytiradi.
+    after = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
+    assert (after.total_present, after.total_absent) == (1, 1)
+
+
+async def test_a_child_marked_absent_is_counted_once(db, tenant, group, child, admin_user):
+    """"Kelmadi" belgisi qo'yilgan bola ham o'sha bitta kelmagan bola."""
+    second = await _extra_child(db, tenant, group)
 
     await upsert_attendance(
         db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
@@ -93,6 +117,35 @@ async def test_attendance_rate_has_a_denominator(db, tenant, group, child, admin
 
     summary = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
     assert (summary.total_present, summary.total_absent) == (1, 1)
+
+
+async def test_a_teacher_sees_only_their_own_group_as_absent(db, tenant, group, child):
+    """Ro'yxat ham `group_id` bilan cheklanadi — aks holda tarbiyachi o'z
+    guruhining kelmaganlari qatoriga begona guruhni ham qo'shib olardi."""
+    await _second_group_with_child(db, tenant)
+
+    scoped = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY, group_id=group.id)
+    everything = await get_period_summary(db, tenant_id=tenant.id, period="day", anchor=TODAY)
+
+    assert scoped.total_absent == 1
+    assert everything.total_absent == 2
+
+
+async def test_a_longer_period_counts_the_marks_not_the_roster(db, tenant, group, child, admin_user):
+    """Hafta va oyda "kelmagan kunlar" faqat qo'yilgan belgilardan chiqadi.
+
+    Ro'yxatni davrdagi kunlarga ko'paytirish yo'q kelmaganlarni o'ylab
+    topardi: ro'yxat bugungi ro'yxat va u dam olish kunlarini ham, bayramlarni
+    ham, hech kim belgilamagan kunlarni ham bilmaydi.
+    """
+    await _extra_child(db, tenant, group)
+    await upsert_attendance(
+        db, child_id=child.id, on_date=TODAY, attendance_status="present", comment=None, marked_by=admin_user.id
+    )
+    await db.commit()
+
+    weekly = await get_period_summary(db, tenant_id=tenant.id, period="week", anchor=TODAY)
+    assert (weekly.total_present, weekly.total_absent) == (1, 0)
 
 
 # --- Ertalabki ko'rik --------------------------------------------------------

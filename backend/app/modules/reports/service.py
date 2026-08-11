@@ -112,6 +112,26 @@ def resolve_period(period: str, anchor: date) -> tuple[date, date]:
     raise ReportError("Davr noto'g'ri (day, week, month yoki year kutilmoqda)")
 
 
+def _apply_single_day_absent(groups: dict[uuid.UUID | None, dict]) -> None:
+    """For one day, "absent" means every child on the roster who was not marked present.
+
+    The attendance screen already works this way: it opens with the whole group
+    reading "Kelmadi" and a tap moves one child over to "Keldi". A child nobody
+    touched has no row in the table at all, so counting the rows that say
+    "absent" answered a different question — how many times somebody switched a
+    child back — and left the dashboard sitting at zero absentees next to
+    fifteen arrivals. The roster minus the arrivals is the number the screen
+    shows, and the two now agree.
+
+    Only for a single day. Over a week or a month the roster is no denominator:
+    it is today's roster, and it knows nothing about weekends, holidays or the
+    days nobody marked anything — multiplying it by the days in the period
+    would invent absences. A longer period keeps counting the marks.
+    """
+    for data in groups.values():
+        data["absent_count"] = max(data["active_children"] - data["present_count"], 0)
+
+
 async def get_period_summary(
     db: AsyncSession,
     *,
@@ -129,6 +149,10 @@ async def get_period_summary(
     date_from, date_to = resolve_period(period, anchor or today)
     ms_from, ms_to = _range_to_ms(date_from, date_to)
 
+    # A single day is counted against the roster, a longer period against the
+    # marks that were actually put down. See `_apply_single_day_absent`.
+    is_single_day = date_from == date_to
+
     attendance_rows = await attendance_present_by_group(
         db,
         tenant_id=tenant_id,
@@ -137,26 +161,42 @@ async def get_period_summary(
         present_statuses=PRESENT_STATUSES,
         group_id=group_id,
     )
-    absent_rows = await attendance_absent_by_group(
-        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
-    )
     payment_rows = await payments_by_group(
         db, tenant_id=tenant_id, ms_from=ms_from, ms_to=ms_to, group_id=group_id
+    )
+    children_rows = (
+        await active_children_by_group(db, tenant_id=tenant_id, group_id=group_id)
+        if is_single_day
+        else []
+    )
+    absent_rows = (
+        []
+        if is_single_day
+        else await attendance_absent_by_group(
+            db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
+        )
     )
 
     groups: dict[uuid.UUID | None, dict] = {}
 
     def _bucket(group_id: uuid.UUID | None, group_name: str | None) -> dict:
-        return groups.setdefault(
+        bucket = groups.setdefault(
             group_id,
             {
                 "group_name": group_name or "Guruhsiz",
                 "present_count": 0,
                 "absent_count": 0,
+                "active_children": 0,
                 "payment_total": Decimal("0"),
                 "payment_count": 0,
             },
         )
+        # Whichever query gets here first may not know the name — the "absent"
+        # one never does. A group named by a later query keeps that name
+        # instead of staying "Guruhsiz".
+        if group_name:
+            bucket["group_name"] = group_name
+        return bucket
 
     for row_group_id, group_name, count in attendance_rows:
         _bucket(row_group_id, group_name)["present_count"] += count
@@ -166,10 +206,16 @@ async def get_period_summary(
         # allaqachon tanilgan bo'lsa nomi o'sha yerdan qoladi.
         _bucket(row_group_id, None)["absent_count"] += count
 
+    for row_group_id, group_name, count in children_rows:
+        _bucket(row_group_id, group_name)["active_children"] += count
+
     for row_group_id, group_name, total, count in payment_rows:
         bucket = _bucket(row_group_id, group_name)
         bucket["payment_total"] += total or Decimal("0")
         bucket["payment_count"] += count
+
+    if is_single_day:
+        _apply_single_day_absent(groups)
 
     items = [
         TodayGroupSummary(

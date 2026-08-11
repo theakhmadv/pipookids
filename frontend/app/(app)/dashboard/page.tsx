@@ -313,8 +313,20 @@ export default function DashboardPage() {
   // --- Tarbiyachi ----------------------------------------------------------
 
   if (isTeacher) {
+    // For a single day the two counts add up to the whole group, so the rate is
+    // out of the children on the roster. Over a longer period only the days
+    // somebody marked are counted, so it is out of the marks.
+    const isDay = period === "day";
     const marks = (summary?.total_present ?? 0) + (summary?.total_absent ?? 0);
     const rate = marks > 0 ? Math.round(((summary?.total_present ?? 0) / marks) * 100) : null;
+    const rateHint =
+      rate === null
+        ? isDay
+          ? "Guruhingizda faol bola yo'q"
+          : "Bu davrda davomat belgilanmagan"
+        : isDay
+          ? `${marks} ta boladan`
+          : `${marks} ta belgidan`;
 
     return (
       <>
@@ -336,7 +348,7 @@ export default function DashboardPage() {
             icon={Users}
             label="Davomat foizi"
             value={rate === null ? "—" : `${rate}%`}
-            hint={rate === null ? "Bu davrda davomat belgilanmagan" : `${marks} ta belgidan`}
+            hint={rateHint}
           />
           <StatCard
             icon={Landmark}
