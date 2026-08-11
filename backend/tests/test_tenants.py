@@ -89,6 +89,25 @@ async def test_super_admin_can_view_any_tenant(db, tenant):
     assert detail.id == tenant.id
 
 
+async def test_a_parent_does_not_see_the_admins_email(db, tenant, admin_user, parent_user):
+    """Adminning pochtasi — uning kirish nomi.
+
+    Bu so'rovni bog'chaning har qanday foydalanuvchisi yubora oladi, ota-ona
+    ham. Ism qoladi — kimga murojaat qilishni bilish uchun shuning o'zi
+    yetadi — lekin parol tanlashga urinadigan odamga yarim ishni tayyorlab
+    berishning hojati yo'q.
+    """
+    detail = await get_tenant_detail(db, tenant_id=tenant.id, role="parent", user_tenant_id=tenant.id)
+
+    admin = next(a for a in detail.admins if a.id == admin_user.id)
+    assert admin.email is None
+    assert admin.first_name == admin_user.first_name
+
+    # Adminning o'ziga esa ko'rinadi — u baribir o'z ro'yxatini boshqaradi.
+    own = await get_tenant_detail(db, tenant_id=tenant.id, role="tenant_admin", user_tenant_id=tenant.id)
+    assert next(a for a in own.admins if a.id == admin_user.id).email == admin_user.email
+
+
 async def test_tenant_detail_includes_counts(db, tenant, group, child, admin_user, teacher_user, parent_user):
     detail = await get_tenant_detail(db, tenant_id=tenant.id, role="super_admin", user_tenant_id=None)
     assert detail.children_count == 1

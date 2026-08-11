@@ -2,6 +2,7 @@ import uuid
 from datetime import date
 
 from sqlalchemy import select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.roles import Role
@@ -114,9 +115,25 @@ async def delete_user(db: AsyncSession, *, user: User) -> None:
 
 
 async def set_telegram_chat_id(db: AsyncSession, *, phone: str, chat_id: str) -> User | None:
+    """Telegram hisobini raqam egasiga bog'laydi.
+
+    Chat avval boshqa yozuvga bog'langan bo'lsa, o'sha yozuvdan uziladi. Ustun
+    unique, ya'ni buni qilmasdan yozish xatoga olib borardi va odam botga
+    umuman ulana olmasdi — o'zi hech narsa qila olmaydigan holatda.
+
+    Bu kamdan-kam emas: bog'chada bir odam ham ota-ona, ham xodim bo'ladi (o'z
+    bolasi shu yerda), ikkita raqam bilan ikkita yozuvda turadi va Telegram
+    hisobi bitta. Telefon raqamini almashtirgan odam ham shu yo'lga tushadi.
+    """
     user = await get_by_phone(db, phone)
     if user is None:
         return None
+
+    await db.execute(
+        sa_update(User)
+        .where(User.telegram_chat_id == chat_id, User.id != user.id)
+        .values(telegram_chat_id=None)
+    )
     user.telegram_chat_id = chat_id
     await db.commit()
     return user

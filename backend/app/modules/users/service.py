@@ -11,6 +11,7 @@ from app.core.alerts import alert_error
 from app.core.config import settings
 from app.core.phone import normalize_phone
 from app.core.redis import redis_client
+from app.core.revocation import REVOKED_BEFORE_KEY_PREFIX, is_revoked, revoke_user_sessions  # noqa: F401
 from app.core.roles import Role
 from app.core.email import send_email
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
@@ -352,39 +353,6 @@ async def verify_login_code(db: AsyncSession, *, email: str, code: str) -> dict:
     return _issue_tokens(user)
 
 
-REVOKED_BEFORE_KEY_PREFIX = "auth:revoked_before:"
-
-
-async def revoke_user_sessions(user_id: uuid.UUID) -> None:
-    """Foydalanuvchining shu paytgacha berilgan barcha refresh tokenlarini bekor qiladi.
-
-    JWT holatsiz bo'lgani uchun tokenning o'zini "o'chirib" bo'lmaydi. Buning
-    o'rniga bekor qilingan vaqt Redis'da saqlanadi va undan oldin berilgan
-    tokenlar rad etiladi. Kalit refresh token muddatidan keyin o'zi eskiradi.
-    """
-    # Vaqt soniyaning kasr qismi bilan saqlanadi. Ilgari u butun soniyaga
-    # yaxlitlanardi va JWT'ning `iat` i ham soniyalarda bo'lgani uchun, aynan
-    # chiqish soniyasida berilgan token "bekor qilingandan oldin emas" deb
-    # hisoblanib, ishlab qolaverardi.
-    await redis_client.set(
-        f"{REVOKED_BEFORE_KEY_PREFIX}{user_id}",
-        str(datetime.now(timezone.utc).timestamp()),
-        ex=settings.refresh_token_expire_hours * 3600,
-    )
-
-
-async def _is_revoked(user_id: str, issued_at: int | None) -> bool:
-    revoked_before = await redis_client.get(f"{REVOKED_BEFORE_KEY_PREFIX}{user_id}")
-    if revoked_before is None:
-        return False
-    if issued_at is None:
-        # Eski formatdagi token — ehtiyot yuzasidan bekor qilingan deb hisoblanadi
-        return True
-    # Shubhali holatda (token chiqish bilan bir soniyada berilgan) token bekor
-    # qilingan deb hisoblanadi — xavfsiz tomonga og'ish shu.
-    return issued_at < float(revoked_before)
-
-
 async def refresh_session(db: AsyncSession, refresh_token: str) -> dict:
     """Access tokenni yangilaydi va refresh tokenni ham QAYTA BERADI.
 
@@ -404,7 +372,7 @@ async def refresh_session(db: AsyncSession, refresh_token: str) -> dict:
     if claims.get("type") != "refresh":
         raise AuthError("Refresh token talab qilinadi")
 
-    if await _is_revoked(claims["sub"], claims.get("iat")):
+    if await is_revoked(claims["sub"], claims.get("iat")):
         raise AuthError("Sessiya tugatilgan. Qaytadan kiring.")
 
     user = await get_by_id(db, uuid.UUID(claims["sub"]))
@@ -652,6 +620,11 @@ async def update_user_detail(
 
     await update_user(db, user=user, **updates)
 
+    if updates.get("is_active") is False:
+        # Nofaol qilish darhol kuchga kirishi kerak. Busiz odam qo'lidagi
+        # token muddati tugagunicha ishlashda davom etardi.
+        await revoke_user_sessions(user.id)
+
     if group_id_set and user.role == Role.TEACHER.value:
         if new_group_id is not None:
             new_group = await get_group(db, tenant_id=tenant_id, group_id=new_group_id)
@@ -703,3 +676,7 @@ async def remove_user(
         raise UserDetailError(
             "Bu foydalanuvchini o'chirib bo'lmaydi, chunki unga tegishli yozuvlar mavjud (masalan, belgilangan davomat)"
         ) from exc
+
+    # Yozuv o'chdi, lekin qo'ldagi token hamon imzolangan. Uni ham yopamiz —
+    # aks holda o'chirilgan odam yana yarim soat ishlay olardi.
+    await revoke_user_sessions(user_id)

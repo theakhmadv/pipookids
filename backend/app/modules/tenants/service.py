@@ -108,6 +108,15 @@ async def get_tenant_detail(
     staff_count = await count_users_for_tenant(db, tenant_id=tenant_id, roles=STAFF_ROLES)
     parents_count = await count_users_for_tenant(db, tenant_id=tenant_id, roles=(Role.PARENT.value,))
 
+    # Adminning pochtasi — uning kirish nomi, ya'ni parol tanlashga urinadigan
+    # odam uchun yarim ish. Bu yo'lni ochiq qoldirishning hojati yo'q edi:
+    # so'rovni bog'chaning HAR QANDAY foydalanuvchisi yubora oladi, ota-ona
+    # ham. Nomi qoladi — kimga murojaat qilishni bilish uchun shuning o'zi
+    # yetadi.
+    admin_view = [TenantAdminOut.model_validate(a) for a in admins]
+    if role not in (Role.SUPER_ADMIN.value, Role.TENANT_ADMIN.value):
+        admin_view = [a.model_copy(update={"email": None}) for a in admin_view]
+
     return TenantDetailOut(
         id=tenant.id,
         name=tenant.name,
@@ -119,7 +128,7 @@ async def get_tenant_detail(
         address=tenant.address,
         phone=tenant.phone,
         created_at=tenant.created_at,
-        admins=[TenantAdminOut.model_validate(a) for a in admins],
+        admins=admin_view,
         children_count=children_count,
         staff_count=staff_count,
         parents_count=parents_count,
