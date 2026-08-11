@@ -96,11 +96,15 @@ async def get_group_for_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, teach
     """Tarbiyachining guruhi — "mening guruhim" degan har bir tekshiruv shu yerdan.
 
     Guruhda bir nechta tarbiyachi bo'lishi mumkin, lekin tarbiyachida bitta
-    guruh: javob har doim bitta bo'ladi."""
+    guruh: javob har doim bitta bo'ladi.
+
+    Rol ham tekshiriladi. Guruh faqat tarbiyachiga biriktiriladi, ya'ni bu
+    ortiqchadek — lekin ustunning o'zi buni bilmaydi va bir kun boshqa rolga
+    qiymat tushib qolsa, u guruhning bolalarini ko'ra boshlardi."""
     result = await db.execute(
         select(Group)
         .join(User, User.group_id == Group.id)
-        .where(Group.tenant_id == tenant_id, User.id == teacher_id)
+        .where(Group.tenant_id == tenant_id, User.id == teacher_id, User.role == Role.TEACHER.value)
     )
     return result.scalar_one_or_none()
 

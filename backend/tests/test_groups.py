@@ -110,6 +110,18 @@ async def test_a_group_can_hold_several_teachers(db, tenant, group, teacher_user
         assert own.id == group.id
 
 
+async def test_only_a_teacher_gets_a_group_of_their_own(db, tenant, group, nurse_user):
+    """Ustunga boshqa roldagi odam tushib qolsa ham, guruh unga ochilmaydi.
+
+    Hamshira butun bog'chani ko'radi va unga guruh biriktirilmaydi — lekin
+    buni ustunning o'zi bilmaydi, shuning uchun o'qishda rol tekshiriladi.
+    """
+    nurse_user.group_id = group.id
+    await db.commit()
+
+    assert await get_group_for_teacher(db, tenant_id=tenant.id, teacher_id=nurse_user.id) is None
+
+
 async def test_assigning_a_teacher_frees_their_previous_group(db, tenant, group, teacher_user, admin_user):
     """Tarbiyachi bir vaqtda bitta guruhda bo'ladi — ikkinchisiga biriktirilsa,
     eskisidan yechilishi kerak, aks holda qaysi guruh uniki ekani noaniq qoladi."""
