@@ -3,8 +3,10 @@ from datetime import date
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.roles import Role
 from app.modules.children.models import Child, Group, ParentChild
 from app.modules.users.models import User
 
@@ -28,10 +30,37 @@ async def list_groups(db: AsyncSession, *, tenant_id: uuid.UUID) -> list[Group]:
     return list(result.scalars().all())
 
 
-async def set_group_teacher(db: AsyncSession, *, group: Group, teacher_id: uuid.UUID | None) -> Group:
-    group.teacher_id = teacher_id
+async def set_teacher_group(db: AsyncSession, *, teacher: User, group_id: uuid.UUID | None) -> User:
+    teacher.group_id = group_id
     await db.flush()
-    return group
+    return teacher
+
+
+async def set_group_teachers(
+    db: AsyncSession, *, tenant_id: uuid.UUID, group_id: uuid.UUID, teacher_ids: list[uuid.UUID]
+) -> None:
+    """Guruh tarbiyachilarining ro'yxatini aynan berilganiga tenglashtiradi.
+
+    Ro'yxatdan chiqarilgani guruhsiz qoladi, kiritilgani esa oldingi guruhidan
+    ko'chib keladi — bitta tarbiyachi bir vaqtda bitta guruhda bo'ladi."""
+    detach = sa_update(User).where(User.tenant_id == tenant_id, User.group_id == group_id)
+    if teacher_ids:
+        detach = detach.where(User.id.not_in(teacher_ids))
+    await db.execute(detach.values(group_id=None))
+
+    if teacher_ids:
+        await db.execute(
+            sa_update(User)
+            .where(User.tenant_id == tenant_id, User.id.in_(teacher_ids))
+            .values(group_id=group_id)
+        )
+    await db.flush()
+
+
+async def clear_group_teachers(db: AsyncSession, *, group_id: uuid.UUID) -> None:
+    """Guruhni o'chirishdan oldin — tarbiyachilar unga ishora qilib turolmaydi."""
+    await db.execute(sa_update(User).where(User.group_id == group_id).values(group_id=None))
+    await db.flush()
 
 
 async def update_group(db: AsyncSession, *, group: Group, **fields) -> Group:
@@ -64,10 +93,36 @@ async def count_children_in_group(db: AsyncSession, *, group_id: uuid.UUID) -> i
 
 
 async def get_group_for_teacher(db: AsyncSession, *, tenant_id: uuid.UUID, teacher_id: uuid.UUID) -> Group | None:
+    """Tarbiyachining guruhi — "mening guruhim" degan har bir tekshiruv shu yerdan.
+
+    Guruhda bir nechta tarbiyachi bo'lishi mumkin, lekin tarbiyachida bitta
+    guruh: javob har doim bitta bo'ladi."""
     result = await db.execute(
-        select(Group).where(Group.tenant_id == tenant_id, Group.teacher_id == teacher_id)
+        select(Group)
+        .join(User, User.group_id == Group.id)
+        .where(Group.tenant_id == tenant_id, User.id == teacher_id)
     )
     return result.scalar_one_or_none()
+
+
+async def list_teachers_by_group(
+    db: AsyncSession, *, tenant_id: uuid.UUID
+) -> dict[uuid.UUID, list[User]]:
+    """Guruh -> undagi tarbiyachilar. Guruhlar ro'yxati uchun bitta so'rovda
+    olinadi, har bir guruh uchun alohida so'rov ketmasligi kerak."""
+    result = await db.execute(
+        select(User)
+        .where(
+            User.tenant_id == tenant_id,
+            User.group_id.is_not(None),
+            User.role == Role.TEACHER.value,
+        )
+        .order_by(User.first_name, User.last_name)
+    )
+    teachers: dict[uuid.UUID, list[User]] = {}
+    for teacher in result.scalars().all():
+        teachers.setdefault(teacher.group_id, []).append(teacher)
+    return teachers
 
 
 async def create_child(
@@ -226,9 +281,9 @@ async def group_names_by_teacher(db: AsyncSession, *, tenant_id: uuid.UUID) -> d
     """Tarbiyachi -> guruh nomlari. Ro'yxatni guruh bo'yicha filtrlash uchun bitta
     so'rovda olinadi, har bir qator uchun alohida so'rov ketmasligi kerak."""
     result = await db.execute(
-        select(Group.teacher_id, Group.name).where(
-            Group.tenant_id == tenant_id, Group.teacher_id.is_not(None)
-        )
+        select(User.id, Group.name)
+        .join(Group, Group.id == User.group_id)
+        .where(User.tenant_id == tenant_id, User.role == Role.TEACHER.value)
     )
     names: dict[uuid.UUID, list[str]] = {}
     for teacher_id, name in result.all():

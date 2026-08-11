@@ -18,9 +18,8 @@ class Group(Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     age_range: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    teacher_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True
-    )
+    # Tarbiyachilar `users.group_id` orqali bog'lanadi — bitta guruhda bir
+    # nechtasi bo'lishi mumkin.
 
 
 class Child(Base):

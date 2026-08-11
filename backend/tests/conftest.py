@@ -161,7 +161,7 @@ async def admin_user(db, tenant):
 @pytest_asyncio.fixture
 async def teacher_user(db, tenant, group):
     user = await make_user(db, tenant_id=tenant.id, role="teacher", phone=f"99890{uuid.uuid4().int % 10**7:07d}")
-    group.teacher_id = user.id
+    user.group_id = group.id
     await db.commit()
     return user
 

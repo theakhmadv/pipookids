@@ -107,7 +107,7 @@ export default function AttendancePage() {
   }, [monthStart]);
 
   const ownGroup = useMemo(
-    () => (isTeacher && user ? groups.find((g) => g.teacher_id === user.id) : undefined),
+    () => (isTeacher && user ? groups.find((g) => g.teacher_ids.includes(user.id)) : undefined),
     [isTeacher, user, groups]
   );
 
