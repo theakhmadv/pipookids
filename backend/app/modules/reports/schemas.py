@@ -10,7 +10,13 @@ class AttendanceGroupBreakdown(BaseModel):
     group_name: str
     present_count: int
     absent_count: int
-    total_marks: int
+    # Bola-kunlar soni: davomat olingan har bir kun uchun o'sha kuni ro'yxatda
+    # turgan har bir bola. Foizning maxraji shu.
+    #
+    # Ilgari bu `total_marks` — qo'yilgan belgilar soni edi. Belgilanmagan bola
+    # bazada iz qoldirmaydi, ya'ni maxraj kelganlarning o'ziga teng bo'lib
+    # qolar va oy "100%" bilan yakunlanardi.
+    total_days: int
     present_rate: float
 
 

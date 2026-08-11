@@ -99,6 +99,7 @@ describe("tarbiyachining haftalik ko'rinishi", () => {
     render(<DashboardPage />);
 
     expect(await screen.findByText("Kelmagan kunlar")).toBeInTheDocument();
-    expect(screen.getByText("23 ta belgidan")).toBeInTheDocument();
+    // Bola-kunlar sonini ko'rsatish tushuntirmaydi — maxraj nima ekani aytiladi.
+    expect(screen.getByText("Davomat olingan kunlar bo'yicha")).toBeInTheDocument();
   });
 });

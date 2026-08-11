@@ -8,8 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.reports.repository import (
     active_children_by_group,
-    attendance_absent_by_group,
-    attendance_breakdown_by_group,
+    attendance_absent_days_by_group,
     attendance_present_by_group,
     health_stats_by_group,
     payments_by_group,
@@ -45,32 +44,58 @@ def _period_to_range(period: str) -> tuple[date, date]:
 async def get_attendance_report(
     db: AsyncSession, *, tenant_id: uuid.UUID, period: str, group_id: uuid.UUID | None = None
 ) -> AttendanceReportOut:
+    """Oylik davomat — guruhlarga bo'lib, kelgan va kelmagan kunlar bilan.
+
+    Kelmaganlar `attendance_absent_days_by_group` bilan sanaladi: "kelmadi"
+    belgilarini sanash oyning kattagina qismini ko'zdan qochirardi, chunki
+    belgilanmagan bola bazada iz qoldirmaydi.
+    """
     date_from, date_to = _period_to_range(period)
-    rows = await attendance_breakdown_by_group(
-        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
+    present_rows = await attendance_present_by_group(
+        db,
+        tenant_id=tenant_id,
+        date_from=date_from,
+        date_to=date_to,
+        present_statuses=PRESENT_STATUSES,
+        group_id=group_id,
+    )
+    absent_rows = await attendance_absent_days_by_group(
+        db,
+        tenant_id=tenant_id,
+        date_from=date_from,
+        date_to=date_to,
+        present_statuses=PRESENT_STATUSES,
+        group_id=group_id,
     )
 
     groups: dict[uuid.UUID | None, dict] = {}
-    for group_id, group_name, status, count in rows:
+
+    def _bucket(row_group_id: uuid.UUID | None, group_name: str | None) -> dict:
         bucket = groups.setdefault(
-            group_id, {"group_name": group_name or "Guruhsiz", "present_count": 0, "absent_count": 0}
+            row_group_id, {"group_name": group_name or "Guruhsiz", "present_count": 0, "absent_count": 0}
         )
-        if status in PRESENT_STATUSES:
-            bucket["present_count"] += count
-        elif status == "absent":
-            bucket["absent_count"] += count
+        if group_name:
+            bucket["group_name"] = group_name
+        return bucket
+
+    for row_group_id, group_name, count in present_rows:
+        _bucket(row_group_id, group_name)["present_count"] += count
+
+    for row_group_id, count in absent_rows:
+        # Nomi yo'q: "kelmagan kunlar" so'rovi faqat sanaydi.
+        _bucket(row_group_id, None)["absent_count"] += count
 
     breakdowns = []
-    for group_id, data in groups.items():
-        total_marks = data["present_count"] + data["absent_count"]
-        present_rate = (data["present_count"] / total_marks * 100) if total_marks > 0 else 0.0
+    for row_group_id, data in groups.items():
+        total_days = data["present_count"] + data["absent_count"]
+        present_rate = (data["present_count"] / total_days * 100) if total_days > 0 else 0.0
         breakdowns.append(
             AttendanceGroupBreakdown(
-                group_id=group_id,
+                group_id=row_group_id,
                 group_name=data["group_name"],
                 present_count=data["present_count"],
                 absent_count=data["absent_count"],
-                total_marks=total_marks,
+                total_days=total_days,
                 present_rate=round(present_rate, 1),
             )
         )
@@ -123,10 +148,11 @@ def _apply_single_day_absent(groups: dict[uuid.UUID | None, dict]) -> None:
     fifteen arrivals. The roster minus the arrivals is the number the screen
     shows, and the two now agree.
 
-    Only for a single day. Over a week or a month the roster is no denominator:
-    it is today's roster, and it knows nothing about weekends, holidays or the
-    days nobody marked anything — multiplying it by the days in the period
-    would invent absences. A longer period keeps counting the marks.
+    A day is counted whether or not anybody marked anything: it is the day in
+    front of you, and a morning where nothing has been marked yet is a morning
+    where nobody has arrived — which is what the attendance screen says too. A
+    longer period cannot assume that (see `attendance_absent_days_by_group`):
+    there it would turn every weekend and holiday into a day of absences.
     """
     for data in groups.values():
         data["absent_count"] = max(data["active_children"] - data["present_count"], 0)
@@ -149,8 +175,9 @@ async def get_period_summary(
     date_from, date_to = resolve_period(period, anchor or today)
     ms_from, ms_to = _range_to_ms(date_from, date_to)
 
-    # A single day is counted against the roster, a longer period against the
-    # marks that were actually put down. See `_apply_single_day_absent`.
+    # A single day is counted against the roster, always. A longer period is
+    # counted against the days somebody actually recorded attendance on — the
+    # calendar cannot tell which days the kindergarten worked.
     is_single_day = date_from == date_to
 
     attendance_rows = await attendance_present_by_group(
@@ -165,15 +192,22 @@ async def get_period_summary(
         db, tenant_id=tenant_id, ms_from=ms_from, ms_to=ms_to, group_id=group_id
     )
     children_rows = (
-        await active_children_by_group(db, tenant_id=tenant_id, group_id=group_id)
+        await active_children_by_group(
+            db, tenant_id=tenant_id, group_id=group_id, enrolled_by=date_from
+        )
         if is_single_day
         else []
     )
     absent_rows = (
         []
         if is_single_day
-        else await attendance_absent_by_group(
-            db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id
+        else await attendance_absent_days_by_group(
+            db,
+            tenant_id=tenant_id,
+            date_from=date_from,
+            date_to=date_to,
+            present_statuses=PRESENT_STATUSES,
+            group_id=group_id,
         )
     )
 
@@ -202,8 +236,8 @@ async def get_period_summary(
         _bucket(row_group_id, group_name)["present_count"] += count
 
     for row_group_id, count in absent_rows:
-        # Nomi yo'q: "kelmadi" so'rovi faqat sanaydi. Guruh boshqa so'rovlardan
-        # allaqachon tanilgan bo'lsa nomi o'sha yerdan qoladi.
+        # Nomi yo'q: "kelmagan kunlar" so'rovi faqat sanaydi. Guruh boshqa
+        # so'rovlardan allaqachon tanilgan bo'lsa nomi o'sha yerdan qoladi.
         _bucket(row_group_id, None)["absent_count"] += count
 
     for row_group_id, group_name, count in children_rows:

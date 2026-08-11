@@ -314,8 +314,9 @@ export default function DashboardPage() {
 
   if (isTeacher) {
     // For a single day the two counts add up to the whole group, so the rate is
-    // out of the children on the roster. Over a longer period only the days
-    // somebody marked are counted, so it is out of the marks.
+    // out of the children on the roster. Over a longer period they add up to
+    // child-days — every child on the roster for every day attendance was
+    // recorded — which is a number to explain rather than to show.
     const isDay = period === "day";
     const marks = (summary?.total_present ?? 0) + (summary?.total_absent ?? 0);
     const rate = marks > 0 ? Math.round(((summary?.total_present ?? 0) / marks) * 100) : null;
@@ -326,7 +327,7 @@ export default function DashboardPage() {
           : "Bu davrda davomat belgilanmagan"
         : isDay
           ? `${marks} ta boladan`
-          : `${marks} ta belgidan`;
+          : "Davomat olingan kunlar bo'yicha";
 
     return (
       <>
