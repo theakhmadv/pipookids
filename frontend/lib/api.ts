@@ -777,6 +777,8 @@ export interface InvoiceOut {
   amount: string;
   /** Tasdiqlangan to'lovlar yig'indisi; qoldiq = amount - paid_amount */
   paid_amount: string;
+  /** Tarbiyachi qayd etgan, admin hali tasdiqlamagan summa — hisobning o'zi emas. */
+  pending_amount: string;
   status: string;
   /** "bulk" — oylik generatsiya, "manual" — qo'lda qo'shilgan qo'shimcha xarajat */
   source: string;

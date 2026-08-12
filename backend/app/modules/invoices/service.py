@@ -32,6 +32,7 @@ from app.modules.invoices.repository import (
     get_pending_review_payment,
     list_invoices,
     list_payments_for_invoice,
+    pending_review_amount_by_invoice,
     remaining_amount,
     status_for_balance,
     update_invoice_amount,
@@ -267,6 +268,21 @@ async def update_invoice_amount_by_id(
     return invoice
 
 
+async def _with_pending_amounts(db: AsyncSession, invoices: list[Invoice]) -> list[InvoiceOut]:
+    """Har bir invoysga tasdiqlanishini kutayotgan summani qo'shadi.
+
+    Busiz ro'yxat 412 000 lik hisobni butunligicha "tasdiqlanishi kutilmoqda"
+    deb ko'rsatardi — holbuki kutayotgani tarbiyachi qayd etgan 206 000.
+    """
+    pending = await pending_review_amount_by_invoice(db, invoice_ids=[i.id for i in invoices])
+    out = []
+    for invoice in invoices:
+        item = InvoiceOut.model_validate(invoice)
+        item.pending_amount = pending.get(invoice.id, Decimal("0"))
+        out.append(item)
+    return out
+
+
 async def get_invoices_for_claims(
     db: AsyncSession,
     *,
@@ -277,26 +293,23 @@ async def get_invoices_for_claims(
     child_id: uuid.UUID | None = None,
     limit: int | None = None,
     offset: int = 0,
-) -> list[Invoice]:
+) -> list[InvoiceOut]:
     if role == Role.PARENT.value:
         children = await list_children_for_parent(db, tenant_id=tenant_id, parent_id=user_id)
         child_ids = [c.id for c in children]
         if child_id is not None:
             child_ids = [c for c in child_ids if c == child_id]
-        return await list_invoices(
-            db, tenant_id=tenant_id, child_ids=child_ids, period=period, limit=limit, offset=offset
-        )
-    if role == Role.TEACHER.value:
+    elif role == Role.TEACHER.value:
         child_ids = await _teacher_child_ids(db, tenant_id=tenant_id, teacher_id=user_id)
         if child_id is not None:
             child_ids = [c for c in child_ids if c == child_id]
-        return await list_invoices(
-            db, tenant_id=tenant_id, child_ids=child_ids, period=period, limit=limit, offset=offset
-        )
-    child_ids = [child_id] if child_id is not None else None
-    return await list_invoices(
+    else:
+        child_ids = [child_id] if child_id is not None else None
+
+    invoices = await list_invoices(
         db, tenant_id=tenant_id, child_ids=child_ids, period=period, limit=limit, offset=offset
     )
+    return await _with_pending_amounts(db, invoices)
 
 
 async def get_invoice_detail(
@@ -350,8 +363,14 @@ async def get_invoice_detail(
     # Invoysning umumiy maydonlari InvoiceOut orqali ko'chiriladi, qo'lda emas:
     # aks holda InvoiceOut'ga yangi maydon qo'shilganda uni shu yerda ham qo'shish
     # esdan chiqadi va endpoint ValidationError bilan qulaydi (aynan shunday bo'lgan).
+    base = InvoiceOut.model_validate(invoice)
+    # To'lovlar allaqachon o'qilgan — qayta so'rov yubormaymiz.
+    base.pending_amount = sum(
+        (Decimal(p.amount) for p in payment_outs if p.status == "pending_review"), Decimal("0")
+    )
+
     return InvoiceDetailOut(
-        **InvoiceOut.model_validate(invoice).model_dump(),
+        **base.model_dump(),
         child_first_name=child.first_name if child else "",
         child_last_name=child.last_name if child else "",
         paid_at=paid_at,

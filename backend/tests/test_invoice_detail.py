@@ -44,6 +44,11 @@ async def test_detail_returns_every_invoice_field(db, tenant, child, admin_user)
 
     for field in InvoiceOut.model_fields:
         assert hasattr(detail, field), f"InvoiceDetailOut'da '{field}' maydoni yo'q"
+        if not hasattr(invoice, field):
+            # Hisoblanadigan maydon — jadval ustuni emas (masalan
+            # `pending_amount` to'lovlardan yig'iladi). Uni qatordan nusxa
+            # olib solishtirib bo'lmaydi; o'z testi bor.
+            continue
         assert getattr(detail, field) == getattr(invoice, field), f"'{field}' qiymati mos kelmadi"
 
 
