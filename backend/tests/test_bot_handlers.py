@@ -228,6 +228,33 @@ async def test_known_phone_links_the_chat(db, tenant, child, parent_user):
     assert bot.commands[0]["commands"] is bot_module.PARENT_COMMANDS
 
 
+async def test_the_same_telegram_account_can_move_to_another_record(db, tenant, child, parent_user, nurse_user):
+    """Bitta Telegram hisobi, ikkita yozuv — chat yangisiga ko'chadi.
+
+    Bog'chada bir odam ham ota-ona, ham xodim bo'ladi (o'z bolasi shu yerda)
+    va u ikkita raqam bilan ikkita yozuvda turadi. Telefon raqamini
+    almashtirgan odam ham shu yo'lga tushadi. `telegram_chat_id` ustuni unique
+    bo'lgani uchun eskisini uzmasdan yozish xatoga olib borardi va odam botga
+    umuman ulana olmasdi.
+    """
+    parent_user.phone = "998901110055"
+    nurse_user.phone = "998901110066"
+    await db.commit()
+
+    await handle_contact(contact_message(chat_id=777000116, phone="+998901110055", owner_id=555), FakeBot())
+    await db.refresh(parent_user)
+    assert parent_user.telegram_chat_id == "777000116"
+
+    message = contact_message(chat_id=777000116, phone="+998901110066", owner_id=555)
+    await handle_contact(message, FakeBot())
+    await db.refresh(parent_user)
+    await db.refresh(nurse_user)
+
+    assert nurse_user.telegram_chat_id == "777000116"
+    assert parent_user.telegram_chat_id is None
+    assert "muvaffaqiyatli bog'landi" in message.joined()
+
+
 async def test_phone_is_matched_after_normalising(db, tenant, nurse_user):
     """Telegram raqamni `+998 90 …` ko'rinishida yuborishi mumkin, bazada esa
     u faqat raqamlardan iborat. Ular solishtirilmasdan oldin bir ko'rinishga
