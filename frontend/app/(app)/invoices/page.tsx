@@ -78,6 +78,15 @@ function remainingOf(inv: { amount: string; paid_amount: string }): number {
   return Number(inv.amount) - Number(inv.paid_amount);
 }
 
+/** Qoldiqning tasdiqlanishini kutayotgan qismi.
+ *
+ * Kvitansiya qarzning bir qismiga kelgan bo'lishi mumkin: 412 000 lik hisobga
+ * 206 000. Qolgani hamon oddiy qarz, shuning uchun bitta hisob ikkala
+ * kartochkada ham turishi mumkin. */
+function awaitingOf(inv: { amount: string; paid_amount: string; pending_amount: string }): number {
+  return Math.min(Number(inv.pending_amount), remainingOf(inv));
+}
+
 function currentPeriod(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -247,18 +256,21 @@ export default function InvoicesPage() {
 
       const paid = Number(inv.paid_amount);
       const remaining = remainingOf(inv);
+      const awaiting = awaitingOf(inv);
 
       if (paid > 0) {
         totals.paid.amount += paid;
         totals.paid.count += 1;
       }
 
-      if (remaining > 0) {
-        // Tasdiqlanishini kutayotgan to'lov hali hisobga olinmagan, shuning uchun
-        // uning qoldig'i alohida kartada turadi.
-        const bucket = inv.status === "pending_confirmation" ? totals.pending_confirmation : totals.pending;
-        bucket.amount += remaining;
-        bucket.count += 1;
+      if (awaiting > 0) {
+        totals.pending_confirmation.amount += awaiting;
+        totals.pending_confirmation.count += 1;
+      }
+
+      if (remaining - awaiting > 0) {
+        totals.pending.amount += remaining - awaiting;
+        totals.pending.count += 1;
       }
     }
     return totals;
@@ -271,12 +283,12 @@ export default function InvoicesPage() {
         // invoyslar, "Kutilmoqda"da qarzi qolganlar.
         if (inv.status === "cancelled") return activeTab === "cancelled";
         if (activeTab === "paid") return Number(inv.paid_amount) > 0;
-        if (activeTab === "pending_confirmation") {
-          return inv.status === "pending_confirmation" && remainingOf(inv) > 0;
-        }
-        if (activeTab === "pending") {
-          return inv.status !== "pending_confirmation" && remainingOf(inv) > 0;
-        }
+        // Kartochkalar kabi: kutayotgan qismi bo'lsa — "tasdiqlanishi
+        // kutilmoqda"da, undan qolgan qarzi bo'lsa — "kutilmoqda"da. Qisman
+        // kvitansiya kelgan hisob ikkalasida ham turadi, chunki ikkala son ham
+        // uniki.
+        if (activeTab === "pending_confirmation") return awaitingOf(inv) > 0;
+        if (activeTab === "pending") return remainingOf(inv) - awaitingOf(inv) > 0;
         return false;
       })
       .sort((a, b) => {
@@ -537,7 +549,13 @@ export default function InvoicesPage() {
     }
     if (isAdmin && inv.status === "pending_confirmation") {
       actions.push({
-        label: confirmLoadingId === inv.id ? "..." : "Tasdiqlash",
+        // Summa tugmada turadi: admin nimani tasdiqlayotganini bilib bossin.
+        label:
+          confirmLoadingId === inv.id
+            ? "..."
+            : Number(inv.pending_amount) > 0
+              ? `${formatSom(inv.pending_amount)}ni tasdiqlash`
+              : "Tasdiqlash",
         onClick: () => handleConfirm(inv.id),
       });
       actions.push({ label: "Rad etish", onClick: () => openReject(inv), danger: true });
@@ -731,9 +749,19 @@ export default function InvoicesPage() {
                   </td>
                   <td className="px-4 py-3">
                     {remainingOf(inv) > 0 && inv.status !== "cancelled" ? (
-                      <span className="font-medium text-amber-700 dark:text-amber-400">
-                        {formatSom(String(remainingOf(inv)))}
-                      </span>
+                      <>
+                        <span className="font-medium text-amber-700 dark:text-amber-400">
+                          {formatSom(String(remainingOf(inv)))}
+                        </span>
+                        {/* Kutayotgan summa qoldiqdan kam bo'lishi mumkin: kvitansiya
+                            qarzning bir qismiga kelgan bo'ladi. Buni aytmasa, admin
+                            nimani tasdiqlayotganini bilmaydi. */}
+                        {Number(inv.pending_amount) > 0 && (
+                          <span className="block text-xs text-sky-600 dark:text-sky-400">
+                            {formatSom(inv.pending_amount)} tasdiqlanishini kutmoqda
+                          </span>
+                        )}
+                      </>
                     ) : (
                       <span className="text-[var(--color-muted)]">—</span>
                     )}
@@ -898,6 +926,12 @@ export default function InvoicesPage() {
               {remainingOf(detail) > 0 && detail.status !== "cancelled" && (
                 <DetailRow label="Qolgan qarz" value={formatSom(String(remainingOf(detail)))} />
               )}
+              {Number(detail.pending_amount) > 0 && (
+                <DetailRow
+                  label="Tasdiqlanishini kutmoqda"
+                  value={formatSom(detail.pending_amount)}
+                />
+              )}
               <DetailRow label="Holat" value={STATUS_LABELS[detail.status] ?? detail.status} />
               <DetailRow label="Yaratilgan" value={formatDateTime(detail.created_at)} />
               {detail.paid_at && <DetailRow label="To'langan" value={formatDateTime(detail.paid_at)} />}
@@ -981,7 +1015,11 @@ export default function InvoicesPage() {
                     disabled={confirmLoadingId === detail.id}
                     className="flex-1 rounded-lg border border-[var(--color-success)] bg-[rgba(0,201,80,0.15)] px-4 py-2 text-sm font-medium text-[var(--color-success)] disabled:opacity-50"
                   >
-                    {confirmLoadingId === detail.id ? "..." : "Tasdiqlash"}
+                    {confirmLoadingId === detail.id
+                      ? "..."
+                      : Number(detail.pending_amount) > 0
+                        ? `${formatSom(detail.pending_amount)}ni tasdiqlash`
+                        : "Tasdiqlash"}
                   </button>
                   <button
                     onClick={() => openReject(detail)}

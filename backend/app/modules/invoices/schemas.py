@@ -47,6 +47,12 @@ class InvoiceOut(BaseModel):
     amount: Decimal
     # Tasdiqlangan to'lovlar yig'indisi; qoldiq = amount - paid_amount
     paid_amount: Decimal
+    # Tarbiyachi qayd etgan, lekin admin hali tasdiqlamagan summa.
+    #
+    # Bu pul hali hisobga olinmagan (`paid_amount` ga kirmaydi), lekin u
+    # aniq bir son: 412 000 lik hisobga 206 000 lik kvitansiya kelgan bo'lsa,
+    # tasdiqlanishini kutayotgani 206 000, butun hisob emas.
+    pending_amount: Decimal = Decimal("0")
     status: str
     # "bulk" — oylik generatsiya, "manual" — qo'lda qo'shilgan qo'shimcha xarajat
     source: str

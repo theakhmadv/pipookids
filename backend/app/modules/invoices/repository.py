@@ -172,6 +172,24 @@ async def get_pending_review_payment(db: AsyncSession, *, invoice_id: uuid.UUID)
     return result.scalars().first()
 
 
+async def pending_review_amount_by_invoice(
+    db: AsyncSession, *, invoice_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Decimal]:
+    """Invoys -> tasdiqlanishini kutayotgan summa.
+
+    Ro'yxat uchun bitta so'rovda olinadi: har bir invoys uchun alohida so'rov
+    yuborilsa, oylik ro'yxatda mingga yaqin so'rov ketardi.
+    """
+    if not invoice_ids:
+        return {}
+    result = await db.execute(
+        select(Payment.invoice_id, func.sum(Payment.amount))
+        .where(Payment.invoice_id.in_(invoice_ids), Payment.status == "pending_review")
+        .group_by(Payment.invoice_id)
+    )
+    return {invoice_id: Decimal(total or 0) for invoice_id, total in result.all()}
+
+
 async def get_payment_by_idempotency_key(
     db: AsyncSession, *, idempotency_key: str, for_update: bool = False
 ) -> Payment | None:

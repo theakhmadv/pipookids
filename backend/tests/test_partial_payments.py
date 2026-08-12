@@ -4,6 +4,7 @@ Asosiy invariant: invoice.paid_amount har doim tasdiqlangan to'lovlar
 yig'indisiga teng bo'lishi kerak, va qoldiq hech qachon manfiy bo'lmasligi kerak.
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -26,6 +27,8 @@ from app.modules.invoices.service import (
     InvoiceError,
     cancel_invoice_by_id,
     confirm_manual_payment,
+    get_invoice_detail,
+    get_invoices_for_claims,
     record_manual_payment,
     reject_manual_payment,
 )
@@ -168,6 +171,85 @@ async def test_teacher_partial_payment_counts_only_after_confirmation(
     assert confirmed.status == "partially_paid"
     assert Decimal(confirmed.paid_amount) == Decimal("600000")
     await _assert_balance_matches_payments(db, confirmed)
+
+
+async def test_the_waiting_amount_is_the_receipt_not_the_whole_invoice(
+    db, tenant, child, teacher_user, admin_user, background_tasks
+):
+    """412 000 lik hisobga 206 000 kelgan bo'lsa, kutayotgani 206 000.
+
+    Ro'yxat va "tasdiqlanishi kutilmoqda" kartochkasi shu songa tayanadi.
+    Busiz ular butun hisobni kutayotgan deb ko'rsatardi va admin nimani
+    tasdiqlayotganini bilmasdi.
+    """
+    invoice = await _invoice(db, tenant, child, amount=Decimal("412000"))
+
+    await record_manual_payment(
+        db,
+        tenant_id=tenant.id,
+        invoice_id=invoice.id,
+        role="teacher",
+        user_id=teacher_user.id,
+        method="bank_transfer",
+        note=None,
+        paid_date=date(2026, 9, 3),
+        amount=Decimal("206000"),
+        background_tasks=background_tasks,
+    )
+
+    detail = await get_invoice_detail(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, role="tenant_admin", user_id=admin_user.id
+    )
+    assert detail.pending_amount == Decimal("206000")
+    assert detail.paid_amount == 0
+    assert detail.status == "pending_confirmation"
+
+    listed = await get_invoices_for_claims(
+        db, tenant_id=tenant.id, role="tenant_admin", user_id=admin_user.id
+    )
+    assert next(i for i in listed if i.id == invoice.id).pending_amount == Decimal("206000")
+
+    # Tasdiqlangach kutayotgan summa qolmaydi, pul esa hisobga o'tadi.
+    await confirm_manual_payment(
+        db,
+        tenant_id=tenant.id,
+        invoice_id=invoice.id,
+        actor_user_id=admin_user.id,
+        background_tasks=background_tasks,
+    )
+    after = await get_invoice_detail(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, role="tenant_admin", user_id=admin_user.id
+    )
+    assert after.pending_amount == 0
+    assert after.paid_amount == Decimal("206000")
+    assert after.status == "partially_paid"
+
+
+async def test_an_admin_recorded_payment_waits_for_nobody(db, tenant, child, admin_user, background_tasks):
+    """Admin o'zi qayd etganda kutadigan narsa yo'q — pul darhol hisobga o'tadi."""
+    invoice = await _invoice(db, tenant, child, amount=Decimal("412000"))
+
+    await record_manual_payment(
+        db,
+        tenant_id=tenant.id,
+        invoice_id=invoice.id,
+        role="tenant_admin",
+        user_id=admin_user.id,
+        method="bank_transfer",
+        note=None,
+        paid_date=date(2026, 9, 3),
+        amount=Decimal("206000"),
+        background_tasks=background_tasks,
+    )
+
+    detail = await get_invoice_detail(
+        db, tenant_id=tenant.id, invoice_id=invoice.id, role="tenant_admin", user_id=admin_user.id
+    )
+    assert (detail.pending_amount, detail.paid_amount, detail.status) == (
+        Decimal("0"),
+        Decimal("206000"),
+        "partially_paid",
+    )
 
 
 async def test_rejecting_payment_returns_to_previous_balance(
