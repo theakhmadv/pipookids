@@ -91,7 +91,6 @@ MATRIX: list[tuple[str, str, set[str] | None]] = [
     ("GET", "/reports/attendance?period=2026-08", ADMIN),
     ("GET", "/reports/summary", ADMIN | {TEACHER}),
     ("GET", "/reports/health-summary", ADMIN | {NURSE, TEACHER}),
-    ("GET", "/reports/today", ADMIN),
     ("GET", "/reports/platform", SUPER),
     # --- Tarix ---
     ("GET", "/audit-logs", ADMIN),
@@ -238,3 +237,16 @@ def test_matrix_covers_every_guarded_route():
     missing = sorted(f"{m} {p}" for m, p in guarded_routes() - documented)
 
     assert not missing, "Jadvalga qo'shilmagan himoyalangan yo'llar: " + ", ".join(missing)
+
+
+def test_the_legacy_today_report_is_gone():
+    """`/reports/today` — `/reports/summary?period=day` ning eski nomi edi.
+
+    U deploy paytida ochiq turgan sahifa xato bermasin deb qoldirilgandi va
+    o'shandan beri hech kim chaqirmaydi: frontendda bitta ham havola yo'q,
+    faqat shu fayldagi jadvalda turardi.
+    """
+    paths = set(app.openapi()["paths"])
+
+    assert "/reports/today" not in paths
+    assert "/reports/summary" in paths, "o'rniga qoladigan yo'l yo'qolib qolmasin"

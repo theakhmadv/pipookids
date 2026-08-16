@@ -89,7 +89,7 @@ eslatma (soat 10:00).
 | Email | Resend |
 | Joylash | Docker Compose · nginx · Let's Encrypt |
 
-**609 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
+**705 ta test**, har `push` da GitHub Actions'da ishlaydi. Testlar sxemani
 `alembic upgrade head` orqali quradi — ya'ni migratsiyalar ham sinaladi.
 
 ---
@@ -165,7 +165,7 @@ docker compose exec -T backend python -m app.create_superadmin \
 ```
 backend/
   app/
-    core/                sozlama, baza, xavfsizlik, Telegram, Redis, email
+    core/                sozlama, baza, sana (Toshkent), xavfsizlik, Telegram, Redis, email
     modules/             har biri: router · service · repository · schemas · models
       users/             kirish, rollar, xodimlar, ota-onalar
       children/          bolalar, guruhlar, ota-ona bog'lanishi
@@ -174,14 +174,18 @@ backend/
       invoices/          hisoblar, to'lovlar, Payme, xabarnomalar
       messages/          Telegram xabarlari
       reports/           dashboard va oylik hisobotlar
+      nodavlat/          nodavlat-bogcha.uz bilan solishtirish (faqat o'qish)
       tenants/           bog'chalar (super-admin uchun)
       audit/             o'zgarishlar tarixi
     telegram_bot.py        ota-onalar uchun bot
+    models_registry.py     barcha modellarni alembic uchun ro'yxatga oladi
     create_tenant_admin.py bog'cha + uning admini (o'rnatishda ishlatiladi)
     create_superadmin.py   super-admin — faqat kerak bo'lganda
     run_migrations.py      konteyner ishga tushganda avtomatik migratsiya
+    check_nodavlat.py      davlat tizimiga ulanishni tekshirish (sozlagandan keyin)
+    backfill_nodavlat.py   o'tgan kunlar davomatini keyin olib kelish
   alembic/versions/      migratsiyalar
-  tests/                 609 ta test
+  tests/                 705 ta test
 
 frontend/
   app/(app)/             kirish talab qiladigan sahifalar
@@ -219,8 +223,9 @@ deploy/
 - Serverda `ufw` (faqat 22, 80, 443) va SSH'ga faqat kalit bilan kirish
 - Parol bilan kiradigan adminlar (super-admin va bog'cha admini) qo'shimcha
   ravishda pochtasiga kelgan kodni kiritadi
-- Refresh token brauzerda **httpOnly cookie** da — JavaScript uni o'qiy olmaydi;
-  access token esa faqat xotirada, diskda hech narsa qolmaydi
+- Refresh token brauzerda **faqat httpOnly cookie** da — JavaScript uni o'qiy
+  olmaydi va u javob tanasida ham qaytmaydi; access token esa faqat xotirada,
+  diskda hech narsa qolmaydi
 - Sessiya **bir soat tegilmagandan keyin** tugaydi — ishlab o'tirgan odam
   chiqarib yuborilmaydi, chunki har yangilashda muddat qaytadan boshlanadi
 - `Content-Security-Policy` begona skriptning ishga tushishiga yo'l qo'ymaydi

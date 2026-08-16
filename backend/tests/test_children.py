@@ -1,5 +1,3 @@
-import uuid
-
 import pytest
 
 from app.modules.children.schemas import ChildCreate, ChildUpdate

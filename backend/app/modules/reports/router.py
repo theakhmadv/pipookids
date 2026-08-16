@@ -115,21 +115,6 @@ async def health_summary_route(
 
 
 @router.get(
-    "/today",
-    summary="Bugungi ko'rsatkichlar",
-    response_model=TodaySummaryOut,
-    dependencies=[Depends(require_roles(Role.TENANT_ADMIN))],
-)
-async def today_summary_route(
-    tenant_id: str | None = Depends(get_current_tenant_id),
-    db: AsyncSession = Depends(get_db),
-) -> TodaySummaryOut:
-    """Eski nom — /summary?period=day bilan bir xil. Deploy paytida ochiq turgan
-    sahifa xato bermasligi uchun saqlanadi."""
-    return await get_period_summary(db, tenant_id=_require_tenant(tenant_id), period="day")
-
-
-@router.get(
     "/platform",
     summary="Platforma bo'yicha xulosa",
     response_model=PlatformSummaryOut,

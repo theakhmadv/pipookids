@@ -8,8 +8,7 @@ import uuid
 
 import pytest
 
-from app.modules.children.models import Child
-from app.modules.children.repository import create_child, get_group_for_teacher
+from app.modules.children.repository import get_group_for_teacher
 from app.modules.children.schemas import GroupCreate, GroupUpdate
 from app.modules.children.service import (
     ChildrenError,

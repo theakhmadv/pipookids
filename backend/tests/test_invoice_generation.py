@@ -6,7 +6,7 @@ import pytest
 
 from app.modules.children.models import Child
 from app.modules.invoices.schemas import InvoiceBulkGenerateRequest
-from app.modules.invoices.service import InvoiceError, generate_monthly_invoices
+from app.modules.invoices.service import generate_monthly_invoices
 from app.modules.invoices.repository import list_invoices
 
 
