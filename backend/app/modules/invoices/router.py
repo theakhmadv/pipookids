@@ -36,6 +36,14 @@ from app.modules.invoices.service import (
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
+# Nima uchun to'lov ochilmasligini ota-onaning o'z tilida aytadi — "holat
+# mos emas" degan javob unga hech narsa bermaydi.
+CHECKOUT_BLOCKED_REASONS = {
+    "paid": "Bu invoys allaqachon to'langan",
+    "cancelled": "Bu invoys bekor qilingan",
+    "pending_confirmation": "Bu invoys bo'yicha to'lov tasdiqlanishini kutmoqda",
+}
+
 
 def _require_tenant(tenant_id: str | None) -> uuid.UUID:
     if tenant_id is None:
@@ -301,6 +309,20 @@ async def get_checkout_route(
         )
     except InvoiceError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    # Holat ham tekshiriladi, faqat qoldiq emas.
+    #
+    # Ilgari bekor qilingan invoysga ham havola berilardi: ota-ona uni bosib
+    # Payme'ga o'tardi va xatoni O'SHA YERDA ko'rardi — bog'chaning ilovasi
+    # emas, begona to'lov sahifasi "bu hisob mavjud emas" deb turardi.
+    # Tasdiqlanishini kutayotgan to'lovli invoys ham shunday: tarbiyachi
+    # naqdni qayd etgan, admin hali ko'rmagan — bunda onlayn to'lash bitta
+    # qarzni ikki marta to'lashga olib kelishi mumkin.
+    if detail.status not in ("pending", "partially_paid"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=CHECKOUT_BLOCKED_REASONS.get(detail.status, "Bu invoys uchun to'lov ochib bo'lmaydi"),
+        )
 
     remaining = detail.amount - detail.paid_amount
     if remaining <= 0:
