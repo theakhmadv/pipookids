@@ -76,7 +76,7 @@ export default function SignInPage() {
       if (result.status === "verification_required") {
         setCodeDelivered(result.code_delivered !== false);
         setAdminVerificationRequired(true);
-      } else if (result.access_token && result.refresh_token) {
+      } else if (result.access_token) {
         setAccessToken(result.access_token);
         router.push("/dashboard");
       }

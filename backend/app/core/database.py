@@ -13,8 +13,8 @@ engine = create_async_engine(
     # pool_pre_ping har bir ulanishni berishdan oldin tekshiradi va o'liklarini
     # jimgina almashtiradi.
     pool_pre_ping=True,
-    # Ulanishlar bir soatdan ortiq yashamasin — oradagi NAT/firewall'lar uzoq turgan
-    # TCP ulanishlarni ogohlantirmasdan uzib qo'yadi.
+    # Ulanishlar yarim soatdan ortiq yashamasin — oradagi NAT/firewall'lar uzoq
+    # turgan TCP ulanishlarni ogohlantirmasdan uzib qo'yadi.
     pool_recycle=1800,
 )
 async_session_maker = async_sessionmaker(engine, expire_on_commit=False)

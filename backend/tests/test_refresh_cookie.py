@@ -141,3 +141,88 @@ async def test_logout_clears_the_cookie(client, db, teacher_user):
 
     assert response.status_code == 204
     assert any(COOKIE in header for header in response.headers.get_list("set-cookie"))
+
+
+# --- Refresh token FAQAT cookie'da ------------------------------------------
+#
+# Cookie'ning butun ma'nosi shu: JavaScript refresh tokenni ko'rmasin. Ilgari
+# o'sha token cookie bilan bir qatorda javob tanasida ham qaytardi — ya'ni
+# sahifaga kirgan begona skript uni `fetch` javobidan bemalol o'qib olardi va
+# `httpOnly` hech narsadan himoya qilmasdi.
+#
+# Ro'yxat to'liq: token beradigan har bir yo'l shu yerda turishi kerak, aks
+# holda yangisi qo'shilganda eski xato jimgina qaytib kelardi.
+
+
+async def test_verified_login_does_not_put_the_refresh_token_in_the_body(client, db, monkeypatch):
+    from app.modules.users import service as users_service
+
+    async def _sent(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(users_service, "send_email", _sent)
+    _, email = await _admin(db)
+
+    await client.post("/auth/login", json={"email": email, "password": "CorrectPass123"})
+    code = await redis_client.get(f"{LOGIN_OTP_KEY_PREFIX}{email}")
+    response = await client.post("/auth/login/verify", json={"email": email, "code": code})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert "refresh_token" not in body, f"refresh token tanada qaytdi: {sorted(body)}"
+    # Yo'qolib qolmagani ham muhim — u cookie'ga o'tgan bo'lishi kerak.
+    assert body["access_token"]
+    assert _cookie_attrs(response)["httponly"]
+
+
+async def test_phone_login_does_not_put_the_refresh_token_in_the_body(client, db, teacher_user):
+    from app.core.phone import normalize_phone
+
+    normalized = normalize_phone(teacher_user.phone)
+    await redis_client.set(f"otp:{normalized}", "123456", ex=300)
+
+    response = await client.post(
+        "/auth/otp/verify", json={"phone": f"+{normalized}", "code": "123456"}
+    )
+
+    body = response.json()
+    assert response.status_code == 200, response.text
+    assert "refresh_token" not in body, f"refresh token tanada qaytdi: {sorted(body)}"
+    assert body["access_token"]
+    assert _cookie_attrs(response)["httponly"]
+
+
+async def test_telegram_login_does_not_put_the_refresh_token_in_the_body(
+    client, db, parent_user, monkeypatch
+):
+    """Bot ichidagi ilova ham shu yo'ldan kiradi."""
+    from app.core.config import settings as app_settings
+    from app.modules.users import service as users_service
+
+    parent_user.telegram_chat_id = "555000111"
+    await db.commit()
+
+    monkeypatch.setattr(app_settings, "telegram_bot_token", "test-token")
+    monkeypatch.setattr(
+        users_service,
+        "verify_telegram_init_data",
+        lambda init_data, *, bot_token: {"user": {"id": 555000111}},
+    )
+
+    response = await client.post("/auth/telegram-webapp", json={"init_data": "signed=payload"})
+
+    body = response.json()
+    assert response.status_code == 200, response.text
+    assert "refresh_token" not in body, f"refresh token tanada qaytdi: {sorted(body)}"
+    assert body["access_token"]
+    assert _cookie_attrs(response)["httponly"]
+
+
+async def test_the_response_schema_itself_has_no_refresh_token_field(client):
+    """Sxemada maydon qolib ketsa, uni to'ldirish uchun kod ertami-kech
+    qaytadi — shuning uchun OpenAPI shartnomasi ham tekshiriladi."""
+    from app.main import app
+
+    schema = app.openapi()["components"]["schemas"]
+    for name in ("TokenResponse", "LoginResponse"):
+        assert "refresh_token" not in schema[name]["properties"], f"{name} da refresh_token bor"

@@ -63,13 +63,23 @@ def _require_tenant(tenant_id: str | None) -> uuid.UUID:
 
 
 @router.post("/login", summary="Kirish: email va parol (1-qadam)", response_model=LoginResponse)
-async def login_route(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> LoginResponse:
+async def login_route(
+    payload: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)
+) -> LoginResponse:
     try:
         result = await login(db, payload.email, payload.password)
     except RateLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    # Parol bilan kiradigan hamma rol pochtadagi kodni ham tasdiqlaydi, ya'ni
+    # amalda bu yerdan "ok" chiqmaydi. Chiqadigan bo'lsa esa cookie shu yerda
+    # qo'yilishi kerak: ilgari qo'yilmasdi va o'sha yo'l bilan kirgan odam
+    # yarim soatdan keyin sessiyasini yangilay olmay qolardi.
+    refresh_token = result.pop("refresh_token", None)
+    if refresh_token is not None:
+        set_refresh_cookie(response, refresh_token)
     return LoginResponse(**result)
 
 
@@ -84,7 +94,7 @@ async def login_verify_route(
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     set_refresh_cookie(response, tokens["refresh_token"])
-    return TokenResponse(**tokens)
+    return TokenResponse(access_token=tokens["access_token"])
 
 
 @router.post("/refresh", summary="Access tokenni yangilash", response_model=AccessTokenResponse)
@@ -144,7 +154,7 @@ async def otp_verify_route(
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     set_refresh_cookie(response, tokens["refresh_token"])
-    return TokenResponse(**tokens)
+    return TokenResponse(access_token=tokens["access_token"])
 
 
 @router.post("/password-reset/request", summary="Parolni tiklash havolasini so'rash", status_code=status.HTTP_204_NO_CONTENT)
@@ -176,7 +186,7 @@ async def telegram_webapp_route(
     except AuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     set_refresh_cookie(response, tokens["refresh_token"])
-    return TokenResponse(**tokens)
+    return TokenResponse(access_token=tokens["access_token"])
 
 
 @router.post("/logout", summary="Chiqish", status_code=status.HTTP_204_NO_CONTENT)

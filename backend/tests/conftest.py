@@ -1,7 +1,5 @@
 import uuid
-from datetime import date, datetime
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 import psycopg2
 import pytest
@@ -13,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga oladi)
 from app.core.database import Base
+from app.core.dates import today
 from app.core.redis import redis_client
 from app.core.security import hash_password
 from app.modules.children.models import Child, Group
@@ -191,4 +190,6 @@ def amount(value: str) -> Decimal:
     return Decimal(value)
 
 
-TODAY = datetime.now(ZoneInfo("Asia/Tashkent")).date()
+# Testlar ham ilova bilan bir xil kunni ko'rishi kerak — aks holda
+# "faqat bugungi kun" qoidasi UTC yarim tunida testlarda buzilardi.
+TODAY = today()

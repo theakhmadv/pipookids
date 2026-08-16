@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.dates import today
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
 from app.modules.attendance.schemas import (
@@ -91,8 +92,13 @@ async def list_attendance_route(
 ) -> list[AttendanceOut]:
     # Sana oralig'isiz so'rov butun tarixni qaytarardi — 150 bola uchun yiliga
     # ~37 000 qator. Ko'rsatilmagan bo'lsa, oxirgi bir oy bilan cheklaymiz.
+    #
+    # The window ends on the Tashkent date, not the server's. `date.today()`
+    # used to stand here, and on a UTC server it reports yesterday until 05:00
+    # local — so between midnight and five in the morning the marks made that
+    # day fell outside the default window and the screen came up empty.
     if date_from is None and date_to is None:
-        date_to = date.today()
+        date_to = today()
         date_from = date_to - timedelta(days=31)
 
     try:

@@ -2,10 +2,9 @@ import asyncio
 import logging
 import re
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from html import escape as html_escape
-from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
@@ -30,6 +29,7 @@ from app import models_registry  # noqa: F401  (barcha modellarni ro'yxatga olad
 from app.core.alerts import alert_error
 from app.core.config import settings
 from app.core.database import async_session_maker
+from app.core.dates import TASHKENT_TZ, today as _bugun
 from app.core.phone import normalize_phone
 from app.core.redis import redis_client
 from app.core.roles import Role
@@ -56,7 +56,6 @@ from app.modules.users.repository import (
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("pipookids.telegram_bot")
 
-TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 REMINDER_HOUR = 10
 # Davlat tizimidan davomat nusxasi olinadigan vaqt — kun tugashiga bir
 # daqiqa qolganda.
@@ -67,18 +66,6 @@ REMINDER_HOUR = 10
 # yarim tundan keyin so'ralgan sana allaqachon "kecha" bo'lib qoladi.
 NODAVLAT_SYNC_HOUR = 23
 NODAVLAT_SYNC_MINUTE = 59
-
-
-def _bugun() -> date:
-    """Bugungi kun — Toshkent bo'yicha, server soati bo'yicha emas.
-
-    Server UTC'da yuradi. `date.today()` esa yarim tundan soat 5 gacha
-    KECHAGI sanani beradi (UTC+5), ya'ni bot o'sha oynada kechagi davomatni
-    va kechagi ko'rikni ko'rsatardi — ilovaning o'zi esa allaqachon yangi
-    kunga o'tgan bo'lardi. Belgilash qoidalari ham shu vaqt mintaqasiga
-    tayanadi, ya'ni ular bir xil kunni tushunishi shart.
-    """
-    return datetime.now(TASHKENT_TZ).date()
 
 
 CONTACT_KEYBOARD = ReplyKeyboardMarkup(
@@ -915,7 +902,7 @@ async def _send_reminders_once() -> None:
     eslatma vaqtidan keyin restart bo'lsa o'sha kun butunlay o'tkazib
     yuborilmaydi (ilgari shunday bo'lardi — hech qanday xabarsiz).
     """
-    today = datetime.now(TASHKENT_TZ).date().isoformat()
+    today = _bugun().isoformat()
     if await redis_client.get(REMINDER_LAST_RUN_KEY) == today:
         return
 
@@ -944,7 +931,7 @@ async def _run_daily_reminders_loop() -> None:
 
 async def _sync_nodavlat_once() -> None:
     """Bugungi davomat nusxasini davlat tizimidan oladi — bir kunda bir marta."""
-    today = datetime.now(TASHKENT_TZ).date()
+    today = _bugun()
     if await redis_client.get(NODAVLAT_SYNC_LAST_RUN_KEY) == today.isoformat():
         return
 

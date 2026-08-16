@@ -1,9 +1,9 @@
 import uuid
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.dates import today
 from app.core.roles import Role
 from app.modules.attendance.repository import list_attendance
 from app.modules.children.repository import get_child, get_group_for_teacher, list_children
@@ -16,8 +16,6 @@ from app.modules.health.schemas import (
     PresentChildrenOut,
     temperature_status_for,
 )
-
-TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 
 
 class HealthCheckError(Exception):
@@ -54,7 +52,7 @@ def _check_permission(
             raise HealthCheckError("Admin ko'rik yozuvini o'zgartirishda izoh kiritishi shart")
         return
 
-    if marked_by_role == Role.NURSE.value and on_date != datetime.now(TASHKENT_TZ).date():
+    if marked_by_role == Role.NURSE.value and on_date != today():
         raise HealthCheckError("Faqat bugungi kun uchun ko'rik belgilashingiz mumkin")
 
 

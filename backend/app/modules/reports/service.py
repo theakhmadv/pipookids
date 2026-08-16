@@ -2,9 +2,10 @@ import uuid
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.dates import TASHKENT_TZ, today
 
 from app.modules.reports.repository import (
     active_children_by_group,
@@ -21,8 +22,6 @@ from app.modules.reports.schemas import (
     TodayGroupSummary,
     TodaySummaryOut,
 )
-
-TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 
 PRESENT_STATUSES = {"present", "late", "excused"}
 
@@ -171,8 +170,7 @@ async def get_period_summary(
     `group_id` berilsa faqat o'sha guruh qoladi: tarbiyachi shu yo'l bilan
     o'z guruhining ko'rsatkichlarini ko'radi va boshqasi unga ko'rinmaydi.
     """
-    today = datetime.now(TASHKENT_TZ).date()
-    date_from, date_to = resolve_period(period, anchor or today)
+    date_from, date_to = resolve_period(period, anchor or today())
     ms_from, ms_to = _range_to_ms(date_from, date_to)
 
     # A single day is counted against the roster, always. A longer period is
@@ -291,8 +289,7 @@ async def get_health_summary(
     aynan o'sha guruh ko'rinishi kerak — "0/23" degan qator "qator yo'q" dan
     ancha ko'proq narsa aytadi.
     """
-    today = datetime.now(TASHKENT_TZ).date()
-    date_from, date_to = resolve_period(period, anchor or today)
+    date_from, date_to = resolve_period(period, anchor or today())
 
     stat_rows = await health_stats_by_group(
         db, tenant_id=tenant_id, date_from=date_from, date_to=date_to, group_id=group_id

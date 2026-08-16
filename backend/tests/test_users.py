@@ -1,7 +1,7 @@
 import pytest
 
 from app.modules.audit.repository import list_audit_logs
-from app.modules.users.repository import get_by_email, get_by_id, list_by_tenant
+from app.modules.users.repository import get_by_id, list_by_tenant
 from app.modules.users.schemas import ParentCreateRequest, TeacherCreateRequest, UserUpdate
 from app.modules.users.service import (
     UserCreateError,

@@ -15,7 +15,7 @@ from app.modules.invoices.service import (
 from app.modules.audit.repository import list_audit_logs
 from app.modules.children.repository import create_group
 from app.modules.invoices.repository import create_payment, list_payments_for_invoice
-from tests.conftest import TODAY, amount
+from tests.conftest import amount
 
 
 async def _create_invoice(db, *, tenant, child, admin_user, background_tasks, period="2026-01", value="100000"):

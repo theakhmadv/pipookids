@@ -2,7 +2,6 @@ import hmac
 import logging
 import secrets
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +10,7 @@ from app.core.alerts import alert_error
 from app.core.config import settings
 from app.core.phone import normalize_phone
 from app.core.redis import redis_client
-from app.core.revocation import REVOKED_BEFORE_KEY_PREFIX, is_revoked, revoke_user_sessions  # noqa: F401
+from app.core.revocation import is_revoked, revoke_user_sessions
 from app.core.roles import Role
 from app.core.email import send_email
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
