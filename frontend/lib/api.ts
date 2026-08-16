@@ -152,9 +152,10 @@ async function request<T>(path: string, options: RequestInit = {}, allowRetry = 
   return res.json() as Promise<T>;
 }
 
+/** Refresh token bu yerda yo'q — u `httpOnly` cookie'da keladi va JavaScript
+ * uni umuman ko'rmaydi (`lib/auth.ts` ga qarang). */
 export interface TokenResponse {
   access_token: string;
-  refresh_token: string;
   token_type: string;
 }
 
@@ -179,7 +180,6 @@ export interface UserOut {
 export interface LoginResponse {
   status: "ok" | "verification_required";
   access_token?: string;
-  refresh_token?: string;
   token_type?: string;
   /** Kod yaratildi, lekin pochtaga yetkazib bo'lmadi. Kirish to'xtamaydi —
    * kodni boshqa yo'l bilan olish kerak. */

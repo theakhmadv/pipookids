@@ -110,15 +110,25 @@ class RefreshRequest(BaseModel):
 
 
 class TokenResponse(BaseModel):
+    """Kirish muvaffaqiyatli tugagandagi javob.
+
+    Refresh token bu yerda ATAYLAB yo'q. U `httpOnly` cookie'da qaytadi va
+    JavaScript uni ko'ra olmaydi — himoya aynan shunda. Ilgari o'sha token
+    cookie bilan bir qatorda javob tanasida ham qaytardi, ya'ni sahifaga
+    kirgan begona skript uni bemalol o'qib olardi va cookie'ning butun
+    ma'nosi yo'qolardi.
+
+    Brauzersiz mijozlar (skriptlar, sinov vositalari) tokenni `Set-Cookie`
+    sarlavhasidan oladi — `/auth/refresh` uni tanada ham qabul qilaveradi.
+    """
+
     access_token: str
-    refresh_token: str
     token_type: str = "bearer"
 
 
 class LoginResponse(BaseModel):
     status: str  # "ok" | "verification_required"
     access_token: str | None = None
-    refresh_token: str | None = None
     token_type: str = "bearer"
     # Kod yaratildi va Redis'da turibdi, lekin pochtaga yetkazib bo'lmadi.
     # Kirish jarayoni to'xtamaydi — frontend buni ko'rib, foydalanuvchiga
