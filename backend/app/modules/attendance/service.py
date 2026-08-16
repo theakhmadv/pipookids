@@ -1,9 +1,9 @@
 import uuid
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.dates import today
 from app.core.roles import Role
 from app.modules.attendance.models import Attendance
 from app.modules.attendance.repository import list_attendance, summary_for_date, upsert_attendance
@@ -20,8 +20,6 @@ from app.modules.children.repository import (
     list_children,
     list_children_for_parent,
 )
-
-TASHKENT_TZ = ZoneInfo("Asia/Tashkent")
 
 
 class AttendanceError(Exception):
@@ -47,7 +45,7 @@ async def mark(
         teacher_group = await get_group_for_teacher(db, tenant_id=tenant_id, teacher_id=marked_by)
         if teacher_group is None or child.group_id != teacher_group.id:
             raise AttendanceError("Bu bola sizga tegishli emas")
-        if payload.date != datetime.now(TASHKENT_TZ).date():
+        if payload.date != today():
             raise AttendanceError("Faqat bugungi kun uchun davomat belgilashingiz mumkin")
 
     record = await upsert_attendance(
@@ -87,7 +85,7 @@ async def mark_many(
         if teacher_group is None:
             raise AttendanceError("Sizga guruh biriktirilmagan")
         teacher_group_id = teacher_group.id
-        if payload.date != datetime.now(TASHKENT_TZ).date():
+        if payload.date != today():
             raise AttendanceError("Faqat bugungi kun uchun davomat belgilashingiz mumkin")
 
     records: list[Attendance] = []

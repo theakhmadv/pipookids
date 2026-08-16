@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.dates import today
 from app.core.deps import get_current_claims, get_current_tenant_id, require_roles
 from app.core.roles import Role
 from app.modules.health.schemas import (
@@ -97,8 +98,11 @@ async def list_health_checks_route(
     # Sana oralig'isiz so'rov butun tarixni qaytarardi — 150 bola uchun yiliga
     # ~37 000 qator. Ko'rsatilmagan bo'lsa, oxirgi bir oy bilan cheklaymiz
     # (davomat ro'yxatidagi kabi).
+    #
+    # Tashkent's date, not the server's — see the same window in the
+    # attendance router.
     if date_from is None and date_to is None:
-        date_to = date.today()
+        date_to = today()
         date_from = date_to - timedelta(days=31)
 
     try:
