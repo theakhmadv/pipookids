@@ -135,7 +135,11 @@ export default function AttendancePage() {
       // almashtirilganda yana so'rov ketishi kerak bo'lardi.
       const [groupsData, childrenData, attendanceData] = await Promise.all([
         isAdmin ? listGroups(token) : Promise.resolve<GroupOut[]>([]),
-        listChildren(token, { groupId: isAdmin ? groupId || undefined : undefined, limit: 500 }),
+        listChildren(token, {
+          groupId: isAdmin ? groupId || undefined : undefined,
+          isActive: true,
+          limit: 500,
+        }),
         listAttendance(token, { dateFrom, dateTo }),
       ]);
       setGroups(groupsData);
@@ -184,9 +188,11 @@ export default function AttendancePage() {
     return toISODate(viewDates[viewDates.length - 1]);
   }, [statsDate, period, todayIso, viewDates]);
 
+  const activeChildren = useMemo(() => children.filter((c) => c.is_active), [children]);
+
   // "Hammasi keldi" nechta bolaga tegishli ekani tugmada yozilib turadi —
   // tarbiyachi bosishdan oldin nima bo'lishini bilsin.
-  const activeChildCount = useMemo(() => children.filter((c) => c.is_active).length, [children]);
+  const activeChildCount = activeChildren.length;
 
   // Guruh nomi faqat u noaniq bo'lganda ko'rsatiladi. Tarbiyachida bitta guruh
   // bor, admin bitta guruhni tanlaganda ham savol tug'ilmaydi — faqat "Barcha
@@ -541,7 +547,7 @@ export default function AttendancePage() {
         </div>
 
         <ul className="overflow-hidden rounded-2xl border border-[var(--color-panel-border)] dark:border-zinc-800">
-          {children.map((c) => {
+          {activeChildren.map((c) => {
             const status = statusFor(c.id, activeStatsDate);
             const present = status === "present" || status === "late" || status === "excused";
             const clickable = isAdmin || (isTeacher && activeStatsDate === todayIso);
@@ -581,7 +587,7 @@ export default function AttendancePage() {
               </li>
             );
           })}
-          {children.length === 0 && (
+          {activeChildren.length === 0 && (
             <li className="px-4 py-6 text-center text-[var(--color-muted)]">
               {isAdmin || isTeacher ? "Hozircha bolalar yo'q" : "Farzandingiz topilmadi"}
             </li>
@@ -630,7 +636,7 @@ export default function AttendancePage() {
               </tr>
             </thead>
             <tbody>
-              {children.map((c) => (
+              {activeChildren.map((c) => (
                 <tr
                   key={c.id}
                   className="border-b border-[var(--color-panel-border)] last:border-0 transition-colors hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900"
@@ -670,7 +676,7 @@ export default function AttendancePage() {
                   })}
                 </tr>
               ))}
-              {children.length === 0 && (
+              {activeChildren.length === 0 && (
                 <tr>
                   <td colSpan={viewDates.length + 1} className="px-4 py-6 text-center text-[var(--color-muted)]">
                     {isAdmin || isTeacher ? "Hozircha bolalar yo'q" : "Farzandingiz topilmadi"}
